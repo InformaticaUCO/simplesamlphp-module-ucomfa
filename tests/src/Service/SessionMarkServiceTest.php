@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
-use SimpleSAML\Auth\State;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\SessionMarkService;
@@ -191,35 +190,6 @@ final class SessionMarkServiceTest extends MfaTestCase
 
         $this->assertFalse($marks->isSatisfiedBy($this->state(), 'alice', self::NOW));
         $this->assertTrue($marks->isSatisfiedBy($this->state(), 'bob', self::NOW));
-    }
-
-
-    public function testEnrollmentIgnoresMissingOrUnknownReturnStates(): void
-    {
-        $marks = $this->marks(new MfaConfig());
-
-        foreach ([null, '', 42, 'unknown-state'] as $returnStateId) {
-            $marks->recordEnrollment('alice', $returnStateId);
-        }
-
-        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
-    }
-
-
-    public function testEnrollmentMarksOnlyThePendingStateOfTheSameUser(): void
-    {
-        $marks = $this->marks(new MfaConfig(uidAttribute: 'eppn'));
-        $pending = $this->state() + [MfaFilter::STATE_ENROLLMENT_REQUIRED => true];
-        $withUid = $pending + ['Attributes' => ['uid' => ['alice'], 'eppn' => ['alice@example.org']]];
-        $otherUid = $pending + ['Attributes' => ['eppn' => ['bob'], 'uid' => ['alice']]];
-        $noAttributes = $pending + ['Attributes' => 'alice'];
-
-        $marks->recordEnrollment('alice', State::saveState($otherUid, MfaFilter::STAGE_VERIFY));
-        $marks->recordEnrollment('alice', State::saveState($noAttributes, MfaFilter::STAGE_VERIFY));
-        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
-
-        $marks->recordEnrollment('alice@example.org', State::saveState($withUid, MfaFilter::STAGE_VERIFY));
-        $this->assertTrue($marks->isSatisfiedBy($this->state(), 'alice@example.org'));
     }
 
 

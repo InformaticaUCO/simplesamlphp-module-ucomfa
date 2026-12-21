@@ -6,7 +6,6 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 
 use OTPHP\TOTP;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
-use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Session;
@@ -124,14 +123,13 @@ final class VerifyControllerTest extends MfaTestCase
     }
 
 
-    public function testAutoReturnAfterEnrollmentResumesWhenSessionMfaVerified(): void
+    public function testVerifiedSessionResumesWithRefedsMfaContext(): void
     {
         $sspConfig = $this->loadSspConfig();
         $services = $this->createServices(sspConfig: $sspConfig);
         $services->repository->saveTotp('alice', 'enc');
 
         $session = Session::getSessionFromRequest();
-        $session->setData(PortalController::SESSION_RETURN_STATE_ID, 'alice', 'st3');
         $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH]];
         $this->loginSession($session);
         $services->sessionMark($session)->record($state, 'alice');
@@ -152,20 +150,19 @@ final class VerifyControllerTest extends MfaTestCase
 
         $resp = $controller->index(new Request(query: ['StateId' => 'st3']));
         $this->assertSame('RESUMED', $resp->getContent());
-        $this->assertNull($session->getData(PortalController::SESSION_RETURN_STATE_ID, 'alice'));
         $this->assertIsArray($resumedState);
         $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $resumedState['saml:AuthnContextClassRef'] ?? null);
         $this->assertTrue($resumedState[MfaFilter::STATE_COMPLETED] ?? null);
     }
 
 
-    public function testSingleMethodSimplifiesTabsAndEnrollmentLinkUsesReturnStateId(): void
+    public function testSingleMethodSimplifiesTabsAndEnrollmentStaysInTheLogin(): void
     {
         $sspConfig = $this->loadSspConfig();
         $services = $this->createServices(sspConfig: $sspConfig);
         $session = Session::getSessionFromRequest();
 
-        // 1. Enrollment required: link includes returnStateId= and has no target="_blank"
+        // 1. Enrollment required: no hand-off to the portal
         $enrollController = new VerifyController(
             sspConfig: $sspConfig,
             services: $services,
@@ -180,7 +177,7 @@ final class VerifyControllerTest extends MfaTestCase
         $enrollResp = $enrollController->index(new Request(query: ['StateId' => 'st4']));
         $this->assertInstanceOf(Template::class, $enrollResp);
         $enrollHtml = $enrollResp->getContents();
-        $this->assertStringContainsString('returnStateId=st4', $enrollHtml);
+        $this->assertStringNotContainsString('returnStateId', $enrollHtml);
         $this->assertStringNotContainsString('target="_blank"', $enrollHtml);
 
         // 2. Single method (TOTP + recovery codes): no .ucomfa-tabs bar, shows secondary recovery link & autosubmit

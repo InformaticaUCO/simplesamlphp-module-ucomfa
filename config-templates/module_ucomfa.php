@@ -24,7 +24,9 @@ $config = [
     // Optional explicit allowed origins for WebAuthn (empty = current request origin)
     'allowed_origins' => [],
 
-    // AuthSource used by the user self-service portal (/module.php/ucomfa/)
+    // saml:SP AuthSource of the self-service portal (/module.php/ucomfa/) whose 'idp' is the entityID of this
+    // hosted IdP, so that MfaFilter guards it; anything else is refused. Users without a method enroll their first
+    // one during the login.
     'auth_source' => 'default-sp',
 
     // Attribute names in the user's authentication state
@@ -58,7 +60,8 @@ $config = [
         'lifetime_days' => 30,
     ],
 
-    // Seconds since last MFA verification during which destructive portal actions are allowed without re-auth
+    // Seconds since the last MFA verification during which portal changes (adding, replacing or removing a method,
+    // regenerating recovery codes) are allowed without re-auth
     'reauth_window_sec' => 600,
 
     // Maximum seconds a completed MFA is reused for SSO within the same login; logout or a new login always ends it

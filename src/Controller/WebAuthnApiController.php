@@ -57,15 +57,14 @@ final class WebAuthnApiController
 
     public function registerOptions(Request $request): JsonResponse
     {
-        $portalAuth = $this->authenticatePortalRequest($request);
-        if ($portalAuth instanceof JsonResponse) {
-            return $portalAuth;
+        $registrant = $this->authenticateRegistration($request);
+        if ($registrant instanceof JsonResponse) {
+            return $registrant;
         }
-        $uid = $portalAuth['uid'];
-        $attributes = $portalAuth['attributes'];
+        $uid = $registrant['uid'];
         $config = $this->services->config;
 
-        $displayName = $config->extractFirstAttribute($attributes, $config->displayNameAttribute) ?? $uid;
+        $displayName = $config->extractFirstAttribute($registrant['attributes'], $config->displayNameAttribute) ?? $uid;
         $existing = $this->services->repository->listWebAuthnCredentials($uid);
         $optionsJson = $this->services->webAuthn->createRegistrationOptionsJson(
             $uid,
@@ -74,7 +73,7 @@ final class WebAuthnApiController
             $existing,
         );
 
-        $this->session->setData(self::SESSION_CHALLENGE_TYPE, 'reg:' . $uid, $optionsJson, 300);
+        $this->session->setData(self::SESSION_CHALLENGE_TYPE, $registrant['challengeKey'], $optionsJson, 300);
 
         return new JsonResponse($this->decodeJson($optionsJson));
     }
@@ -82,16 +81,15 @@ final class WebAuthnApiController
 
     public function registerVerify(Request $request): JsonResponse
     {
-        $portalAuth = $this->authenticatePortalRequest($request);
-        if ($portalAuth instanceof JsonResponse) {
-            return $portalAuth;
+        $registrant = $this->authenticateRegistration($request);
+        if ($registrant instanceof JsonResponse) {
+            return $registrant;
         }
-        $uid = $portalAuth['uid'];
-        $attributes = $portalAuth['attributes'];
+        $uid = $registrant['uid'];
         $config = $this->services->config;
 
-        $optionsJson = $this->session->getData(self::SESSION_CHALLENGE_TYPE, 'reg:' . $uid);
-        $this->session->deleteData(self::SESSION_CHALLENGE_TYPE, 'reg:' . $uid);
+        $optionsJson = $this->session->getData(self::SESSION_CHALLENGE_TYPE, $registrant['challengeKey']);
+        $this->session->deleteData(self::SESSION_CHALLENGE_TYPE, $registrant['challengeKey']);
         if (!is_string($optionsJson) || $optionsJson === '') {
             return new JsonResponse(['error' => 'Registration challenge expired'], Response::HTTP_BAD_REQUEST);
         }
@@ -130,31 +128,33 @@ final class WebAuthnApiController
             backupState: $record->backupStatus === true,
             label: $label,
         );
+        $this->services->audit->log($uid, $uid, 'passkey_added', $label, $request->getClientIp());
+        $mail = $config->extractFirstAttribute($registrant['attributes'], $config->mailAttribute) ?? '';
+        $this->services->notifier->notify($mail, $uid, 'passkey_added', $label);
+
+        if ($registrant['state'] !== null) {
+            $stateId = $this->services->loginEnrollment($this->session)->complete($registrant['state'], $uid);
+
+            return new JsonResponse([
+                'status' => 'ok',
+                'redirectUrl' => Module::getModuleURL('ucomfa/verify', ['StateId' => $stateId]),
+            ]);
+        }
 
         $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod($uid);
         if ($newCodes !== null) {
             $this->session->setData(PortalController::SESSION_FRESH_CODES, $uid, $newCodes, 600);
         }
-        $this->services->reauth($this->session)->markVerified($uid);
-        $storedReturnStateId = $this->session->getData(PortalController::SESSION_RETURN_STATE_ID, $uid);
-        $this->services->sessionMark($this->session)->recordEnrollment($uid, $storedReturnStateId);
-        $this->services->audit->log($uid, $uid, 'passkey_added', $label, $request->getClientIp());
-
-        $mail = $config->extractFirstAttribute($attributes, $config->mailAttribute) ?? '';
-        $this->services->notifier->notify($mail, $uid, 'passkey_added', $label);
-
-        $returnToVerifyUrl = is_string($storedReturnStateId) && $storedReturnStateId !== ''
-            ? Module::getModuleURL('ucomfa/verify', ['StateId' => $storedReturnStateId])
-            : null;
-        $defaultRedirect = $returnToVerifyUrl ?? Module::getModuleURL('ucomfa/');
+        if (!$registrant['hadMethods']) {
+            $this->services->reauth($this->session)->markVerified($uid);
+        }
 
         return new JsonResponse([
             'status' => 'ok',
             'recoveryCodesGenerated' => $newCodes !== null,
             'redirectUrl' => $newCodes !== null
                 ? Module::getModuleURL('ucomfa/recovery-codes', ['initial' => '1'])
-                : $defaultRedirect,
-            'returnVerifyUrl' => $returnToVerifyUrl,
+                : Module::getModuleURL('ucomfa/'),
             'recoveryCodes' => $newCodes,
         ]);
     }
@@ -495,6 +495,75 @@ final class WebAuthnApiController
 
 
     /**
+     * Who registers a passkey: the user of a pending login enrolling its first method (with its stateId), or the
+     * portal user, who needs a recent MFA verification when another method already exists.
+     *
+     * @return array{
+     *     uid: string,
+     *     attributes: array<string, mixed>,
+     *     challengeKey: string,
+     *     state: array<string, mixed>|null,
+     *     hadMethods: bool,
+     * }|\Symfony\Component\HttpFoundation\JsonResponse
+     */
+    private function authenticateRegistration(Request $request): array|JsonResponse
+    {
+        $stateId = $this->decodeJson($request->getContent())['stateId'] ?? null;
+        if ($stateId !== null) {
+            return $this->authenticateEnrollment($request, $stateId);
+        }
+
+        $portalAuth = $this->authenticatePortalRequest($request);
+        if ($portalAuth instanceof JsonResponse) {
+            return $portalAuth;
+        }
+        $uid = $portalAuth['uid'];
+        $hadMethods = $this->services->repository->hasAnyMethod($uid);
+        if ($hadMethods && !$this->services->reauth($this->session)->isRecentlyVerified($uid)) {
+            return new JsonResponse(['error' => 'Recent MFA verification required'], Response::HTTP_FORBIDDEN);
+        }
+
+        return $portalAuth + ['challengeKey' => 'reg:' . $uid, 'state' => null, 'hadMethods' => $hadMethods];
+    }
+
+
+    /**
+     * @return array{
+     *     uid: string,
+     *     attributes: array<string, mixed>,
+     *     challengeKey: string,
+     *     state: array<string, mixed>,
+     *     hadMethods: false,
+     * }|\Symfony\Component\HttpFoundation\JsonResponse
+     */
+    private function authenticateEnrollment(Request $request, mixed $stateId): array|JsonResponse
+    {
+        if (!$this->services->csrf($this->session)->isValidRequest($request, 'verify')) {
+            return new JsonResponse(['error' => 'Invalid CSRF token'], Response::HTTP_FORBIDDEN);
+        }
+        $refused = new JsonResponse(['error' => 'Enrollment is not available'], Response::HTTP_FORBIDDEN);
+        if (!is_string($stateId)) {
+            return $refused;
+        }
+        $state = State::loadState($stateId, MfaFilter::STAGE_VERIFY, true);
+        $uid = is_array($state) ? $this->services->loginEnrollment($this->session)->enrollingUid($state) : null;
+        if (!is_array($state) || $uid === null) {
+            return $refused;
+        }
+        /** @var array<string, mixed> $state */
+        $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
+
+        return [
+            'uid' => $uid,
+            'attributes' => $attributes,
+            'challengeKey' => 'enroll:' . $stateId,
+            'state' => $state,
+            'hadMethods' => false,
+        ];
+    }
+
+
+    /**
      * @return array{state: array<string, mixed>, source: ?\SimpleSAML\Module\ucomfa\Auth\Source\Passkey}|null
      */
     private function loadPasswordlessState(string $authStateId): ?array
@@ -569,7 +638,7 @@ final class WebAuthnApiController
 
     private function userAuth(): Simple
     {
-        return $this->authOverride ?? new Simple($this->services->config->authSource, null, $this->session);
+        return $this->authOverride ?? $this->services->portalAuth($this->session);
     }
 
 

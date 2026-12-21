@@ -8,7 +8,6 @@ use OTPHP\TOTP;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error\BadRequest;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
-use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
@@ -338,16 +337,14 @@ final class VerifyControllerSecurityTest extends MfaTestCase
     }
 
 
-    public function testUserWithoutMethodsIsResumedAndPendingReturnStateIsDiscarded(): void
+    public function testUserWithoutMethodsIsResumedWithoutMark(): void
     {
-        $this->session->setData(PortalController::SESSION_RETURN_STATE_ID, 'bob', 'pending');
         $this->state = ['Attributes' => ['uid' => ['bob']], 'Source' => ['auth' => self::IDP_AUTH]];
         $controller = $this->controller();
 
         $resp = $controller->index(new Request(query: ['StateId' => 'st']));
 
         $this->assertSame('RESUMED', $resp->getContent());
-        $this->assertNull($this->session->getData(PortalController::SESSION_RETURN_STATE_ID, 'bob'));
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'bob'));
     }
 
@@ -366,7 +363,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
 
         $this->assertInstanceOf(Template::class, $resp);
         $this->assertSame([], $this->resumed);
-        $this->assertStringContainsString('returnStateId=st', $resp->getContents());
+        $this->assertStringNotContainsString('returnStateId', $resp->getContents());
     }
 
 
@@ -389,16 +386,14 @@ final class VerifyControllerSecurityTest extends MfaTestCase
     }
 
 
-    public function testVerifiedSessionResumesWithRefedsMfaAndDiscardsReturnState(): void
+    public function testVerifiedSessionResumesWithRefedsMfa(): void
     {
         $this->services->sessionMark($this->session)->record($this->state, 'alice');
-        $this->session->setData(PortalController::SESSION_RETURN_STATE_ID, 'alice', 'pending');
         $controller = $this->controller();
 
         $resp = $controller->index(new Request(query: ['StateId' => 'st']));
 
         $this->assertSame('RESUMED', $resp->getContent());
-        $this->assertNull($this->session->getData(PortalController::SESSION_RETURN_STATE_ID, 'alice'));
         $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $this->resumed[0]['saml:AuthnContextClassRef']);
     }
 

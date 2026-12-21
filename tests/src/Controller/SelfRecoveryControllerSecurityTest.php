@@ -10,6 +10,7 @@ use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Error\BadRequest;
+use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Error\NotFound;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\SelfRecoveryController;
@@ -116,6 +117,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
 
     public function testWithoutStateIdIdentityComesFromPrimaryAuthSourceAndRedirectsToPortal(): void
     {
+        $this->configurePortalAuthSource();
         $services = $this->services();
         $services->repository->saveTotp('alice', 'enc');
         $controller = $this->controller($services, withState: false);
@@ -127,6 +129,23 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         $location = $resp->headers->get('Location') ?? '';
         $this->assertStringNotContainsString('verify', $location);
         $this->assertStringNotContainsString('StateId', $location);
+    }
+
+
+    public function testWithoutStateIdAFirstFactorPortalAuthSourceIsRefused(): void
+    {
+        $this->configurePortalAuthSource();
+        $services = $this->services(authSource: self::IDP_AUTH);
+        $services->repository->saveTotp('alice', 'enc');
+        $controller = $this->controller($services, withState: false, primarySource: self::IDP_AUTH);
+
+        try {
+            $controller->index($this->post($services, ['StateId' => '']));
+            $this->fail('A first-factor auth_source must be refused');
+        } catch (ConfigurationError) {
+        }
+
+        $this->assertTrue($services->repository->hasAnyMethod('alice'));
     }
 
 
@@ -251,6 +270,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
 
     public function testUnauthenticatedUserWithoutStateIdInterruptsTheFlowBeforeAnyRevocation(): void
     {
+        $this->configurePortalAuthSource();
         $services = $this->services();
         $services->repository->saveTotp('alice', 'enc');
         $primary = $this->createStub(Simple::class);
@@ -424,6 +444,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         array $sources = ['eid-recovery'],
         bool $stripPrefix = false,
         array $matchAttributes = [],
+        string $authSource = 'default-sp',
     ): MfaServiceFactory {
         $specs = [];
         foreach ($matchAttributes as $source => $spec) {
@@ -446,6 +467,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
                 selfRecoveryEnabled: $selfRecoveryEnabled,
                 selfRecoveryAuthSources: $sources,
                 selfRecoveryMatchAttributes: $specs,
+                authSource: $authSource,
             ),
             Database::getInstance($this->sspConfig),
             $this->notifier,
@@ -462,8 +484,11 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
     }
 
 
-    private function controller(MfaServiceFactory $services, bool $withState = true): SelfRecoveryController
-    {
+    private function controller(
+        MfaServiceFactory $services,
+        bool $withState = true,
+        string $primarySource = 'default-sp',
+    ): SelfRecoveryController {
         $eid = $this->createStub(Simple::class);
         $eid->method('getAttributes')->willReturnCallback(fn (): array => $this->eidAttrs);
         $eid->method('requireAuth')->willReturnCallback(function (): void {
@@ -479,8 +504,8 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
             services: $services,
             session: $this->session,
             stateLoader: $withState ? fn (string $id): array => ['Attributes' => $this->userAttrs] : null,
-            authFactory: function (string $source) use ($eid, $primary): Simple {
-                if ($source === 'default-sp') {
+            authFactory: function (string $source) use ($eid, $primary, $primarySource): Simple {
+                if ($source === $primarySource) {
                     return $primary;
                 }
                 $this->eidAuthCalls++;

@@ -17,8 +17,7 @@
      data-csrf-token="{{ csrfToken }}"
      data-uid="{{ uid }}"
      data-organization="{{ organization }}"
-     data-portal-url="{{ totpSetupUrl|replace({'/totp/setup': '/'}) }}"
-     data-return-verify-url="{{ returnToVerifyUrl ?? '' }}">
+     data-portal-url="{{ totpSetupUrl|replace({'/totp/setup': '/'}) }}">
     <div class="ucomfa-header-row">
         <h2>{{ pagetitle }}</h2>
         <a href="{{ logoutUrl }}" class="pure-button">{{ 'Log out'|trans }}</a>
@@ -29,16 +28,9 @@
         <div class="message-box {{ flash.type }}">{{ flash.message|trans }}</div>
     {% endif %}
 
-    {% if returnToVerifyUrl is not empty and hasMfa %}
-        <div class="message-box success ucomfa-header-row">
-            <span>{{ 'Multi-factor authentication is ready.'|trans }}</span>
-            <a href="{{ returnToVerifyUrl }}" class="pure-button pure-button-primary">{{ 'Continue to service'|trans }}</a>
-        </div>
-    {% endif %}
-
     {% if hasMfa and not reauthValid %}
         <div class="message-box warning ucomfa-reauth-banner">
-            {{ 'For your security, removing MFA methods or regenerating recovery codes requires a recent MFA verification.'|trans }}
+            {{ 'For your security, adding, replacing or removing MFA methods and regenerating recovery codes requires a recent MFA verification.'|trans }}
             <a href="{{ reauthUrl }}" class="pure-button">{{ 'Re-verify now'|trans }}</a>
         </div>
     {% endif %}
@@ -306,11 +298,9 @@
         </div>
         <div class="ucomfa-dialog-actions">
             <a id="ucomfa-codes-done-btn"
-               href="{{ returnToVerifyUrl ?? (totpSetupUrl|replace({'/totp/setup': '/'})) }}"
-               class="pure-button pure-button-primary"
-               data-continue-label="{{ 'Continue to service'|trans }}"
-               data-saved-label="{{ 'I have saved my recovery codes'|trans }}">
-                {{ returnToVerifyUrl ? ('Continue to service'|trans) : ('I have saved my recovery codes'|trans) }}
+               href="{{ totpSetupUrl|replace({'/totp/setup': '/'}) }}"
+               class="pure-button pure-button-primary">
+                {{ 'I have saved my recovery codes'|trans }}
             </a>
         </div>
     </dialog>

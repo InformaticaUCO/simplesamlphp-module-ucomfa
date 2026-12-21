@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Service;
 
+use Exception;
+use SimpleSAML\Auth\Simple;
+use SimpleSAML\Configuration;
 use SimpleSAML\Database;
+use SimpleSAML\Error\ConfigurationError;
+use SimpleSAML\Metadata\MetaDataStorageHandler;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use SimpleSAML\Session;
+
+use function is_string;
+use function sprintf;
 
 /**
  * Convenience container building ucomfa services from configuration and SSP globals.
@@ -68,5 +76,61 @@ final class MfaServiceFactory
     public function sessionMark(Session $session): SessionMarkService
     {
         return new SessionMarkService($this->config, $session);
+    }
+
+
+    public function loginEnrollment(Session $session): LoginEnrollmentService
+    {
+        return new LoginEnrollmentService(
+            $this->config,
+            $this->repository,
+            $this->recoveryCodes,
+            $this->sessionMark($session),
+            $this->reauth($session),
+        );
+    }
+
+
+    /**
+     * Login of the portal, its API and self-recovery without a pending login.
+     */
+    public function portalAuth(Session $session): Simple
+    {
+        return new Simple($this->portalAuthSource(), null, $session);
+    }
+
+
+    /**
+     * The configured auth_source, if it is a saml:SP signing in through this IdP. Only such a login runs
+     * MfaFilter, so any other source would let the first factor alone manage the MFA methods.
+     */
+    public function portalAuthSource(): string
+    {
+        $authSource = $this->config->authSource;
+        $sourceConfig = Configuration::getConfig('authsources.php')->getOptionalArray($authSource, null);
+        if (($sourceConfig[0] ?? null) !== 'saml:SP' || ($sourceConfig['idp'] ?? null) !== $this->hostedIdpEntityId()) {
+            throw new ConfigurationError(sprintf(
+                'ucomfa auth_source "%s" must be a saml:SP AuthSource whose idp is this IdP',
+                $authSource,
+            ), 'module_ucomfa.php');
+        }
+
+        return $authSource;
+    }
+
+
+    private function hostedIdpEntityId(): string
+    {
+        try {
+            $hosted = MetaDataStorageHandler::getMetadataHandler()->getMetaDataCurrent('saml20-idp-hosted');
+            $entityId = $hosted['entityid'];
+        } catch (Exception) {
+            $entityId = null;
+        }
+        if (!is_string($entityId)) {
+            throw new ConfigurationError('ucomfa needs the hosted IdP (saml20-idp-hosted) of this SimpleSAMLphp');
+        }
+
+        return $entityId;
     }
 }

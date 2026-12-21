@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Service;
 
-use SimpleSAML\Auth\State;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Session;
@@ -44,25 +43,6 @@ final class SessionMarkService
             'expires' => ($now ?? time()) + $this->config->sessionMfaLifetime,
         ], $this->config->sessionMfaLifetime);
         $this->session->registerLogoutHandler($binding['authority'], self::class, 'onLogout');
-    }
-
-
-    /**
-     * Marks the pending IdP login of $uid that was waiting for enrollment, referenced by the portal's return state.
-     */
-    public function recordEnrollment(string $uid, mixed $returnStateId): void
-    {
-        if (!is_string($returnStateId) || $returnStateId === '') {
-            return;
-        }
-        $state = State::loadState($returnStateId, MfaFilter::STAGE_VERIFY, true);
-        if ($state === null || empty($state[MfaFilter::STATE_ENROLLMENT_REQUIRED])) {
-            return;
-        }
-        $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
-        if ($this->config->extractFirstAttribute($attributes, $this->config->uidAttribute) === $uid) {
-            $this->record($state, $uid);
-        }
     }
 
 

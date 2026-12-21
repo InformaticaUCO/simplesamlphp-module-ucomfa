@@ -31,12 +31,6 @@ msgstr "Disable all MFA methods, recovery codes, and trusted devices? This canno
 msgid "Disable your authenticator app (TOTP)?"
 msgstr "Disable your authenticator app (TOTP)?"
 
-msgid "Multi-factor authentication is ready."
-msgstr "Multi-factor authentication is ready."
-
-msgid "Once you register a Passkey or authenticator app, you will automatically return to the service."
-msgstr "Once you register a Passkey or authenticator app, you will automatically return to the service."
-
 msgid "Remove Passkey \"%label%\"? You will no longer be able to use it to sign in."
 msgstr "Remove Passkey \"%label%\"? You will no longer be able to use it to sign in."
 

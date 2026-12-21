@@ -393,19 +393,11 @@
       }
 
       if (codesDoneBtn) {
-        const returnVerifyUrl = portalEl.dataset.returnVerifyUrl || '';
-        const portalUrl = portalEl.dataset.portalUrl || '';
         if (!isInitial && !redirectUrl) {
-          codesDoneBtn.textContent = codesDoneBtn.dataset.savedLabel || codesDoneBtn.textContent;
           codesDoneBtn.dataset.closeOnly = '1';
         } else {
-          const targetUrl = redirectUrl || returnVerifyUrl || portalUrl || window.location.href;
-          codesDoneBtn.href = targetUrl;
+          codesDoneBtn.href = redirectUrl || portalEl.dataset.portalUrl || window.location.href;
           codesDoneBtn.dataset.closeOnly = '0';
-          const isVerify = Boolean(returnVerifyUrl && targetUrl === returnVerifyUrl) || targetUrl.indexOf('/verify') !== -1;
-          codesDoneBtn.textContent = isVerify
-            ? (codesDoneBtn.dataset.continueLabel || codesDoneBtn.textContent)
-            : (codesDoneBtn.dataset.savedLabel || codesDoneBtn.textContent);
         }
       }
 
@@ -568,16 +560,18 @@
         setStatus(statusEl, 'WebAuthn is not supported by this browser.', true);
         return;
       }
+      if (portalCtx && !(await portalCtx.ensureReauth())) return;
       const optionsUrl = btn.dataset.optionsUrl;
       const verifyUrl = btn.dataset.verifyUrl;
       const csrfToken = btn.dataset.csrfToken;
+      const login = btn.dataset.stateId ? { stateId: btn.dataset.stateId } : {};
       const rawLabel = labelInput ? labelInput.value.trim() : '';
       const label = rawLabel || detectDefaultDeviceLabel();
 
       try {
         btn.disabled = true;
         setStatus(statusEl, 'Waiting for Passkey / security key...', false);
-        const options = await postJson(optionsUrl, csrfToken, {});
+        const options = await postJson(optionsUrl, csrfToken, login);
         options.challenge = base64urlToBuffer(options.challenge);
         options.user.id = base64urlToBuffer(options.user.id);
         if (Array.isArray(options.excludeCredentials)) {
@@ -593,6 +587,7 @@
         }
 
         const result = await postJson(verifyUrl, csrfToken, {
+          ...login,
           label: label,
           credential: serializeCreationCredential(cred),
         });
@@ -600,13 +595,13 @@
         if (portalCtx && Array.isArray(result.recoveryCodes) && result.recoveryCodes.length > 0) {
           portalCtx.markReauthValid();
           setStatus(statusEl, '', false);
-          if (portalCtx.openCodesModal(result.recoveryCodes, true, result.returnVerifyUrl || '')) {
+          if (portalCtx.openCodesModal(result.recoveryCodes, true, '')) {
             btn.disabled = false;
             return;
           }
         }
 
-        window.location.assign(result.returnVerifyUrl || result.redirectUrl || window.location.href);
+        window.location.assign(result.redirectUrl || window.location.href);
       } catch (err) {
         setStatus(statusEl, err.message || 'Passkey registration failed.', true);
         btn.disabled = false;
@@ -666,6 +661,7 @@
         if (!setupUrl || typeof totpDialog.showModal !== 'function') return;
 
         e.preventDefault();
+        if (!(await portalCtx.ensureReauth())) return;
         try {
           const res = await fetch(setupUrl, {
             headers: { 'Accept': 'application/json' },

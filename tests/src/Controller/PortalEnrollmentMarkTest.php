@@ -6,7 +6,6 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 
 use OTPHP\TOTP;
 use SimpleSAML\Auth\Simple;
-use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
@@ -23,7 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
 use function json_decode;
 use function json_encode;
 
-/** Enrolling in the portal only completes the pending IdP login of the same user that was waiting for enrollment. */
+/** Enrolling in the portal never completes a pending IdP login: that happens in /verify, within the login. */
 final class PortalEnrollmentMarkTest extends MfaTestCase
 {
     private Configuration $sspConfig;
@@ -54,18 +53,31 @@ final class PortalEnrollmentMarkTest extends MfaTestCase
     }
 
 
-    public function testEnrollmentCompletesThePendingLoginThatRequiredIt(): void
+    // The first factor is enrolled in /verify now; the portal no longer resumes logins (it used to via returnStateId)
+    public function testPortalEnrollmentNeverCompletesAPendingLogin(): void
     {
-        $stateId = $this->pendingState('alice', enrollmentRequired: true);
+        $stateId = $this->pendingLogin();
+        $this->portal->index(new Request(query: ['returnStateId' => $stateId]));
 
         $redirect = $this->enrollTotp();
 
-        $this->assertStringContainsString('verify?StateId=', $redirect);
-        $this->assertSame('RESUMED', $this->verify()->index(new Request(query: ['StateId' => $stateId]))->getContent());
+        $this->assertStringNotContainsString('verify', $redirect);
+        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
+        $this->assertInstanceOf(Template::class, $this->verify()->index(new Request(query: ['StateId' => $stateId])));
+        $this->assertSame([], $this->resumed);
     }
 
 
-    public function testEnrollmentDoesNotCompleteAPendingLoginOfAPreviousAuthentication(): void
+    public function testEnrollmentWithoutPendingLoginDoesNotMarkTheSession(): void
+    {
+        $this->enrollTotp();
+
+        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
+        $this->assertChallenged($this->idpState('alice'));
+    }
+
+
+    private function pendingLogin(): string
     {
         $redirects = [];
         $cfg = [];
@@ -85,58 +97,8 @@ final class PortalEnrollmentMarkTest extends MfaTestCase
         $this->assertCount(1, $redirects);
         \parse_str((string) \parse_url($redirects[0], \PHP_URL_QUERY), $query);
         $this->assertIsString($query['StateId'] ?? null);
-        $this->session->setData(PortalController::SESSION_RETURN_STATE_ID, 'alice', $query['StateId'], 900);
-        $this->loginSession($this->session, self::IDP_AUTH, 1700000500);
 
-        $this->enrollTotp();
-
-        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
-    }
-
-
-    public function testEnrollmentWithoutPendingLoginDoesNotMarkTheSession(): void
-    {
-        $this->enrollTotp();
-
-        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
-        $this->assertChallenged($this->idpState('alice'));
-    }
-
-
-    public function testEnrollmentDoesNotCompleteAPendingLoginThatDidNotRequireIt(): void
-    {
-        $stateId = $this->pendingState('alice', enrollmentRequired: false);
-
-        $this->enrollTotp();
-
-        $this->assertInstanceOf(Template::class, $this->verify()->index(new Request(query: ['StateId' => $stateId])));
-        $this->assertSame([], $this->resumed);
-        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
-    }
-
-
-    public function testEnrollmentDoesNotCompleteThePendingLoginOfAnotherUser(): void
-    {
-        $this->services->repository->saveTotp('bob', $this->services->totp->encryptSecret(
-            $this->services->totp->generateSecret(),
-        ));
-        $stateId = $this->pendingState('bob', enrollmentRequired: true);
-        $this->session->setData(PortalController::SESSION_RETURN_STATE_ID, 'alice', $stateId, 900);
-
-        $this->enrollTotp();
-
-        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
-        $this->assertChallenged($this->idpState('alice'));
-    }
-
-
-    private function pendingState(string $uid, bool $enrollmentRequired): string
-    {
-        $state = $this->idpState($uid) + [MfaFilter::STATE_ENROLLMENT_REQUIRED => $enrollmentRequired];
-        $stateId = State::saveState($state, MfaFilter::STAGE_VERIFY);
-        $this->session->setData(PortalController::SESSION_RETURN_STATE_ID, $uid, $stateId, 900);
-
-        return $stateId;
+        return $query['StateId'];
     }
 
 

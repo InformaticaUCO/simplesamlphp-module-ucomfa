@@ -10,7 +10,6 @@ use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error\NoState;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
-use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -18,6 +17,7 @@ use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
+use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -148,16 +148,18 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
     }
 
 
-    public function testRegisteringAPasskeyCompletesThePendingLoginThatRequiredEnrollment(): void
+    public function testRegisteringAPasskeyInThePortalNeverCompletesAPendingLogin(): void
     {
         $stateId = $this->saveIdpState([MfaFilter::STATE_ENROLLMENT_REQUIRED => true]);
-        $this->session->setData(PortalController::SESSION_RETURN_STATE_ID, 'alice', $stateId, 900);
+        // Left over by the portal's former returnStateId hand-off
+        $this->session->setData('ucomfa:return_state_id', 'alice', $stateId, 900);
 
         $this->assertSame(Response::HTTP_OK, $this->registerPasskey()->getStatusCode());
 
+        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
         $response = $this->verifyController()->index(new Request(query: ['StateId' => $stateId]));
-        $this->assertSame('RESUMED', $response->getContent());
-        $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $this->resumed[0]['saml:AuthnContextClassRef'] ?? null);
+        $this->assertInstanceOf(Template::class, $response);
+        $this->assertSame([], $this->resumed);
     }
 
 
