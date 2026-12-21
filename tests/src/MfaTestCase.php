@@ -64,6 +64,7 @@ abstract class MfaTestCase extends ClearStateTestCase
             'language.default' => $language,
             'language.available' => ['en', 'es'],
             'secretsalt' => 'test-secret-salt',
+            'logging.handler' => 'errorlog',
             'database.dsn' => 'sqlite:' . $dbFile,
             'database.persistent' => false,
             'database.prefix' => $prefix,
