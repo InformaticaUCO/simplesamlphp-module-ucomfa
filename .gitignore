@@ -3,3 +3,5 @@
 /.phpunit.result.cache
 .DS_Store
 /build/
+/tests/e2e/node_modules/
+/tests/e2e/test-results/

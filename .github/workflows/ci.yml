@@ -104,6 +104,22 @@ jobs:
       - name: Run ucomfa E2E flow
         run: tests/e2e/sandbox.sh
 
+      - name: Install Playwright
+        working-directory: tests/e2e
+        run: npm ci
+
+      - name: Run passkey E2E tests
+        id: playwright
+        working-directory: tests/e2e
+        run: npx playwright test
+
+      - name: Upload the Playwright traces
+        if: failure() && steps.playwright.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: playwright-traces
+          path: tests/e2e/test-results/
+
       - name: Sandbox logs
         if: failure()
         run: vendor/bin/sandbox logs
