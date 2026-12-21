@@ -10,6 +10,9 @@ on:  # yamllint disable-line rule:truthy
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   phplinter:
     name: PHP-Linter (${{ matrix.php }})
@@ -21,12 +24,12 @@ jobs:
 
     steps:
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
         with:
           php-version: ${{ matrix.php }}
           coverage: none
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Lint PHP files
         run: find src hooks config-templates sandbox tests -name '*.php' -print0 | xargs -0 -n1 php -l
@@ -34,7 +37,8 @@ jobs:
   linter:
     name: 'Linter'
 
-    uses: simplesamlphp/simplesamlphp-test-framework/.github/workflows/reusable_linter.yml@v1.11.7
+    # yamllint disable-line rule:line-length
+    uses: simplesamlphp/simplesamlphp-test-framework/.github/workflows/reusable_linter.yml@c5ac57ee0bcf055b48df69115b195b469254daf6  # v1.11.7
     with:
       enable_eslinter: false
       enable_jsonlinter: true
@@ -51,7 +55,7 @@ jobs:
 
     steps:
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
         with:
           php-version: ${{ matrix.php }}
           extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, pdo_sqlite, xml
@@ -65,7 +69,7 @@ jobs:
       - name: Setup problem matchers for PHPUnit
         run: echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Install Composer dependencies
         run: composer install --no-progress --prefer-dist --no-interaction
@@ -79,14 +83,14 @@ jobs:
 
     steps:
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
         with:
           php-version: '8.4'
           extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, xml
           tools: composer
           coverage: none
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Install Composer dependencies
         run: composer install --no-progress --prefer-dist --no-interaction
@@ -111,7 +115,7 @@ jobs:
 
     steps:
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
         with:
           php-version: '8.5'
           extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, xml
@@ -121,7 +125,7 @@ jobs:
       - name: Setup problem matchers for PHP
         run: echo "::add-matcher::${{ runner.tool_cache }}/php.json"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Validate composer.json
         run: composer validate --strict
@@ -151,14 +155,14 @@ jobs:
 
     steps:
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
         with:
           php-version: '8.3'
           extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, xml
           tools: composer
           coverage: none
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Install Composer dependencies
         run: composer install --no-progress --prefer-dist --no-interaction
