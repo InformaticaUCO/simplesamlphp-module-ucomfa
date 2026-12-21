@@ -11,6 +11,7 @@ use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\NullNotifier;
+use SimpleSAML\Test\Module\ucomfa\Support\NullLoggingHandler;
 use SimpleSAML\TestUtils\ClearStateTestCase;
 
 use function base64_encode;
@@ -64,7 +65,7 @@ abstract class MfaTestCase extends ClearStateTestCase
             'language.default' => $language,
             'language.available' => ['en', 'es'],
             'secretsalt' => 'test-secret-salt',
-            'logging.handler' => 'errorlog',
+            'logging.handler' => NullLoggingHandler::class,
             'database.dsn' => 'sqlite:' . $dbFile,
             'database.persistent' => false,
             'database.prefix' => $prefix,
