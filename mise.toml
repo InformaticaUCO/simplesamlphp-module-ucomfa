@@ -1,2 +1,2 @@
 [tools]
-php = { version = "8.4", install_env = { PHP_EXTRA_CONFIGURE_OPTIONS = "--with-sodium" }, postinstall = "pecl install pcov && echo extension=pcov > \"$(php-config --ini-dir)/pcov.ini\"" }
+php = { version = "8.4", install_env = { PHP_EXTRA_CONFIGURE_OPTIONS = "--with-sodium --with-ldap" }, postinstall = "pecl install pcov && echo extension=pcov > \"$(php-config --ini-dir)/pcov.ini\"" }
