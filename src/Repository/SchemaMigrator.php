@@ -213,7 +213,8 @@ final class SchemaMigrator
                 ip_address VARCHAR(45) NULL,
                 created_at DATETIME NOT NULL,
                 INDEX idx_audit_target (target_uid, created_at),
-                INDEX idx_audit_actor (actor_uid, created_at)
+                INDEX idx_audit_actor (actor_uid, created_at),
+                INDEX idx_audit_created (created_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
         ];
     }
@@ -293,6 +294,7 @@ final class SchemaMigrator
             )",
             "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_target')} ON {$audit} (target_uid, created_at)",
             "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_actor')} ON {$audit} (actor_uid, created_at)",
+            "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_created')} ON {$audit} (created_at)",
         ];
     }
 
@@ -371,6 +373,7 @@ final class SchemaMigrator
             )",
             "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_target')} ON {$audit} (target_uid, created_at)",
             "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_actor')} ON {$audit} (actor_uid, created_at)",
+            "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_created')} ON {$audit} (created_at)",
         ];
     }
 }
