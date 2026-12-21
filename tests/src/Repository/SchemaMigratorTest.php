@@ -61,6 +61,15 @@ final class SchemaMigratorTest extends MfaTestCase
     }
 
 
+    public function testTheAuditLogIsIndexedByDateForThePurgeAndTheAdminPanel(): void
+    {
+        foreach (['mysql', 'pgsql', 'sqlite'] as $driver) {
+            $joined = implode("\n", SchemaMigrator::statementsForDriver($driver, static fn (string $t): string => $t));
+            $this->assertMatchesRegularExpression('/INDEX .*audit_created.* \(created_at\)/', $joined, $driver);
+        }
+    }
+
+
     public function testMigratesAnEmptyDatabaseIncludingTheRateLimiterTables(): void
     {
         $sspConfig = $this->loadSspConfig('en', 'uco_');

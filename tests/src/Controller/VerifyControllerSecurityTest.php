@@ -204,8 +204,9 @@ final class VerifyControllerSecurityTest extends MfaTestCase
         for ($i = 0; $i < 4; $i++) {
             $controller->index($this->post(['method' => 'totp', 'code' => '000000'], $token));
         }
+        $code = TOTP::createFromSecret($this->secret)->now();
         $ok = $controller->index($this->post(
-            ['method' => 'totp', 'code' => TOTP::createFromSecret($this->secret)->now()],
+            ['method' => 'totp', 'code' => $code],
             $token,
         ));
         $this->assertSame('RESUMED', $ok->getContent());
@@ -218,7 +219,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
         }
         // A fifth attempt is still verified: the replayed code gets 401, not 429
         $resp = $controller->index($this->post(
-            ['method' => 'totp', 'code' => TOTP::createFromSecret($this->secret)->now()],
+            ['method' => 'totp', 'code' => $code],
             $token,
         ));
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $resp->getStatusCode());
