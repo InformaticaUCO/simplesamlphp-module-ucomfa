@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Repository;
 
-use SimpleSAML\Module\ucomfa\Model\RateLimitState;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
@@ -25,7 +24,8 @@ final class MfaRepositoryTest extends MfaTestCase
             $this->assertStringContainsString('ssp_mfa_recovery_codes', $joined);
             $this->assertStringContainsString('ssp_mfa_trusted_devices', $joined);
             $this->assertStringContainsString('ssp_mfa_audit_log', $joined);
-            $this->assertStringContainsString('ssp_mfa_rate_limits', $joined);
+            // Rate limits live in the tables of symfony/cache and symfony/lock
+            $this->assertStringNotContainsString('mfa_rate_limits', $joined);
         }
     }
 
@@ -97,14 +97,6 @@ final class MfaRepositoryTest extends MfaTestCase
         $audit = $repo->queryAuditLog(targetUid: 'alice');
         $this->assertCount(1, $audit);
         $this->assertSame('ID verified', $audit[0]->reason);
-
-        // Rate limit
-        $repo->saveRateLimit(new RateLimitState('verify:alice', 3, 1700000000, null));
-        $rl = $repo->getRateLimit('verify:alice');
-        $this->assertNotNull($rl);
-        $this->assertSame(3, $rl->attempts);
-        $repo->deleteRateLimit('verify:alice');
-        $this->assertNull($repo->getRateLimit('verify:alice'));
 
         // Revoke all
         $repo->revokeAllForUser('alice');

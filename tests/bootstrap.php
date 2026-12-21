@@ -12,3 +12,16 @@ if (!is_link($linkPath)) {
     // Another run may create it at the same time
     @symlink('../../../..', $linkPath);
 }
+
+// Lets tests move the clock of the rate limiter and its cache; real time until ClockMock::withClockMock() is enabled
+foreach (
+    [
+        Symfony\Component\Cache\CacheItem::class,
+        Symfony\Component\Cache\Adapter\PdoAdapter::class,
+        Symfony\Component\RateLimiter\RateLimit::class,
+        Symfony\Component\RateLimiter\Policy\Window::class,
+        Symfony\Component\RateLimiter\Util\TimeUtil::class,
+    ] as $class
+) {
+    Symfony\Bridge\PhpUnit\ClockMock::register($class);
+}

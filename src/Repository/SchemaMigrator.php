@@ -71,7 +71,6 @@ final class SchemaMigrator
         $recovery = $p('mfa_recovery_codes');
         $trusted = $p('mfa_trusted_devices');
         $audit = $p('mfa_audit_log');
-        $rate = $p('mfa_rate_limits');
 
         return [
             "CREATE TABLE IF NOT EXISTS {$webauthn} (
@@ -133,13 +132,6 @@ final class SchemaMigrator
                 INDEX idx_audit_target (target_uid, created_at),
                 INDEX idx_audit_actor (actor_uid, created_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-
-            "CREATE TABLE IF NOT EXISTS {$rate} (
-                bucket_key VARCHAR(255) PRIMARY KEY,
-                attempts INT NOT NULL DEFAULT 0,
-                window_started_at BIGINT NOT NULL,
-                locked_until BIGINT NULL DEFAULT NULL
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         ];
     }
 
@@ -155,7 +147,6 @@ final class SchemaMigrator
         $recovery = $p('mfa_recovery_codes');
         $trusted = $p('mfa_trusted_devices');
         $audit = $p('mfa_audit_log');
-        $rate = $p('mfa_rate_limits');
 
         return [
             "CREATE TABLE IF NOT EXISTS {$webauthn} (
@@ -217,13 +208,6 @@ final class SchemaMigrator
             )",
             "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_target')} ON {$audit} (target_uid, created_at)",
             "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_actor')} ON {$audit} (actor_uid, created_at)",
-
-            "CREATE TABLE IF NOT EXISTS {$rate} (
-                bucket_key VARCHAR(255) PRIMARY KEY,
-                attempts INTEGER NOT NULL DEFAULT 0,
-                window_started_at BIGINT NOT NULL,
-                locked_until BIGINT NULL
-            )",
         ];
     }
 
@@ -239,7 +223,6 @@ final class SchemaMigrator
         $recovery = $p('mfa_recovery_codes');
         $trusted = $p('mfa_trusted_devices');
         $audit = $p('mfa_audit_log');
-        $rate = $p('mfa_rate_limits');
 
         return [
             "CREATE TABLE IF NOT EXISTS {$webauthn} (
@@ -301,13 +284,6 @@ final class SchemaMigrator
             )",
             "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_target')} ON {$audit} (target_uid, created_at)",
             "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_audit_actor')} ON {$audit} (actor_uid, created_at)",
-
-            "CREATE TABLE IF NOT EXISTS {$rate} (
-                bucket_key TEXT PRIMARY KEY,
-                attempts INTEGER NOT NULL DEFAULT 0,
-                window_started_at INTEGER NOT NULL,
-                locked_until INTEGER NULL
-            )",
         ];
     }
 }

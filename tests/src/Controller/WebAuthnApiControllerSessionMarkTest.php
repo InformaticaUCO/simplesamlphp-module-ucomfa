@@ -26,6 +26,7 @@ use Webauthn\CredentialRecord;
 use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\TrustPath\EmptyTrustPath;
 
+use function base64_encode;
 use function hash;
 use function json_decode;
 use function json_encode;
@@ -60,6 +61,7 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
         $this->services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'rp_id' => 'localhost',
             'allowed_origins' => ['http://localhost'],
+            'encryption_key' => base64_encode('0123456789abcdef0123456789abcdef'),
         ])), $this->sspConfig);
         $this->session = Session::getSessionFromRequest();
         $auth = $this->createStub(Simple::class);
@@ -160,6 +162,47 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
         $response = $this->verifyController()->index(new Request(query: ['StateId' => $stateId]));
         $this->assertInstanceOf(Template::class, $response);
         $this->assertSame([], $this->resumed);
+    }
+
+
+    public function testPasskeyLoginClearsTheFailedCodeAttempts(): void
+    {
+        $key = $this->storeCredential();
+        $this->failTotpReauth(4);
+
+        $this->assertSame(Response::HTTP_OK, $this->authVerify($this->saveIdpState(), $key)->getStatusCode());
+
+        $this->failTotpReauth(4);
+    }
+
+
+    public function testPasskeyReauthClearsTheFailedCodeAttempts(): void
+    {
+        $key = $this->storeCredential();
+        $this->failTotpReauth(4);
+
+        $this->controller->reauthOptions($this->request('portal'));
+        $options = $this->session->getData('ucomfa:webauthn_options', 'reauth:alice');
+        $this->assertIsString($options);
+        $response = $this->controller->reauthVerify($this->request('portal', [
+            'credential' => $this->assertion($options, $key),
+        ]));
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
+
+        $this->failTotpReauth(4);
+    }
+
+
+    private function failTotpReauth(int $times): void
+    {
+        if ($this->services->repository->getTotp('alice') === null) {
+            $secret = $this->services->totp->generateSecret();
+            $this->services->repository->saveTotp('alice', $this->services->totp->encryptSecret($secret));
+        }
+        for ($i = 1; $i <= $times; $i++) {
+            $response = $this->controller->reauthTotpVerify($this->request('portal', ['code' => '000000']));
+            $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode(), 'failure ' . $i);
+        }
     }
 
 

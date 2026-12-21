@@ -34,7 +34,7 @@ final class MailNotifier implements NotifierInterface
         try {
             $mailer = new EMail($subject, $from, $recipientEmail);
             $mailer->setText(sprintf(
-                'Hello %s, a security change occurred on your %s MFA settings: %s.',
+                'Hello %s, there was a security event on your %s MFA account: %s.',
                 $uid,
                 $this->config->organization,
                 $this->describeEvent($eventCode),
@@ -64,6 +64,7 @@ final class MailNotifier implements NotifierInterface
             'totp_disabled' => 'Authenticator app (TOTP) was disabled',
             'recovery_codes_generated' => 'Recovery codes were regenerated',
             'recovery_code_used' => 'A single-use recovery code was used to sign in',
+            'mfa_locked' => 'Verification was locked after too many failed codes',
             'trusted_devices_revoked' => 'Trusted devices were revoked',
             'user_revoke_all' => 'All MFA methods were disabled by the user',
             'self_recovery' => 'MFA was revoked via online self-recovery',

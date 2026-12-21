@@ -27,8 +27,8 @@ final class MfaConfigSecurityTest extends MfaTestCase
             $this->assertTrue($c->trustedDeviceEnabled);
             $this->assertSame(30, $c->trustedDeviceLifetimeDays);
             $this->assertSame(600, $c->reauthWindowSec);
-            $this->assertSame(5, $c->rateLimitMaxAttempts);
-            $this->assertSame(900, $c->rateLimitWindowSec);
+            $this->assertSame(5, $c->rateLimits[0]['max_attempts']);
+            $this->assertSame(900, $c->rateLimits[0]['window_sec']);
             $this->assertFalse($c->selfRecoveryEnabled);
             $this->assertSame([], $c->selfRecoveryAuthSources);
             $this->assertFalse($c->notificationsEnabled);
@@ -49,7 +49,7 @@ final class MfaConfigSecurityTest extends MfaTestCase
             'skip_auth_sources' => ['eid', ' passkey ', ''],
             'enforcement' => ['mode' => 'required', 'honor_refeds_mfa' => false],
             'trusted_device' => ['enabled' => false, 'cookie_name' => 'TRUST', 'lifetime_days' => 7],
-            'rate_limit' => ['max_attempts' => 3, 'window_sec' => 60],
+            'rate_limit' => [['max_attempts' => 3, 'window_sec' => 60]],
             'self_recovery' => ['enabled' => true, 'auth_sources' => ['eid']],
             'notifications' => ['enabled' => true, 'from' => 'a@example.org', 'from_name' => 'IdP'],
         ], '[ARRAY]'));
@@ -62,8 +62,7 @@ final class MfaConfigSecurityTest extends MfaTestCase
         $this->assertSame(7, $c->trustedDeviceLifetimeDays);
         $this->assertSame(300, $c->reauthWindowSec);
         $this->assertSame(3600, $c->sessionMfaLifetime);
-        $this->assertSame(3, $c->rateLimitMaxAttempts);
-        $this->assertSame(60, $c->rateLimitWindowSec);
+        $this->assertSame([['max_attempts' => 3, 'window_sec' => 60]], $c->rateLimits);
         $this->assertTrue($c->selfRecoveryEnabled);
         $this->assertSame(['eid'], $c->selfRecoveryAuthSources);
         $this->assertTrue($c->notificationsEnabled);
@@ -77,7 +76,7 @@ final class MfaConfigSecurityTest extends MfaTestCase
         $c = MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'enforcement' => ['honor_refeds_mfa' => 'no'],
             'trusted_device' => ['enabled' => 'no', 'lifetime_days' => '7'],
-            'rate_limit' => ['max_attempts' => '100', 'window_sec' => 1.5],
+            'rate_limit' => [['max_attempts' => '100', 'window_sec' => 1.5]],
             'self_recovery' => ['enabled' => 'yes'],
             'notifications' => ['enabled' => 1],
         ], '[ARRAY]'));
@@ -85,41 +84,101 @@ final class MfaConfigSecurityTest extends MfaTestCase
         $this->assertTrue($c->honorRefedsMfa);
         $this->assertTrue($c->trustedDeviceEnabled);
         $this->assertSame(30, $c->trustedDeviceLifetimeDays);
-        $this->assertSame(5, $c->rateLimitMaxAttempts);
-        $this->assertSame(900, $c->rateLimitWindowSec);
+        $this->assertSame(5, $c->rateLimits[0]['max_attempts']);
+        $this->assertSame(900, $c->rateLimits[0]['window_sec']);
         $this->assertFalse($c->selfRecoveryEnabled);
         $this->assertFalse($c->notificationsEnabled);
     }
 
 
     /**
-     * @return array<string, array{0: array<string, int>}>
+     * @return array<string, array{0: array<string, mixed>}>
      */
     public static function invalidSettings(): array
     {
         return [
             'zero trusted device days' => [['trustedDeviceLifetimeDays' => 0]],
             'negative reauth window' => [['reauthWindowSec' => -1]],
-            'zero rate limit attempts' => [['rateLimitMaxAttempts' => 0]],
-            'zero rate limit window' => [['rateLimitWindowSec' => 0]],
-            'negative rate limit window' => [['rateLimitWindowSec' => -5]],
+            'no rate limit window' => [['rateLimits' => []]],
+            'zero rate limit attempts' => [['rateLimits' => [['max_attempts' => 0, 'window_sec' => 900]]]],
+            'zero rate limit window' => [['rateLimits' => [['max_attempts' => 5, 'window_sec' => 0]]]],
+            'negative rate limit window' => [['rateLimits' => [['max_attempts' => 5, 'window_sec' => -5]]]],
         ];
     }
 
 
     /**
-     * @param array{trustedDeviceLifetimeDays?: int, reauthWindowSec?: int, rateLimitMaxAttempts?: int, rateLimitWindowSec?: int} $args
+     * @param array{
+     *     trustedDeviceLifetimeDays?: int,
+     *     reauthWindowSec?: int,
+     *     rateLimits?: list<array{max_attempts: int, window_sec: int}>,
+     * } $args
      */
     #[DataProvider('invalidSettings')]
     public function testOutOfRangeSettingsAreRejected(array $args): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new MfaConfig(
-            trustedDeviceLifetimeDays: $args['trustedDeviceLifetimeDays'] ?? 30,
-            reauthWindowSec: $args['reauthWindowSec'] ?? 600,
-            rateLimitMaxAttempts: $args['rateLimitMaxAttempts'] ?? 5,
-            rateLimitWindowSec: $args['rateLimitWindowSec'] ?? 900,
-        );
+        new MfaConfig(...$args);
+    }
+
+
+    public function testRateLimitWindowsHaveDefaultsAndCanBeOverridden(): void
+    {
+        $defaults = [
+            ['max_attempts' => 5, 'window_sec' => 900],
+            ['max_attempts' => 10, 'window_sec' => 3600],
+            ['max_attempts' => 20, 'window_sec' => 86400],
+        ];
+        foreach ([new MfaConfig(), MfaConfig::fromConfiguration(Configuration::loadFromArray([], '[ARRAY]'))] as $c) {
+            $this->assertSame($defaults, $c->rateLimits);
+        }
+
+        $c = MfaConfig::fromConfiguration(Configuration::loadFromArray(['rate_limit' => [
+            ['max_attempts' => 1, 'window_sec' => 1],
+        ]], '[ARRAY]'));
+        $this->assertSame([['max_attempts' => 1, 'window_sec' => 1]], $c->rateLimits);
+
+        foreach (
+            [
+                'empty' => [],
+                'string values' => [['max_attempts' => '5', 'window_sec' => 900]],
+                'missing window' => [['max_attempts' => 5]],
+                'one bad entry' => [['max_attempts' => 5, 'window_sec' => 900], 'x'],
+                'old flat keys' => ['max_attempts' => 3, 'window_sec' => 60],
+            ] as $case => $rateLimit
+        ) {
+            $fallback = MfaConfig::fromConfiguration(Configuration::loadFromArray([
+                'rate_limit' => $rateLimit,
+            ], '[ARRAY]'));
+            $this->assertSame($defaults, $fallback->rateLimits, $case);
+        }
+    }
+
+
+    /**
+     * @return array<string, array{0: list<array<string, int>>}>
+     */
+    public static function invalidRateLimitWindows(): array
+    {
+        return [
+            'zero attempts' => [[['max_attempts' => 0, 'window_sec' => 900]]],
+            'zero window' => [[['max_attempts' => 5, 'window_sec' => 0]]],
+            'negative window after a valid one' => [[
+                ['max_attempts' => 5, 'window_sec' => 900],
+                ['max_attempts' => 10, 'window_sec' => -1],
+            ]],
+        ];
+    }
+
+
+    /**
+     * @param list<array<string, int>> $windows
+     */
+    #[DataProvider('invalidRateLimitWindows')]
+    public function testOutOfRangeRateLimitWindowsAreRejected(array $windows): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        MfaConfig::fromConfiguration(Configuration::loadFromArray(['rate_limit' => $windows], '[ARRAY]'));
     }
 
 
@@ -128,14 +187,12 @@ final class MfaConfigSecurityTest extends MfaTestCase
         $c = new MfaConfig(
             trustedDeviceLifetimeDays: 1,
             reauthWindowSec: 1,
-            rateLimitMaxAttempts: 1,
-            rateLimitWindowSec: 1,
+            rateLimits: [['max_attempts' => 1, 'window_sec' => 1]],
             sessionMfaLifetime: 1,
         );
 
         $this->assertSame(1, $c->sessionMfaLifetime);
-        $this->assertSame(1, $c->rateLimitMaxAttempts);
-        $this->assertSame(1, $c->rateLimitWindowSec);
+        $this->assertSame([['max_attempts' => 1, 'window_sec' => 1]], $c->rateLimits);
         $this->assertSame(1, $c->trustedDeviceLifetimeDays);
     }
 

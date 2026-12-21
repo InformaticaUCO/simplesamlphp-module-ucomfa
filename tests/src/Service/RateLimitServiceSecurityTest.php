@@ -4,122 +4,201 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
+use PDO;
+use SimpleSAML\Configuration;
+use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\MfaConfig;
-use SimpleSAML\Module\ucomfa\Model\RateLimitState;
+use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\Module\ucomfa\Service\RateLimitService;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use Symfony\Bridge\PhpUnit\ClockMock;
+
+use function array_map;
 
 final class RateLimitServiceSecurityTest extends MfaTestCase
 {
     private const int NOW = 1700000000;
 
 
-    public function testBucketKeysAreIsolatedPerScopeAndUser(): void
+    protected function setUp(): void
     {
-        $rl = $this->createServices()->rateLimits;
-
-        $base = $rl->bucketKey('verify', 'alice', '198.51.100.5');
-        $this->assertStringStartsWith('verify:', $base);
-        $this->assertSame($base, $rl->bucketKey('verify', 'alice', '198.51.100.5'));
-        $this->assertNotSame($base, $rl->bucketKey('reauth', 'alice', '198.51.100.5'));
-        $this->assertNotSame($base, $rl->bucketKey('verify', 'bob', '198.51.100.5'));
-        $this->assertNotSame(
-            $rl->bucketKey('verify', 'ab', 'c'),
-            $rl->bucketKey('verify', 'a', 'bc'),
-        );
-        $this->assertNotSame($rl->bucketKey('verify', 'alice', 'x'), $rl->bucketKey('verify', 'x', 'alice'));
-        $this->assertNotSame($rl->bucketKey('verify', 'a', 'b'), $rl->bucketKey('verifya', '', 'b'));
+        parent::setUp();
+        ClockMock::withClockMock(self::NOW);
     }
 
 
-    public function testFailuresOfOneBucketDoNotBlockAnother(): void
+    protected function tearDown(): void
     {
-        $rl = $this->createServices()->rateLimits;
-        $victim = $rl->bucketKey('verify', 'alice', '198.51.100.5');
-        $other = $rl->bucketKey('verify', 'bob', '198.51.100.5');
+        ClockMock::withClockMock(false);
+        parent::tearDown();
+    }
 
-        for ($i = 0; $i < 5; $i++) {
-            $rl->recordFailure($victim, self::NOW);
+
+    public function testFailuresOfOneUserDoNotBlockAnother(): void
+    {
+        $rl = $this->rateLimits();
+
+        $this->exhaust($rl, 'alice', 5);
+
+        $this->assertNull($rl->attempt('alice'));
+        $this->assertNotNull($rl->attempt('bob'));
+    }
+
+
+    public function testUsersAreComparedExactly(): void
+    {
+        $rl = $this->rateLimits();
+
+        $this->exhaust($rl, 'alice', 5);
+
+        $this->assertNotNull($rl->attempt('Alice'));
+        $this->assertNotNull($rl->attempt('alice '));
+    }
+
+
+    public function testAttemptsOutsideTheWindowDoNotAccumulate(): void
+    {
+        $rl = $this->rateLimits();
+
+        $this->exhaust($rl, 'alice', 4);
+        $this->exhaust($rl, 'bob', 4);
+        ClockMock::sleep(899);
+        $this->assertSame(0, $rl->attempt('alice')?->getRemainingTokens());
+        ClockMock::sleep(2);
+        $this->assertSame(4, $rl->attempt('bob')?->getRemainingTokens());
+    }
+
+
+    public function testWindowsComeFromConfiguration(): void
+    {
+        $rl = $this->rateLimits([['max_attempts' => 3, 'window_sec' => 60]]);
+
+        $this->assertNull($this->exhaust($rl, 'alice', 2));
+        $this->assertSame(self::NOW + 60, $this->exhaust($rl, 'alice', 1));
+        $this->assertNull($rl->attempt('alice'));
+        ClockMock::sleep(61);
+        $this->assertNotNull($rl->attempt('alice'));
+    }
+
+
+    public function testLongerWindowsCapTheAttemptsAcrossShortOnes(): void
+    {
+        $rl = $this->rateLimits();
+
+        // 5 every 15 minutes, 10 every hour, 20 every day
+        $this->assertSame(self::NOW + 900, $this->exhaust($rl, 'alice', 5));
+        ClockMock::sleep(901);
+        $this->assertSame(self::NOW + 3600, $this->exhaust($rl, 'alice', 5));
+        ClockMock::sleep(900);
+        $this->assertNull($rl->attempt('alice'));
+        ClockMock::sleep(1800);
+        $this->assertSame(self::NOW + 3601 + 900, $this->exhaust($rl, 'alice', 5));
+        ClockMock::sleep(901);
+        $this->assertSame(self::NOW + 86400, $this->exhaust($rl, 'alice', 5));
+        ClockMock::sleep(3600);
+        $this->assertNull($rl->attempt('alice'));
+        ClockMock::sleep(86400 - 3600 - 4502 - 1);
+        $this->assertNull($rl->attempt('alice'));
+        ClockMock::sleep(3);
+        $this->assertNotNull($rl->attempt('alice'));
+    }
+
+
+    public function testRefusedAttemptsAreNotChargedToTheLongerWindows(): void
+    {
+        $rl = $this->rateLimits();
+        $this->exhaust($rl, 'alice', 5);
+
+        for ($i = 0; $i < 30; $i++) {
+            $this->assertNull($rl->attempt('alice'));
         }
 
-        $this->assertTrue($rl->isBlocked($victim, self::NOW + 1));
-        $this->assertFalse($rl->isBlocked($other, self::NOW + 1));
+        ClockMock::sleep(901);
+        $this->assertSame(self::NOW + 3600, $this->exhaust($rl, 'alice', 5));
     }
 
 
-    public function testLockExpiresExactlyWhenWindowEnds(): void
+    public function testResetForgetsEveryWindowOfTheUser(): void
     {
-        $rl = $this->createServices()->rateLimits;
-        $key = $rl->bucketKey('verify', 'alice', '198.51.100.5');
+        $rl = $this->rateLimits();
+        $this->exhaust($rl, 'alice', 5);
+        ClockMock::sleep(901);
+        $this->exhaust($rl, 'alice', 4);
 
-        for ($i = 0; $i < 5; $i++) {
-            $rl->recordFailure($key, self::NOW);
-        }
+        $rl->reset('alice');
 
-        $this->assertTrue($rl->isBlocked($key, self::NOW + 899));
-        $this->assertFalse($rl->isBlocked($key, self::NOW + 900));
+        $this->assertSame(self::NOW + 901 + 900, $this->exhaust($rl, 'alice', 5));
     }
 
 
-    public function testFailuresOutsideTheWindowDoNotAccumulate(): void
+    public function testTwoInstancesOnTheSameDatabaseShareTheBudget(): void
     {
-        $rl = $this->createServices()->rateLimits;
+        $sspConfig = $this->loadSspConfig();
+        $first = $this->rateLimits(sspConfig: $sspConfig);
+        $second = $this->rateLimits(sspConfig: $sspConfig);
 
-        $inside = $rl->bucketKey('verify', 'alice', null);
+        $accepted = [];
         for ($i = 0; $i < 4; $i++) {
-            $rl->recordFailure($inside, self::NOW);
+            foreach ([$first, $second] as $rl) {
+                $accepted[] = $rl->attempt('alice') !== null;
+            }
         }
-        $this->assertTrue($rl->recordFailure($inside, self::NOW + 899));
 
-        $outside = $rl->bucketKey('verify', 'bob', null);
-        for ($i = 0; $i < 4; $i++) {
-            $rl->recordFailure($outside, self::NOW);
+        $this->assertSame([true, true, true, true, true, false, false, false], $accepted);
+    }
+
+
+    public function testEveryWindowKeepsItsOwnCount(): void
+    {
+        foreach ([[[2, 60], [2, 120]], [[2, 60], [3, 60]]] as $windows) {
+            $rl = $this->rateLimits(array_map(
+                static fn (array $w): array => ['max_attempts' => $w[0], 'window_sec' => $w[1]],
+                $windows,
+            ));
+
+            $this->assertSame(1, $rl->attempt('alice')?->getRemainingTokens());
+            $this->assertSame(0, $rl->attempt('alice')?->getRemainingTokens());
         }
-        $this->assertFalse($rl->recordFailure($outside, self::NOW + 900));
     }
 
 
-    public function testExpiredUnlockedWindowIsPurgedOnlyOnceTheWindowHasElapsed(): void
+    public function testCountsLiveInPrefixedTablesOfTheModuleDatabase(): void
     {
-        $services = $this->createServices();
-        $rl = $services->rateLimits;
-        $key = $rl->bucketKey('verify', 'alice', null);
-        $rl->recordFailure($key, self::NOW);
+        $sspConfig = $this->loadSspConfig('en', 'uco_');
+        $this->rateLimits(sspConfig: $sspConfig)->attempt('alice');
 
-        $this->assertFalse($rl->isBlocked($key, self::NOW + 899));
-        $this->assertNotNull($services->repository->getRateLimit($key));
-
-        $this->assertFalse($rl->isBlocked($key, self::NOW + 900));
-        $this->assertNull($services->repository->getRateLimit($key));
+        $tables = Database::getInstance($sspConfig)
+            ->read("SELECT name FROM sqlite_master WHERE name LIKE 'uco_mfa_rate_limit_%' ORDER BY name")
+            ->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertSame(['uco_mfa_rate_limit_cache', 'uco_mfa_rate_limit_locks'], $tables);
     }
 
 
-    public function testThresholdAndWindowComeFromConfiguration(): void
+    private function exhaust(RateLimitService $rl, string $uid, int $attempts): ?int
     {
-        $config = new MfaConfig(
-            rpId: 'localhost',
-            encryptionKey: 'x',
-            rateLimitMaxAttempts: 3,
-            rateLimitWindowSec: 60,
-        );
-        $rl = $this->createServices($config)->rateLimits;
-        $key = $rl->bucketKey('verify', 'alice', null);
+        $until = null;
+        for ($i = 1; $i <= $attempts; $i++) {
+            $attempt = $rl->attempt($uid);
+            $this->assertNotNull($attempt, 'attempt ' . $i);
+            $until = $attempt->getRemainingTokens() === 0 ? $attempt->getRetryAfter()->getTimestamp() : null;
+        }
 
-        $this->assertFalse($rl->recordFailure($key, self::NOW));
-        $this->assertFalse($rl->recordFailure($key, self::NOW + 1));
-        $this->assertTrue($rl->recordFailure($key, self::NOW + 2));
-        $this->assertTrue($rl->isBlocked($key, self::NOW + 61));
-        $this->assertFalse($rl->isBlocked($key, self::NOW + 62));
+        return $until;
     }
 
 
-    public function testFailureInsideActiveLockKeepsBucketLocked(): void
+    /**
+     * @param list<array<string, int>> $rateLimit
+     */
+    private function rateLimits(array $rateLimit = [], ?Configuration $sspConfig = null): RateLimitService
     {
-        $services = $this->createServices();
-        $rl = $services->rateLimits;
-        $key = $rl->bucketKey('verify', 'alice', null);
-        $services->repository->saveRateLimit(new RateLimitState($key, 5, self::NOW, self::NOW + 900));
+        $config = MfaConfig::fromConfiguration(Configuration::loadFromArray([
+            'rp_id' => 'localhost',
+            'encryption_key' => 'x',
+            'rate_limit' => $rateLimit,
+        ], '[ARRAY]'));
+        $sspConfig ??= $this->loadSspConfig();
 
-        $this->assertTrue($rl->recordFailure($key, self::NOW + 10));
-        $this->assertTrue($rl->isBlocked($key, self::NOW + 11));
+        return (new MfaServiceFactory($config, Database::getInstance($sspConfig)))->rateLimits;
     }
 }

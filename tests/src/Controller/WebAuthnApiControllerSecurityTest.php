@@ -29,6 +29,7 @@ use Webauthn\CredentialRecord;
 use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\TrustPath\EmptyTrustPath;
 
+use function array_fill;
 use function array_map;
 use function json_decode;
 use function json_encode;
@@ -459,6 +460,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
         );
 
         $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        $this->assertSame(['error' => 'TOTP is not configured'], $this->data($response));
         $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
     }
 
@@ -477,9 +479,11 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
         $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
         $this->assertNotNull($this->services->repository->getTotp('alice')?->lastTimestep);
         $entries = $this->services->repository->queryAuditLog();
-        $this->assertSame(['mfa_reauth'], array_map(static fn ($e): string => $e->action, $entries));
-        $this->assertSame('totp', $entries[0]->reason);
-        $this->assertSame('192.0.2.1', $entries[0]->ipAddress);
+        // The replay is a failure, audited since A3
+        $this->assertSame(['mfa_failed', 'mfa_reauth'], array_map(static fn ($e): string => $e->action, $entries));
+        $this->assertSame('reauth:totp', $entries[0]->reason);
+        $this->assertSame('totp', $entries[1]->reason);
+        $this->assertSame('192.0.2.1', $entries[1]->ipAddress);
     }
 
 
@@ -491,7 +495,11 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
         for ($i = 1; $i <= 4; $i++) {
             $this->assertSame(Response::HTTP_UNAUTHORIZED, $bad()->getStatusCode(), 'attempt ' . $i);
         }
-        $this->assertSame([], $this->services->repository->queryAuditLog());
+        // Every failure is audited now (A3), not only the lockout
+        $this->assertSame(['mfa_failed', 'mfa_failed', 'mfa_failed', 'mfa_failed'], array_map(
+            static fn ($e): string => $e->action,
+            $this->services->repository->queryAuditLog(),
+        ));
 
         // Four failures do not block a valid code, and success clears the counter
         $valid = ['code' => TOTP::createFromSecret($secret)->now()];
@@ -503,7 +511,8 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
             $this->assertSame(Response::HTTP_UNAUTHORIZED, $bad()->getStatusCode());
         }
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $bad()->getStatusCode());
-        $this->assertSame(['mfa_failed_ratelimit', 'mfa_reauth'], array_map(
+        $expected = ['mfa_locked', ...array_fill(0, 5, 'mfa_failed'), 'mfa_reauth', ...array_fill(0, 4, 'mfa_failed')];
+        $this->assertSame($expected, array_map(
             static fn ($e): string => $e->action,
             $this->services->repository->queryAuditLog(),
         ));
