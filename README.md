@@ -10,7 +10,7 @@ Unified, institution- and theme-agnostic Multi-Factor Authentication module for 
 - **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource with independent LDAP or static user resolution).
 - **TOTP (`spomky-labs/otphp` + `bacon/bacon-qr-code`)**: Secrets encrypted at rest with libsodium's `crypto_secretbox` (XSalsa20-Poly1305, `MFA_ENCRYPTION_KEY`) and strict anti-replay timestep tracking. Optional `totp.issuer` (overrides `organization` in authenticator apps).
 - **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method.
-- **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use.
+- **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use; each new device is audited (`trusted_device_added`).
 - **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` (emitting `REFEDS MFA` upon completion).
 - **Self-Service Portal & Inline Step-up UX**: Users manage multiple Passkeys, TOTP, recovery codes, and trusted devices from a single portal using native `<dialog>` modals (QR setup, recovery code generation/copy/download/print, and destructive action confirmation), 6-digit TOTP auto-submit, and inline MFA step-up verification (`/api/reauth/webauthn-options`, `/api/reauth/webauthn-verify`, `/api/reauth/totp-verify`) instead of forcing a full password re-login when the re-auth window expires.
 - **Online Self-Recovery (optional)**: Configurable external eID AuthSources (e.g., X.509 certificate or national eID) with optional human-readable button labels (`self_recovery.labels`), automatic redirect when a single provider is configured, and matching against `match_attribute`.
@@ -72,6 +72,16 @@ The self-service portal, its API and self-recovery without a pending login sign 
 TOTP and recovery codes are limited per user, whatever the source IP, and the login and the portal re-auth share the count: by default 5 attempts every 15 minutes, 10 every hour and 20 every day (`rate_limit`, a list of windows that all apply at once). Each attempt is counted before the code is checked, in the SimpleSAMLphp database with `symfony/rate-limiter` and `symfony/lock`, so parallel requests and several nodes cannot exceed it. A correct code or a Passkey resets the count. Every failure is audited (`mfa_failed`), and so is the lockout (`mfa_locked`), which with `notifications.enabled` also emails the user. Its tables are `mfa_rate_limit_cache` and `mfa_rate_limit_locks`, with `database.prefix`.
 
 Once a user passes MFA, SSO to other SPs reuses it only within the same IdP authentication (AuthSource and `AuthnInstant`) and for at most `session_mfa_lifetime` seconds (default 28800, 8 h). Logging out, logging in again or a `ForceAuthn` request asks for the second factor again.
+
+Removing the last Passkey or TOTP of an account, in the portal or from `/admin`, also deletes its recovery codes. The admin reset is written to the audit log before anything is deleted: if the audit fails, nothing is deleted.
+
+### Purging Old Data (`cron`)
+
+Expired trusted devices, audit entries older than `audit_retention_days` (default 365; `0` or `null` keeps the audit forever) and the expired rate-limit counters are deleted when the [`cron` module](https://simplesamlphp.org/docs/stable/cron/cron.html) runs the tag `cron_tag` (default `daily`). Enable `cron` in `module.enable`, copy `modules/cron/config/module_cron.php.dist` to `config/module_cron.php` with that tag in `allowed_tags`, and schedule it with your system's cron, e.g. `php modules/cron/bin/cron.php -t daily`. The retention period should be set by your data protection officer.
+
+### Online Self-Recovery
+
+The eID AuthSource must release the attribute set in `match_attribute` (or the `eid` key of `match_attributes`) itself: `/self-recovery` signs in to it with `Simple::requireAuth`, so the hosted IdP's `authproc` filters do not run on it. Enable `strip_prefix` only when both sources identify people of the same country, since it compares only what follows the last `/` or `:`. A rejected match is audited as `self_recovery_rejected`, with the source and the reason but no identifier.
 
 ### Passwordless Passkey AuthSource (`ucomfa:Passkey`)
 

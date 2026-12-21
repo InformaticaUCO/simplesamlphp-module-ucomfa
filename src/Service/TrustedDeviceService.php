@@ -27,6 +27,7 @@ final class TrustedDeviceService
     public function __construct(
         private readonly MfaConfig $config,
         private readonly MfaRepository $repository,
+        private readonly AuditService $audit,
     ) {
     }
 
@@ -42,14 +43,16 @@ final class TrustedDeviceService
         $tokenHash = hash('sha256', $token);
         $expiresAt = $current + ($this->config->trustedDeviceLifetimeDays * 86400);
 
+        $label = self::summarizeUserAgent($request->headers->get('User-Agent'));
         $this->repository->insertTrustedDevice(
             uid: $uid,
             tokenHash: $tokenHash,
-            deviceLabel: self::summarizeUserAgent($request->headers->get('User-Agent')),
+            deviceLabel: $label,
             ipAddress: $request->getClientIp(),
             expiresAtTimestamp: $expiresAt,
             now: $current,
         );
+        $this->audit->log($uid, $uid, 'trusted_device_added', $label, $request->getClientIp(), $current);
 
         return $this->buildCookie($token, $expiresAt, $request->isSecure());
     }

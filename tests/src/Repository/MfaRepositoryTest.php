@@ -30,6 +30,13 @@ final class MfaRepositoryTest extends MfaTestCase
     }
 
 
+    public function testPurgeQueriesCreateTheSchemaOnFirstUse(): void
+    {
+        $this->assertSame(0, $this->createServices()->repository->deleteAuditLogBefore(1700000000));
+        $this->assertSame(0, $this->createServices()->repository->deleteExpiredTrustedDevices(1700000000));
+    }
+
+
     public function testFullCrudLifecycleWithTablePrefix(): void
     {
         $sspConfig = $this->loadSspConfig('en', 'uco_');

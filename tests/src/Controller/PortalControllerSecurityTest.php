@@ -238,6 +238,49 @@ final class PortalControllerSecurityTest extends MfaTestCase
     }
 
 
+    public function testRevokingTheLastTotpDeletesTheRecoveryCodes(): void
+    {
+        $this->services->repository->saveTotp('alice', 'enc');
+        $this->services->recoveryCodes->generateForUser('alice');
+        $this->services->recoveryCodes->generateForUser('bob');
+        $this->verified();
+
+        $this->controller->revoke($this->post(), 'totp');
+
+        $this->assertFalse($this->services->repository->hasAnyMethod('alice'));
+        $this->assertSame(0, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('bob'));
+    }
+
+
+    public function testRevokingTheLastPasskeyDeletesTheRecoveryCodes(): void
+    {
+        $first = $this->seedPasskey('alice', 'cred-a');
+        $this->services->recoveryCodes->generateForUser('alice');
+        $this->verified();
+
+        $this->controller->revoke($this->post(), 'passkey', (string) $first);
+
+        $this->assertSame(0, $this->services->repository->countUnusedRecoveryCodes('alice'));
+    }
+
+
+    public function testRevokingAMethodWhileAnotherRemainsKeepsTheRecoveryCodes(): void
+    {
+        $this->services->repository->saveTotp('alice', 'enc');
+        $passkey = $this->seedPasskey('alice', 'cred-a');
+        $this->services->recoveryCodes->generateForUser('alice');
+        $this->verified();
+
+        $this->controller->revoke($this->post(), 'passkey', (string) $passkey);
+        $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('alice'));
+
+        $this->seedPasskey('alice', 'cred-b');
+        $this->controller->revoke($this->post(), 'totp');
+        $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('alice'));
+    }
+
+
     public function testRevokeTrustedDeviceByIdIsLimitedToOwnDevicesAndClearsCookie(): void
     {
         $this->verified();

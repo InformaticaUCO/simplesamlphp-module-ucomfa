@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
+use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\Request;
+
+use function base64_encode;
 
 final class TrustedDeviceServiceTest extends MfaTestCase
 {
@@ -39,5 +42,37 @@ final class TrustedDeviceServiceTest extends MfaTestCase
         ]);
         $this->assertNull($services->trustedDevices->validateAndRotate('bob', $req3, $now + 120));
         $this->assertNotNull($services->trustedDevices->validateAndRotate('alice', $req3, $now + 120));
+    }
+
+
+    public function testIssuingADeviceCookieIsAudited(): void
+    {
+        $services = $this->createServices();
+        $request = Request::create('https://idp.example.org/verify', 'POST', server: [
+            'REMOTE_ADDR' => '192.0.2.10',
+            'HTTP_USER_AGENT' => 'Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0',
+        ]);
+
+        $services->trustedDevices->issueDeviceCookie('alice', $request, 1700000000);
+
+        $audit = $services->repository->queryAuditLog('alice');
+        $this->assertCount(1, $audit);
+        $this->assertSame('alice', $audit[0]->actorUid);
+        $this->assertSame('trusted_device_added', $audit[0]->action);
+        $this->assertSame('Firefox on Linux', $audit[0]->reason);
+        $this->assertSame('192.0.2.10', $audit[0]->ipAddress);
+        $this->assertSame('2023-11-14 22:13:20', $audit[0]->createdAt);
+    }
+
+
+    public function testNoDeviceCookieAndNoAuditWhenTrustedDevicesAreDisabled(): void
+    {
+        $services = $this->createServices(new MfaConfig(
+            encryptionKey: base64_encode('0123456789abcdef0123456789abcdef'),
+            trustedDeviceEnabled: false,
+        ));
+
+        $this->assertNull($services->trustedDevices->issueDeviceCookie('alice', Request::create('/verify')));
+        $this->assertSame([], $services->repository->queryAuditLog('alice'));
     }
 }

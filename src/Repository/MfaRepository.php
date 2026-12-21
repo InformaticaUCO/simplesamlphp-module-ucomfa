@@ -521,6 +521,19 @@ final class MfaRepository
     }
 
 
+    public function deleteExpiredTrustedDevices(int $now): int
+    {
+        $this->ensureSchema();
+        $table = $this->db->applyPrefix('mfa_trusted_devices');
+        $affected = $this->db->write(
+            "DELETE FROM {$table} WHERE expires_at <= :now",
+            ['now' => gmdate('Y-m-d H:i:s', $now)],
+        );
+
+        return is_int($affected) ? $affected : 0;
+    }
+
+
     public function insertAuditLog(
         string $actorUid,
         string $targetUid,
@@ -602,6 +615,30 @@ final class MfaRepository
         }
 
         return $rows;
+    }
+
+
+    public function deleteAuditLogBefore(int $cutoff): int
+    {
+        $this->ensureSchema();
+        $table = $this->db->applyPrefix('mfa_audit_log');
+        $affected = $this->db->write(
+            "DELETE FROM {$table} WHERE created_at < :cutoff",
+            ['cutoff' => gmdate('Y-m-d H:i:s', $cutoff)],
+        );
+
+        return is_int($affected) ? $affected : 0;
+    }
+
+
+    /**
+     * Recovery codes only stand in for a method, so they go with the last one.
+     */
+    public function deleteRecoveryCodesIfNoMethod(string $uid): void
+    {
+        if (!$this->hasAnyMethod($uid)) {
+            $this->deleteAllRecoveryCodes($uid);
+        }
     }
 
 

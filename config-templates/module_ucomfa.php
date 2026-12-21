@@ -106,6 +106,12 @@ $config = [
         'entitlement_attribute' => 'eduPersonEntitlement',
     ],
 
+    // Tag of the cron module that purges expired trusted devices, old audit entries and expired rate-limit counters
+    'cron_tag' => 'daily',
+
+    // Days the audit log is kept (set by your data protection officer); 0 or null keeps it forever
+    'audit_retention_days' => 365,
+
     // Optional email security alerts when MFA methods are added, used for recovery, or reset
     'notifications' => [
         'enabled' => false,

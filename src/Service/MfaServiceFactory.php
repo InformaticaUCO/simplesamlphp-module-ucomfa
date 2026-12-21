@@ -59,8 +59,8 @@ final class MfaServiceFactory
         $this->totp = new TotpService($this->config);
         $this->webAuthn = new WebAuthnService($this->config);
         $this->recoveryCodes = new RecoveryCodeService($this->repository);
-        $this->trustedDevices = new TrustedDeviceService($this->config, $this->repository);
         $this->audit = new AuditService($this->repository);
+        $this->trustedDevices = new TrustedDeviceService($this->config, $this->repository, $this->audit);
         $this->notifier = $notifier ?? ($this->config->notificationsEnabled
             ? new MailNotifier($this->config)
             : new NullNotifier());
@@ -88,6 +88,12 @@ final class MfaServiceFactory
             'password' => $sspConfig->getOptionalString('database.password', null),
             'options' => $sspConfig->getOptionalArray('database.driver_options', []),
         ];
+    }
+
+
+    public function purge(): PurgeService
+    {
+        return new PurgeService($this->config, $this->repository, $this->rateLimits);
     }
 
 

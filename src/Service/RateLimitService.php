@@ -41,6 +41,12 @@ final class RateLimitService
     }
 
 
+    public function pruneCache(): void
+    {
+        self::cacheAdapter($this->connection, $this->cacheTable)->prune();
+    }
+
+
     /**
      * Counts a verification attempt before it is made; null when the user has no attempts left.
      *

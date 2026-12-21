@@ -140,12 +140,15 @@ final class AdminController
             default => 'admin_reset_all',
         };
 
+        $this->services->audit->log($actorUid, $targetUid, $action, $reason, $request->getClientIp());
         switch ($scope) {
             case 'passkeys':
                 $this->services->repository->deleteAllWebAuthnCredentials($targetUid);
+                $this->services->repository->deleteRecoveryCodesIfNoMethod($targetUid);
                 break;
             case 'totp':
                 $this->services->repository->deleteTotp($targetUid);
+                $this->services->repository->deleteRecoveryCodesIfNoMethod($targetUid);
                 break;
             case 'trusted':
                 $this->services->repository->deleteAllTrustedDevices($targetUid);
@@ -155,7 +158,6 @@ final class AdminController
                 break;
         }
 
-        $this->services->audit->log($actorUid, $targetUid, $action, $reason, $request->getClientIp());
         if ($targetMail !== '') {
             $this->services->notifier->notify($targetMail, $targetUid, $action, $reason);
         }

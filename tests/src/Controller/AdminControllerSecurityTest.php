@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Controller;
 
+use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
@@ -469,5 +470,57 @@ final class AdminControllerSecurityTest extends MfaTestCase
         $this->adminController()->reset($this->resetRequest(['uid' => 'alice', 'scope' => ' totp ', 'reason' => 'x']));
 
         $this->assertSame([1, false, 2, 1], $this->state('alice'));
+    }
+
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function allScopes(): array
+    {
+        return ['passkeys' => ['passkeys'], 'totp' => ['totp'], 'trusted' => ['trusted'], 'all' => ['all']];
+    }
+
+
+    #[DataProvider('allScopes')]
+    public function testResetDeletesNothingWhenTheAuditCannotBeWritten(string $scope): void
+    {
+        $this->seed('alice');
+        $db = Database::getInstance($this->sspConfig);
+        $db->write('DROP TABLE ' . $db->applyPrefix('mfa_audit_log'));
+
+        $request = $this->resetRequest(['uid' => 'alice', 'scope' => $scope, 'reason' => 'r']);
+
+        try {
+            $this->adminController()->reset($request);
+            self::fail('A failing audit must abort the reset');
+        } catch (Exception) {
+        }
+
+        $this->assertSame([1, true, 2, 1], $this->state('alice'));
+        $this->assertSame([], $this->notifications);
+    }
+
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function lastMethodScopes(): array
+    {
+        return ['passkeys' => ['passkeys', 'totp'], 'totp' => ['totp', 'passkeys']];
+    }
+
+
+    #[DataProvider('lastMethodScopes')]
+    public function testResettingTheLastMethodAlsoDeletesTheRecoveryCodes(string $scope, string $otherScope): void
+    {
+        $this->seed('alice');
+        $controller = $this->adminController();
+        $controller->reset($this->resetRequest(['uid' => 'alice', 'scope' => $otherScope, 'reason' => 'x']));
+        $this->assertSame(2, $this->state('alice')[2]);
+
+        $controller->reset($this->resetRequest(['uid' => 'alice', 'scope' => $scope, 'reason' => 'x']));
+
+        $this->assertSame([0, false, 0, 1], $this->state('alice'));
     }
 }

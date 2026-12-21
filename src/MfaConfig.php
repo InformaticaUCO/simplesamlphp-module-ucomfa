@@ -9,6 +9,7 @@ use SimpleSAML\Configuration;
 
 use function array_filter;
 use function array_intersect;
+use function array_key_exists;
 use function array_map;
 use function array_values;
 use function base64_decode;
@@ -91,6 +92,8 @@ final readonly class MfaConfig
         public array $selfRecoveryMatchAttributes = [],
         public array $inlinePasskeySources = [],
         public int $sessionMfaLifetime = 28800,
+        public string $cronTag = 'daily',
+        public int $auditRetentionDays = 365,
     ) {
         if (
             !in_array(
@@ -136,6 +139,7 @@ final readonly class MfaConfig
         $rawKey = $cfg->getOptionalString('encryption_key', is_string($envKey) ? $envKey : '');
 
         $mode = self::stringValue($enforcement['mode'] ?? null, self::MODE_OPT_IN);
+        $raw = $cfg->toArray();
 
         $selfRecoveryMatchAttribute = self::stringValue(
             $selfRecovery['match_attribute'] ?? null,
@@ -182,6 +186,11 @@ final readonly class MfaConfig
             ),
             inlinePasskeySources: self::stringMap($cfg->getOptionalArray('inline_passkey_sources', [])),
             sessionMfaLifetime: $cfg->getOptionalInteger('session_mfa_lifetime', 28800),
+            cronTag: $cfg->getOptionalString('cron_tag', 'daily'),
+            // An explicit null disables the purge, unlike a missing option
+            auditRetentionDays: array_key_exists('audit_retention_days', $raw)
+                ? self::intValue($raw['audit_retention_days'], 0)
+                : 365,
         );
     }
 
