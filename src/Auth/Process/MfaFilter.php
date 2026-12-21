@@ -9,14 +9,16 @@ use SimpleSAML\Auth\State;
 use SimpleSAML\Error;
 use SimpleSAML\Module;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
+use SimpleSAML\Module\saml\Error\NoAuthnContext;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\Module\ucomfa\Service\SessionMarkService;
+use SimpleSAML\SAML2\Constants;
 use SimpleSAML\Session;
 use SimpleSAML\Utils;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
 
-use function array_filter;
 use function in_array;
 use function is_array;
 use function is_string;
@@ -85,16 +87,25 @@ class MfaFilter extends ProcessingFilter
      */
     public function process(array &$state): void
     {
-        if (!empty($state[self::STATE_COMPLETED])) {
-            $this->recordPasskeyLogin($state);
-            return;
-        }
-
         $services = $this->servicesOverride ?? new MfaServiceFactory();
         $config = $services->config;
         $session = $this->sessionOverride ?? Session::getSessionFromRequest();
         $marks = $services->sessionMark($session);
         $request = $this->requestOverride ?? Request::createFromGlobals();
+
+        if ($config->honorRefedsMfa && self::isOnlyRefedsPhrRequested($state)) {
+            // Not a plain throw: after a fresh login SSP would show it to the user instead of answering the SP
+            State::throwException(
+                $state,
+                new NoAuthnContext(Constants::STATUS_RESPONDER, 'Phishing-resistant MFA is not supported'),
+            );
+        }
+        $marks->restoreAuthnInstant($state);
+
+        if (!empty($state[self::STATE_COMPLETED])) {
+            $this->recordPasskeyLogin($state, $marks);
+            return;
+        }
 
         if ($this->shouldSkipAuthSource($state, $session, $config)) {
             $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
@@ -144,13 +155,12 @@ class MfaFilter extends ProcessingFilter
     /**
      * @param array<mixed> $state
      */
-    private function recordPasskeyLogin(array &$state): void
+    private function recordPasskeyLogin(array &$state, SessionMarkService $marks): void
     {
         $uid = $state[self::STATE_PASSKEY_UID] ?? null;
         unset($state[self::STATE_PASSKEY_UID]);
         if (is_string($uid)) {
-            $services = $this->servicesOverride ?? new MfaServiceFactory();
-            $services->sessionMark($this->sessionOverride ?? Session::getSessionFromRequest())->record($state, $uid);
+            $marks->record($state, $uid);
         }
     }
 
@@ -210,19 +220,29 @@ class MfaFilter extends ProcessingFilter
      */
     public static function isRefedsMfaRequested(array $state): bool
     {
+        return self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT);
+    }
+
+
+    /**
+     * @param array<mixed> $state
+     */
+    private static function isOnlyRefedsPhrRequested(array $state): bool
+    {
+        return self::isContextRequested($state, MfaConfig::REFEDS_PHR_CONTEXT)
+            && !self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT);
+    }
+
+
+    /**
+     * @param array<mixed> $state
+     */
+    private static function isContextRequested(array $state, string $context): bool
+    {
         $requested = $state['saml:RequestedAuthnContext'] ?? null;
-        if (!is_array($requested)) {
-            return false;
-        }
+        $refs = is_array($requested) ? ($requested['AuthnContextClassRef'] ?? null) : null;
 
-        $refs = $requested['AuthnContextClassRef'] ?? [];
-        if (!is_array($refs)) {
-            return false;
-        }
-
-        $cleanRefs = array_filter($refs, static fn (mixed $v): bool => is_string($v));
-
-        return in_array(MfaConfig::REFEDS_MFA_CONTEXT, $cleanRefs, true);
+        return is_array($refs) && in_array($context, $refs, true);
     }
 
 

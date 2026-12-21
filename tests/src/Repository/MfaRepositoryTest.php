@@ -95,7 +95,7 @@ final class MfaRepositoryTest extends MfaTestCase
         $dev = $repo->findValidTrustedDevice('alice', 'tokhash1', 1700000010);
         $this->assertNotNull($dev);
         $this->assertNull($repo->findValidTrustedDevice('alice', 'tokhash1', 1700200000));
-        $repo->rotateTrustedDeviceToken($dev->id, 'tokhash2', 1700200000, '127.0.0.2', 1700000020);
+        $repo->rotateTrustedDeviceToken($dev->id, 'tokhash2', '127.0.0.2', 1700000020);
         $this->assertNull($repo->findValidTrustedDevice('alice', 'tokhash1', 1700000030));
         $this->assertNotNull($repo->findValidTrustedDevice('alice', 'tokhash2', 1700000030));
 

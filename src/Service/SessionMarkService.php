@@ -91,6 +91,20 @@ final class SessionMarkService
     }
 
 
+    /**
+     * Sets the login time that SSP only puts in $state on SSO; without it the assertion says "now".
+     *
+     * @param array<mixed> $state
+     */
+    public function restoreAuthnInstant(array &$state): void
+    {
+        $binding = $this->binding($state);
+        if ($binding !== null) {
+            $state['AuthnInstant'] ??= $binding['authnInstant'];
+        }
+    }
+
+
     public function clear(string $uid): void
     {
         $this->session->deleteData(MfaFilter::SESSION_MFA_TYPE, $uid);

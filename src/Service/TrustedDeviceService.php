@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Service;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -59,7 +61,7 @@ final class TrustedDeviceService
 
 
     /**
-     * Validates the incoming cookie for $uid and rotates the token on success.
+     * Validates the incoming cookie for $uid and rotates the token on success, keeping the original expiry.
      */
     public function validateAndRotate(string $uid, Request $request, ?int $now = null): ?Cookie
     {
@@ -82,17 +84,17 @@ final class TrustedDeviceService
 
         $newToken = bin2hex(random_bytes(32));
         $newHash = hash('sha256', $newToken);
-        $newExpiresAt = $current + ($this->config->trustedDeviceLifetimeDays * 86400);
 
         $this->repository->rotateTrustedDeviceToken(
             id: $record->id,
             newTokenHash: $newHash,
-            newExpiresAtTimestamp: $newExpiresAt,
             ipAddress: $request->getClientIp(),
             now: $current,
         );
 
-        return $this->buildCookie($newToken, $newExpiresAt, $request->isSecure());
+        $expiresAt = (new DateTimeImmutable($record->expiresAt, new DateTimeZone('UTC')))->getTimestamp();
+
+        return $this->buildCookie($newToken, $expiresAt, $request->isSecure());
     }
 
 

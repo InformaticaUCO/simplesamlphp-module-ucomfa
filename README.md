@@ -10,7 +10,7 @@ Unified, institution- and theme-agnostic Multi-Factor Authentication module for 
 - **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource with independent LDAP or static user resolution).
 - **TOTP (`spomky-labs/otphp` + `bacon/bacon-qr-code`)**: Secrets encrypted at rest with libsodium's `crypto_secretbox` (XSalsa20-Poly1305, `MFA_ENCRYPTION_KEY`) and strict anti-replay timestep tracking. Optional `totp.issuer` (overrides `organization` in authenticator apps).
 - **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method.
-- **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use; each new device is audited (`trusted_device_added`).
+- **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use. The term is fixed: the device is forgotten `lifetime_days` after the box was ticked, however often it is used. Each new device is audited (`trusted_device_added`).
 - **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` (emitting `REFEDS MFA` upon completion).
 - **Self-Service Portal & Inline Step-up UX**: Users manage multiple Passkeys, TOTP, recovery codes, and trusted devices from a single portal using native `<dialog>` modals (QR setup, recovery code generation/copy/download/print, and destructive action confirmation), 6-digit TOTP auto-submit, and inline MFA step-up verification (`/api/reauth/webauthn-options`, `/api/reauth/webauthn-verify`, `/api/reauth/totp-verify`) instead of forcing a full password re-login when the re-auth window expires.
 - **Online Self-Recovery (optional)**: Configurable external eID AuthSources (e.g., X.509 certificate or national eID) with optional human-readable button labels (`self_recovery.labels`), automatic redirect when a single provider is configured, and matching against `match_attribute`.
@@ -127,6 +127,12 @@ Declare `'AuthnContextClassRef'` on each source that should handle REFEDS MFA re
 ```
 
 This only allows `MultiAuth` to select the source; `ucomfa:MfaFilter` (for password logins) and `ucomfa:Passkey` still enforce MFA and only assert `https://refeds.org/profile/mfa` after strong authentication completes.
+
+### REFEDS MFA Profile v2.0
+
+- `https://refeds.org/profile/mfa/phr` (phishing-resistant MFA) is not offered, not even for Passkeys. `ucomfa:MfaFilter` answers a request for it with a `NoAuthnContext` error, unless it also lists `https://refeds.org/profile/mfa`, which is then the one required and asserted. Other contexts listed next to `phr` do not avoid the error.
+- If no source declares a requested context, `MultiAuth` fails with an error that lacks `NoAuthnContext`; add `https://refeds.org/profile/mfa/phr` to the `AuthnContextClassRef` of a source to let `ucomfa:MfaFilter` answer.
+- The profile is not met with `honor_refeds_mfa = false`, which ignores these requests, nor with a single-factor AuthSource in `skip_auth_sources`: the module asserts `https://refeds.org/profile/mfa` for the sources listed there without checking anything.
 
 ### Delegated Helpdesk Panel with MFA
 

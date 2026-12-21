@@ -33,6 +33,8 @@ final readonly class MfaConfig
 {
     public const string REFEDS_MFA_CONTEXT = 'https://refeds.org/profile/mfa';
 
+    public const string REFEDS_PHR_CONTEXT = 'https://refeds.org/profile/mfa/phr';
+
     public const string MODE_OPT_IN = 'opt-in';
 
     public const string MODE_REQUIRED = 'required';

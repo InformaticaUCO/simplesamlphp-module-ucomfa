@@ -41,7 +41,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->freshRepo()->updateTotpTimestep('alice', 1, self::NOW);
         $this->freshRepo()->replaceRecoveryCodes('alice', ['h'], self::NOW);
         $this->freshRepo()->insertTrustedDevice('alice', 'h', null, null, self::NOW + 10, self::NOW);
-        $this->freshRepo()->rotateTrustedDeviceToken(1, 'h2', self::NOW + 10, null, self::NOW);
+        $this->freshRepo()->rotateTrustedDeviceToken(1, 'h2', null, self::NOW);
         $this->freshRepo()->insertAuditLog('a', 'b', 'x', null, null, self::NOW);
         $this->freshRepo()->insertWebAuthnCredential('a', 'c', 'r', 0, null, null, false, false, 'l', self::NOW);
         $this->freshRepo()->updateWebAuthnUsage(1, 'r', 1, false, self::NOW);
@@ -249,13 +249,13 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $first = $repo->findValidTrustedDevice('alice', 'tok-1', self::NOW);
         $this->assertNotNull($first);
 
-        $repo->rotateTrustedDeviceToken($first->id, 'tok-1b', self::NOW + 500, '203.0.113.9', self::NOW + 10);
+        $repo->rotateTrustedDeviceToken($first->id, 'tok-1b', '203.0.113.9', self::NOW + 10);
 
         $this->assertNull($repo->findValidTrustedDevice('alice', 'tok-1', self::NOW + 11));
         $rotated = $repo->findValidTrustedDevice('alice', 'tok-1b', self::NOW + 11);
         $this->assertNotNull($rotated);
         $this->assertSame('203.0.113.9', $rotated->ipAddress);
-        $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 500), $rotated->expiresAt);
+        $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 100), $rotated->expiresAt);
         $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 10), $rotated->lastUsedAt);
         $this->assertNotNull($repo->findValidTrustedDevice('alice', 'tok-2', self::NOW + 11));
     }
