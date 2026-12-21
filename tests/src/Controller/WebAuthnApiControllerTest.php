@@ -8,9 +8,11 @@ use OTPHP\TOTP;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use SimpleSAML\Auth\Simple;
 use SimpleSAML\Auth\State;
+use SimpleSAML\Configuration;
 use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
+use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -207,10 +209,16 @@ final class WebAuthnApiControllerTest extends MfaTestCase
     public function testPasswordlessOptionsLoadsInlineUserPassBaseState(): void
     {
         $sspConfig = $this->loadSspConfig();
-        $services = $this->createServices(sspConfig: $sspConfig);
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+            'passkey' => ['ucomfa:Passkey', 'static_users' => []],
+        ]), 'authsources.php');
+        $services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
+            'rp_id' => 'localhost',
+            'inline_passkey_sources' => ['userpass' => 'passkey'],
+        ])), $sspConfig);
         $session = Session::getSessionFromRequest();
 
-        $state = ['Attributes' => []];
+        $state = ['Attributes' => [], UserPassBase::AUTHID => 'userpass'];
         $authStateId = State::saveState($state, UserPassBase::STAGEID);
         $csrfToken = $services->csrf($session)->token(PasskeyLoginController::CSRF_SCOPE);
 

@@ -47,6 +47,10 @@ $config = [
     // AuthSources that already satisfy strong authentication and bypass MfaFilter
     'skip_auth_sources' => ['passkey'],
 
+    // Inline Passkey login on a theme's login page: UserPassBase AuthSource id => Passkey AuthSource id
+    // that may complete its login, e.g. ['ldap-userpass' => 'passkey']. core:AdminPassword is always refused.
+    'inline_passkey_sources' => [],
+
     // "Remember this device" trusted cookie settings
     'trusted_device' => [
         'enabled' => true,

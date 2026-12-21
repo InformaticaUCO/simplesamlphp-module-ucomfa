@@ -9,6 +9,7 @@ use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 use SimpleSAML\Module\ucomfa\Service\WebAuthnService;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
@@ -20,14 +21,11 @@ use function array_column;
 use function hash;
 use function json_decode;
 use function json_encode;
-use function openssl_pkey_get_details;
-use function openssl_pkey_new;
 use function openssl_sign;
 use function pack;
 use function strlen;
 
 use const OPENSSL_ALGO_SHA256;
-use const OPENSSL_KEYTYPE_EC;
 
 final class WebAuthnServiceSecurityTest extends MfaTestCase
 {
@@ -52,7 +50,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
     public function testAuthenticationOptionsRequireUserVerificationAndRestrictToGivenCredentials(): void
     {
         $service = new WebAuthnService($this->defaultMfaConfig());
-        $credential = $this->credential($service, $this->record($this->keyPair()['cose'], 0));
+        $credential = $this->credential($service, $this->record(Es256KeyPair::generate()->cose, 0));
         $expectedId = Base64UrlSafe::encodeUnpadded(self::RAW_ID);
 
         $options = $this->decode($service->createAuthenticationOptionsJson(Request::create('/'), [$credential]));
@@ -73,7 +71,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
     public function testRegistrationOptionsDemandVerifiedDiscoverableCredentialsAndExcludeExistingOnes(): void
     {
         $service = new WebAuthnService($this->defaultMfaConfig());
-        $credential = $this->credential($service, $this->record($this->keyPair()['cose'], 0));
+        $credential = $this->credential($service, $this->record(Es256KeyPair::generate()->cose, 0));
         $expectedId = Base64UrlSafe::encodeUnpadded(self::RAW_ID);
 
         $options = $this->decode(
@@ -167,7 +165,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         ]);
         $this->assertIsString($response);
         $options = $service->createAuthenticationOptionsJson(Request::create('/'));
-        $record = $service->serializeCredentialRecord($this->record($this->keyPair()['cose'], 1));
+        $record = $service->serializeCredentialRecord($this->record(Es256KeyPair::generate()->cose, 1));
 
         $this->expectException(Throwable::class);
         $service->verifyAuthentication($response, $options, $record, Request::create('http://localhost/'));
@@ -177,7 +175,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
     public function testRegistrationRejectsMalformedResponsesAndCredentialRecordsRoundTrip(): void
     {
         $service = new WebAuthnService($this->defaultMfaConfig());
-        $record = $this->record($this->keyPair()['cose'], 3);
+        $record = $this->record(Es256KeyPair::generate()->cose, 3);
 
         $restored = $service->deserializeCredentialRecord($service->serializeCredentialRecord($record));
         $this->assertSame(3, $restored->counter);
@@ -218,9 +216,9 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         string $userHandle = 'alice',
     ): array {
         $service = new WebAuthnService($this->defaultMfaConfig());
-        $keys = $this->keyPair();
-        $signer = $signWithOtherKey ? $this->keyPair() : $keys;
-        $stored = $service->serializeCredentialRecord($this->record($keys['cose'], $storedCounter));
+        $keys = Es256KeyPair::generate();
+        $signer = $signWithOtherKey ? Es256KeyPair::generate() : $keys;
+        $stored = $service->serializeCredentialRecord($this->record($keys->cose, $storedCounter));
         $options = $service->createAuthenticationOptionsJson(Request::create('http://localhost/'));
         $issued = $this->decode($options)['challenge'];
 
@@ -232,7 +230,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         $this->assertIsString($clientData);
         $authData = hash('sha256', $rpIdHashFor, true) . pack('C', $flags) . pack('N', $counter);
         $signature = '';
-        openssl_sign($authData . hash('sha256', $clientData, true), $signature, $signer['private'], OPENSSL_ALGO_SHA256);
+        openssl_sign($authData . hash('sha256', $clientData, true), $signature, $signer->private, OPENSSL_ALGO_SHA256);
 
         $response = json_encode([
             'id' => Base64UrlSafe::encodeUnpadded(self::RAW_ID),
@@ -289,22 +287,6 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
             userHandle: 'alice',
             counter: $counter,
         );
-    }
-
-
-    /**
-     * @return array{private: \OpenSSLAsymmetricKey, cose: string}
-     */
-    private function keyPair(): array
-    {
-        $key = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
-        $this->assertNotFalse($key);
-        $details = openssl_pkey_get_details($key);
-        $this->assertIsArray($details);
-        $cose = "\xa5\x01\x02\x03\x26\x20\x01\x21\x58\x20" . $details['ec']['x']
-            . "\x22\x58\x20" . $details['ec']['y'];
-
-        return ['private' => $key, 'cose' => $cose];
     }
 
 

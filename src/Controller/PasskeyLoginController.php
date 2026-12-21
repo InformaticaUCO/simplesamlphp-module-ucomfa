@@ -89,7 +89,13 @@ final class PasskeyLoginController
             $uid = $state[self::STATE_VERIFIED_UID] ?? null;
             $attrs = $state[self::STATE_VERIFIED_ATTRS] ?? null;
             if (is_string($uid) && $uid !== '' && is_array($attrs)) {
-                return $this->buildFinalizeResponse($state, $uid, $attrs);
+                $authId = is_string($state[Passkey::AUTHID_KEY] ?? null) ? $state[Passkey::AUTHID_KEY] : 'passkey';
+                $source = Source::getById($authId);
+                if (!$source instanceof Passkey) {
+                    throw new Error\Exception('Invalid Passkey AuthSource: ' . $authId);
+                }
+
+                return $this->buildFinalizeResponse($source, $state, $uid, $attrs);
             }
         }
 
@@ -112,17 +118,14 @@ final class PasskeyLoginController
             throw new Error\AuthSource('passkey', 'AuthState not found');
         }
 
-        $rawSource = $all['source'] ?? 'passkey';
-        $sourceId = is_string($rawSource) && $rawSource !== '' ? $rawSource : 'passkey';
-        $source = Source::getById($sourceId);
-        if (!$source instanceof Passkey) {
-            throw new Error\AuthSource($sourceId, 'Invalid Passkey AuthSource');
-        }
-
         /** @var array<string, mixed> $state */
         $state = State::loadState($authStateId, UserPassBase::STAGEID);
+        $source = Passkey::forInlineState($state, $this->services->config);
+        if ($source === null) {
+            throw new Error\BadRequest('Passkey login is not enabled for this AuthSource.');
+        }
 
-        return MultiAuth::delegateAuthentication($sourceId, $state);
+        return MultiAuth::delegateAuthentication($source->getAuthId(), $state);
     }
 
 
@@ -134,13 +137,17 @@ final class PasskeyLoginController
         }
 
         $state = ($this->inlineStateLoader)($authStateId);
+        $source = Passkey::forInlineState($state, $this->services->config);
+        if ($source === null) {
+            throw new Error\BadRequest('Passkey login is not enabled for this AuthSource.');
+        }
         $uid = $state[self::STATE_VERIFIED_UID] ?? null;
         $attrs = $state[self::STATE_VERIFIED_ATTRS] ?? null;
         if (!is_string($uid) || $uid === '' || !is_array($attrs)) {
             throw new Error\BadRequest('Passkey verification not completed.');
         }
 
-        return $this->buildFinalizeResponse($state, $uid, $attrs);
+        return $this->buildFinalizeResponse($source, $state, $uid, $attrs);
     }
 
 
@@ -148,14 +155,8 @@ final class PasskeyLoginController
      * @param array<string, mixed> $state
      * @param array<array-key, mixed> $attrs
      */
-    private function buildFinalizeResponse(array $state, string $uid, array $attrs): RunnableResponse
+    private function buildFinalizeResponse(Passkey $source, array $state, string $uid, array $attrs): RunnableResponse
     {
-        $authId = is_string($state[Passkey::AUTHID_KEY] ?? null) ? $state[Passkey::AUTHID_KEY] : 'passkey';
-        $source = Source::getById($authId);
-        if (!$source instanceof Passkey) {
-            throw new Error\Exception('Invalid Passkey AuthSource: ' . $authId);
-        }
-
         unset($state[self::STATE_VERIFIED_UID], $state[self::STATE_VERIFIED_ATTRS], $state[Passkey::AUTHID_KEY]);
 
         return new RunnableResponse(

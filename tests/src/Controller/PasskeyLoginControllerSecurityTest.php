@@ -8,10 +8,12 @@ use RuntimeException;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error\BadRequest;
 use SimpleSAML\HTTP\RunnableResponse;
+use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
+use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\XHTML\Template;
@@ -103,7 +105,7 @@ final class PasskeyLoginControllerSecurityTest extends MfaTestCase
             [PasskeyLoginController::STATE_VERIFIED_UID => 'alice', PasskeyLoginController::STATE_VERIFIED_ATTRS => 'x'],
         ];
         foreach ($incomplete as $state) {
-            $this->state = $state;
+            $this->state = $state + [UserPassBase::AUTHID => 'userpass'];
             try {
                 $this->controller()->completeInline(new Request(query: ['AuthState' => 'a']));
                 self::fail('Expected BadRequest');
@@ -125,7 +127,7 @@ final class PasskeyLoginControllerSecurityTest extends MfaTestCase
         };
         $session = Session::getSessionFromRequest();
 
-        $response = $this->controller()->completeInline(new Request(query: ['AuthState' => 'a']));
+        $response = $this->controller()->index(new Request(query: ['AuthState' => 'a', 'complete' => '1']));
         $this->assertInstanceOf(RunnableResponse::class, $response);
         try {
             $response->sendContent();
@@ -143,7 +145,9 @@ final class PasskeyLoginControllerSecurityTest extends MfaTestCase
     {
         return new PasskeyLoginController(
             sspConfig: $this->sspConfig,
-            services: $this->createServices(sspConfig: $this->sspConfig),
+            services: $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
+                'inline_passkey_sources' => ['userpass' => 'passkey'],
+            ])), $this->sspConfig),
             session: Session::getSessionFromRequest(),
             stateLoader: fn (string $id): array => $this->state,
             inlineStateLoader: fn (string $id): array => $this->state,
