@@ -8,7 +8,7 @@ Unified, institution- and theme-agnostic Multi-Factor Authentication module for 
 ## Features
 
 - **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource with independent LDAP or static user resolution).
-- **TOTP (`spomky-labs/otphp` + `bacon/bacon-qr-code`)**: Secrets encrypted at rest with **AES-256-GCM** (`MFA_ENCRYPTION_KEY`) and strict anti-replay timestep tracking. Optional `totp.issuer` (overrides `organization` in authenticator apps).
+- **TOTP (`spomky-labs/otphp` + `bacon/bacon-qr-code`)**: Secrets encrypted at rest with libsodium's `crypto_secretbox` (XSalsa20-Poly1305, `MFA_ENCRYPTION_KEY`) and strict anti-replay timestep tracking. Optional `totp.issuer` (overrides `organization` in authenticator apps).
 - **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method.
 - **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use.
 - **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` (emitting `REFEDS MFA` upon completion).
@@ -39,6 +39,18 @@ MFA_ENCRYPTION_KEY=<paste-generated-key-here>
 > [!IMPORTANT]
 > **Do not regenerate `MFA_ENCRYPTION_KEY` on startup.** It must remain constant and securely backed up: if the key changes or is lost, existing encrypted TOTP secrets in the database can no longer be decrypted and users will have to re-enroll their authenticator app.
 
+### Database schema
+
+The module keeps its tables in the SimpleSAMLphp database (`database.dsn`, MySQL/MariaDB, PostgreSQL or SQLite) and records the schema version in `mfa_schema_version`. Each PHP process reads that version once; if the schema is missing or outdated, the first request creates or upgrades it, which needs `CREATE` (and `INDEX` on MySQL/MariaDB). To run SimpleSAMLphp with an account limited to `SELECT`, `INSERT`, `UPDATE` and `DELETE`, migrate beforehand, and after each upgrade of the module, with an account that may create tables:
+
+```bash
+UCOMFA_DB_PASSWORD=... php modules/ucomfa/bin/migrate.php --username=ADMIN_ACCOUNT
+```
+
+Without `--username` it uses the account and password of `config.php`; with it, the password comes from `UCOMFA_DB_PASSWORD` or is asked for. On PostgreSQL, grant the SimpleSAMLphp account those privileges on the tables and `USAGE` on their sequences.
+
+Identifiers and token hashes use a binary collation on every engine (`utf8mb4_bin` on MySQL/MariaDB), so `alice`, `Alice` and `alicé` are different users. Dates are stored in UTC.
+
 Enable the module in `config/config.php`:
 
 ```php
@@ -57,7 +69,7 @@ Add the AuthProc filter to `authproc.idp` in `config/config.php`:
 
 The self-service portal, its API and self-recovery without a pending login sign in with `auth_source`, which must be a `saml:SP` AuthSource whose `idp` is the entityID of this SimpleSAMLphp's hosted IdP (`saml20-idp-hosted`), so that `ucomfa:MfaFilter` runs in front of the portal. An SP with another `idp`, or without one (discovery), is refused as well. Any other AuthSource (for example the IdP's own `ldap:Ldap` or `exampleauth:UserPass`) is refused with a configuration error: it would let the password alone manage the MFA methods. In the portal, adding, replacing or removing a method next to an existing one needs an MFA verification within `reauth_window_sec`; only the first method of an account starts that window. With `notifications.enabled`, users get an email when a Passkey is added or a TOTP is enabled (`totp_enabled`) or replaced (`totp_replaced`), in the portal or during the login.
 
-TOTP and recovery codes are limited per user, whatever the source IP, and the login and the portal re-auth share the count: by default 5 attempts every 15 minutes, 10 every hour and 20 every day (`rate_limit`, a list of windows that all apply at once). Each attempt is counted before the code is checked, in the SimpleSAMLphp database with `symfony/rate-limiter` and `symfony/lock`, so parallel requests and several nodes cannot exceed it. A correct code or a Passkey resets the count. Every failure is audited (`mfa_failed`), and so is the lockout (`mfa_locked`), which with `notifications.enabled` also emails the user. The limiter creates its tables, `mfa_rate_limit_cache` and `mfa_rate_limit_locks` with `database.prefix`, on first use; the old `mfa_rate_limits` table is no longer used and can be dropped.
+TOTP and recovery codes are limited per user, whatever the source IP, and the login and the portal re-auth share the count: by default 5 attempts every 15 minutes, 10 every hour and 20 every day (`rate_limit`, a list of windows that all apply at once). Each attempt is counted before the code is checked, in the SimpleSAMLphp database with `symfony/rate-limiter` and `symfony/lock`, so parallel requests and several nodes cannot exceed it. A correct code or a Passkey resets the count. Every failure is audited (`mfa_failed`), and so is the lockout (`mfa_locked`), which with `notifications.enabled` also emails the user. Its tables are `mfa_rate_limit_cache` and `mfa_rate_limit_locks`, with `database.prefix`.
 
 Once a user passes MFA, SSO to other SPs reuses it only within the same IdP authentication (AuthSource and `AuthnInstant`) and for at most `session_mfa_lifetime` seconds (default 28800, 8 h). Logging out, logging in again or a `ForceAuthn` request asks for the second factor again.
 
@@ -155,6 +167,8 @@ vendor/bin/sandbox smoke
 tests/e2e/sandbox.sh
 vendor/bin/sandbox down
 ```
+
+A sandbox database left by an earlier version of the module is not converted: remove it with `vendor/bin/sandbox down -v` before `up`.
 
 ## License
 

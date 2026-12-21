@@ -19,6 +19,7 @@ use function is_array;
 use function is_bool;
 use function is_int;
 use function is_string;
+use function preg_match;
 use function str_starts_with;
 use function strlen;
 use function substr;
@@ -186,7 +187,8 @@ final readonly class MfaConfig
 
 
     /**
-     * Decodes the configured 32-byte AES-256-GCM encryption key.
+     * Decodes the configured 32-byte encryption key, given in base64 (optionally prefixed with base64:)
+     * or in hex.
      */
     public function decodeEncryptionKey(): string
     {
@@ -195,31 +197,14 @@ final readonly class MfaConfig
             throw new InvalidArgumentException('ucomfa encryption_key (or MFA_ENCRYPTION_KEY) is not configured');
         }
 
-        if (str_starts_with($raw, 'base64:')) {
-            $decoded = base64_decode(substr($raw, 7), true);
-            if ($decoded !== false && strlen($decoded) === 32) {
-                return $decoded;
-            }
-            throw new InvalidArgumentException('ucomfa encryption_key must decode to 32 bytes');
+        $decoded = preg_match('/^[0-9a-fA-F]{64}$/', $raw) === 1
+            ? hex2bin($raw)
+            : base64_decode(str_starts_with($raw, 'base64:') ? substr($raw, 7) : $raw, true);
+        if ($decoded === false || strlen($decoded) !== 32) {
+            throw new InvalidArgumentException('ucomfa encryption_key must be 32 bytes in base64 or hex');
         }
 
-        $decoded = base64_decode($raw, true);
-        if ($decoded !== false && strlen($decoded) === 32) {
-            return $decoded;
-        }
-
-        if (strlen($raw) === 64) {
-            $hex = hex2bin($raw);
-            if ($hex !== false && strlen($hex) === 32) {
-                return $hex;
-            }
-        }
-
-        if (strlen($raw) === 32) {
-            return $raw;
-        }
-
-        throw new InvalidArgumentException('ucomfa encryption_key must be a 32-byte base64, hex, or raw key');
+        return $decoded;
     }
 
 
@@ -278,6 +263,21 @@ final readonly class MfaConfig
             'eid' => $this->selfRecoveryMatchAttribute,
             'strip_prefix' => false,
         ];
+    }
+
+
+    /**
+     * The user identifier: the first value of uid_attribute, trimmed but otherwise as the directory gives it.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function extractUid(array $attributes): ?string
+    {
+        $raw = $attributes[$this->uidAttribute] ?? null;
+        $first = is_array($raw) ? (array_values($raw)[0] ?? null) : $raw;
+        $uid = is_string($first) ? trim($first) : '';
+
+        return $uid !== '' ? $uid : null;
     }
 
 

@@ -51,14 +51,16 @@ final class MfaConfigTest extends MfaTestCase
     }
 
 
-    public function testDecodesHexAndRaw32ByteKeys(): void
+    public function testDecodesHexKeysButNotRaw32CharacterStrings(): void
     {
         $raw = '0123456789abcdef0123456789abcdef';
         $hexConfig = new MfaConfig(encryptionKey: bin2hex($raw));
         $rawConfig = new MfaConfig(encryptionKey: $raw);
 
         $this->assertSame($raw, $hexConfig->decodeEncryptionKey());
-        $this->assertSame($raw, $rawConfig->decodeEncryptionKey());
+        // A typed passphrase has far less than 256 bits of entropy
+        $this->expectException(InvalidArgumentException::class);
+        $rawConfig->decodeEncryptionKey();
     }
 
 

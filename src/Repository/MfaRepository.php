@@ -28,7 +28,7 @@ final class MfaRepository
 {
     public function __construct(
         private readonly Database $db,
-        private readonly SchemaMigrator $migrator = new SchemaMigrator(),
+        private readonly SchemaMigrator $migrator,
     ) {
     }
 

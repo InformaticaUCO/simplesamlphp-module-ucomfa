@@ -448,7 +448,7 @@ final class PortalController
     {
         $attributes = $auth->getAttributes();
         $config = $this->services->config;
-        $uid = $config->extractFirstAttribute($attributes, $config->uidAttribute);
+        $uid = $config->extractUid($attributes);
         if ($uid === null || $uid === '') {
             throw new Error\Exception('Authenticated user is missing attribute: ' . $config->uidAttribute);
         }

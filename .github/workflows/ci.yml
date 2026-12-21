@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Lint PHP files
-        run: find src hooks config-templates sandbox tests -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find bin src hooks config-templates sandbox tests -name '*.php' -print0 | xargs -0 -n1 php -l
 
   linter:
     name: 'Linter'
@@ -58,7 +58,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
         with:
           php-version: ${{ matrix.php }}
-          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, pdo_sqlite, xml
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, pdo_sqlite, sodium, xml
           tools: composer
           ini-values: error_reporting=E_ALL
           coverage: none
@@ -86,7 +86,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
         with:
           php-version: '8.4'
-          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, xml
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, sodium, xml
           tools: composer
           coverage: none
 
@@ -118,7 +118,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
         with:
           php-version: '8.5'
-          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, xml
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, sodium, xml
           tools: composer, composer-require-checker, composer-unused
           coverage: none
 
@@ -158,7 +158,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
         with:
           php-version: '8.3'
-          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, xml
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, sodium, xml
           tools: composer
           coverage: none
 

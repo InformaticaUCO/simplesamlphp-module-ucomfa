@@ -20,7 +20,16 @@ final class MfaFilterMissingUidTest extends MfaTestCase
     {
         foreach ([MfaConfig::MODE_REQUIRED, MfaConfig::MODE_OPT_IN] as $mode) {
             $filter = $this->filter($mode);
-            foreach ([[], ['uid' => ['']], ['uid' => []], ['mail' => ['a@example.org']]] as $attrs) {
+            $states = [
+                [],
+                ['uid' => ['']],
+                ['uid' => []],
+                ['mail' => ['a@example.org']],
+                // A later value is another identity, not the one the directory put first
+                ['uid' => ['', 'bob']],
+                ['uid' => [5, 'bob']],
+            ];
+            foreach ($states as $attrs) {
                 $state = ['Attributes' => $attrs];
                 try {
                     $filter->process($state);

@@ -193,7 +193,7 @@ final class SelfRecoveryController
             $attrs = $auth->getAttributes();
         }
 
-        $uid = $config->extractFirstAttribute($attrs, $config->uidAttribute);
+        $uid = $config->extractUid($attrs);
         if ($uid === null || $uid === '') {
             throw new Error\BadRequest('Missing user identifier.');
         }

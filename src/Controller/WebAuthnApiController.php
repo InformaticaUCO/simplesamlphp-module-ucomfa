@@ -178,7 +178,7 @@ final class WebAuthnApiController
         }
 
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
-        $uid = $this->services->config->extractFirstAttribute($attributes, $this->services->config->uidAttribute);
+        $uid = $this->services->config->extractUid($attributes);
         if ($uid === null || $uid === '') {
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }
@@ -216,7 +216,7 @@ final class WebAuthnApiController
         }
 
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
-        $uid = $this->services->config->extractFirstAttribute($attributes, $this->services->config->uidAttribute);
+        $uid = $this->services->config->extractUid($attributes);
         if ($uid === null || $uid === '') {
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }
@@ -493,7 +493,7 @@ final class WebAuthnApiController
 
         /** @var array<string, mixed> $attributes */
         $attributes = $auth->getAttributes();
-        $uid = $this->services->config->extractFirstAttribute($attributes, $this->services->config->uidAttribute);
+        $uid = $this->services->config->extractUid($attributes);
         if ($uid === null || $uid === '') {
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }

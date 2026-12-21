@@ -45,7 +45,7 @@ final class LoginEnrollmentService
             return null;
         }
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
-        $uid = $this->config->extractFirstAttribute($attributes, $this->config->uidAttribute);
+        $uid = $this->config->extractUid($attributes);
         if ($uid === null || $this->repository->hasAnyMethod($uid)) {
             return null;
         }
