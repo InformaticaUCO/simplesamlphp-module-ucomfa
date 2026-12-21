@@ -1,4 +1,7 @@
 {
   "symbol-whitelist": [
+    "SimpleSAML\\Module\\ldap\\Connector\\Ldap",
+    "SimpleSAML\\Module\\ldap\\Connector\\LdapHelpers",
+    "SimpleSAML\\Module\\ldap\\ConnectorInterface"
   ]
 }

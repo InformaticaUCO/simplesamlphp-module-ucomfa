@@ -59,7 +59,7 @@ grep -q 'My MFA Settings' <<< "$portal_page" || fail "portal page did not load f
 
 setup_page=$(curl -fsS -L -b "$jar_portal" -c "$jar_portal" "$base/module.php/ucomfa/totp/setup")
 totp_csrf=$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' <<< "$setup_page" | head -1)
-totp_secret=$(sed -n 's/.*<code>\([A-Z2-7]\{16,\}\)<\/code>.*/\1/p' <<< "$setup_page" | head -1)
+totp_secret=$(sed -n 's/.*<code[^>]*>\([A-Z2-7]\{16,\}\)<\/code>.*/\1/p' <<< "$setup_page" | head -1)
 [[ -n "$totp_csrf" && -n "$totp_secret" ]] || fail "could not extract TOTP setup secret or CSRF token"
 
 totp_code=$(php -r '
