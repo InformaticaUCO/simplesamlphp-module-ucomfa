@@ -17,7 +17,6 @@ use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\TrustPath\EmptyTrustPath;
 
 use function array_column;
-use function chr;
 use function hash;
 use function json_decode;
 use function json_encode;
@@ -231,7 +230,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
             'origin' => $origin,
         ]);
         $this->assertIsString($clientData);
-        $authData = hash('sha256', $rpIdHashFor, true) . chr($flags) . pack('N', $counter);
+        $authData = hash('sha256', $rpIdHashFor, true) . pack('C', $flags) . pack('N', $counter);
         $signature = '';
         openssl_sign($authData . hash('sha256', $clientData, true), $signature, $signer['private'], OPENSSL_ALGO_SHA256);
 
