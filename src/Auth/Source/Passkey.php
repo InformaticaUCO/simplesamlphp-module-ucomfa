@@ -13,6 +13,7 @@ use SimpleSAML\Module;
 use SimpleSAML\Module\ldap\Connector\Ldap;
 use SimpleSAML\Module\ldap\Connector\LdapHelpers;
 use SimpleSAML\Module\ldap\ConnectorInterface;
+use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
@@ -180,6 +181,15 @@ class Passkey extends Source
         $state[MfaFilter::STATE_COMPLETED] = true;
 
         $activeSession->setData(MfaFilter::SESSION_MFA_TYPE, $uid, true, Session::DATA_TIMEOUT_SESSION_END);
+        $multiAuthId = $state[MultiAuth::AUTHID] ?? null;
+        if (is_string($multiAuthId) && $multiAuthId !== '') {
+            $activeSession->setData(
+                MultiAuth::SESSION_SOURCE,
+                $multiAuthId,
+                $this->authId,
+                Session::DATA_TIMEOUT_SESSION_END,
+            );
+        }
         $svc->reauth($activeSession)->markVerified($uid);
 
         self::completeAuth($state);

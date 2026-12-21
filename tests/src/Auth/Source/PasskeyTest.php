@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Auth\Source;
 
 use RuntimeException;
 use SimpleSAML\Module\ldap\ConnectorInterface;
+use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -72,12 +73,14 @@ final class PasskeyTest extends MfaTestCase
         /** @var array<string, mixed>|null $capturedState */
         $capturedState = null;
         $state = [
+            MultiAuth::AUTHID => 'multi',
             'LoginCompletedHandler' => static function (array $completed) use (&$capturedState): void {
                 $capturedState = $completed;
                 throw new RuntimeException('completed');
             },
         ];
         $session = Session::getSessionFromRequest();
+        $session->setData(MultiAuth::SESSION_SOURCE, 'multi', 'userpass');
         try {
             $source->finalizeLogin($state, 'alice', $attrs, $session, $services);
         } catch (RuntimeException $e) {
@@ -88,6 +91,7 @@ final class PasskeyTest extends MfaTestCase
         $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $capturedState['saml:AuthnContextClassRef']);
         $this->assertTrue($capturedState[MfaFilter::STATE_COMPLETED]);
         $this->assertTrue($session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertSame('passkey', $session->getData(MultiAuth::SESSION_SOURCE, 'multi'));
         $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice'));
     }
 }
