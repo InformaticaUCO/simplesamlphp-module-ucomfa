@@ -22,10 +22,6 @@ $config = [
         'lifetime_days' => 30,
     ],
     'reauth_window_sec' => 600,
-    'rate_limit' => [
-        'max_attempts' => 5,
-        'window_sec' => 900,
-    ],
     'self_recovery' => [
         'enabled' => true,
         'auth_sources' => ['eid-recovery'],

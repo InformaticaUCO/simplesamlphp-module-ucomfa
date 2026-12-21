@@ -168,7 +168,7 @@ final class WebAuthnApiControllerTest extends MfaTestCase
         $this->assertSame(['status' => 'ok'], $this->decodeJsonResponse($okResp));
         $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice'));
 
-        // 2. Wrong codes return 401 and lock out with 429 after rateLimitMaxAttempts failures
+        // 2. Wrong codes return 401 and lock out with 429 once the shortest window is used up
         $bobSecret = $services->totp->generateSecret();
         $services->repository->saveTotp('bob', $services->totp->encryptSecret($bobSecret));
 
@@ -177,7 +177,7 @@ final class WebAuthnApiControllerTest extends MfaTestCase
         $bobAuth->method('getAttributes')->willReturn(['uid' => ['bob']]);
         $bobController = new WebAuthnApiController($services, $session, $bobAuth);
 
-        $maxAttempts = $services->config->rateLimitMaxAttempts;
+        $maxAttempts = 5;
         for ($i = 0; $i < $maxAttempts; $i++) {
             $badResp = $bobController->reauthTotpVerify(Request::create(
                 '/api/reauth/totp-verify',

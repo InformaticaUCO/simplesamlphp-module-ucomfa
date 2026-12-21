@@ -5,83 +5,116 @@ declare(strict_types=1);
 namespace SimpleSAML\Module\ucomfa\Service;
 
 use SimpleSAML\Module\ucomfa\MfaConfig;
-use SimpleSAML\Module\ucomfa\Model\RateLimitState;
-use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
+use Symfony\Component\Cache\Adapter\PdoAdapter;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\PdoStore;
+use Symfony\Component\RateLimiter\CompoundLimiter;
+use Symfony\Component\RateLimiter\LimiterInterface;
+use Symfony\Component\RateLimiter\RateLimit;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\CacheStorage;
 
+use function array_map;
 use function hash;
-use function time;
 
 /**
- * Per-user/IP brute-force protection for verification challenges.
+ * Per-user brute-force protection for TOTP and recovery codes, shared by the login and the re-authentication, and by
+ * every node that uses the same database.
  */
 final class RateLimitService
 {
+    /** @var list<\Symfony\Component\RateLimiter\RateLimiterFactory>|null */
+    private ?array $factories = null;
+
+
+    /**
+     * @param array{dsn: string, username: ?string, password: ?string, options: array<mixed>} $connection
+     */
     public function __construct(
         private readonly MfaConfig $config,
-        private readonly MfaRepository $repository,
+        private readonly array $connection,
+        private readonly string $cacheTable,
+        private readonly string $lockTable,
+        private readonly AuditService $audit,
+        private readonly NotifierInterface $notifier,
     ) {
     }
 
 
-    public function bucketKey(string $scope, string $uid, ?string $ipAddress): string
+    /**
+     * Counts a verification attempt before it is made; null when the user has no attempts left.
+     *
+     * @phpstan-impure
+     */
+    public function attempt(string $uid): ?RateLimit
     {
-        return $scope . ':' . hash('sha256', $uid . '|' . ($ipAddress ?? 'unknown'));
+        $limiter = $this->limiter($uid);
+        // Checked first so that attempts refused by a short window are not charged to the longer ones
+        if ($limiter->consume(0)->getRemainingTokens() === 0) {
+            return null;
+        }
+        $attempt = $limiter->consume();
+
+        return $attempt->isAccepted() ? $attempt : null;
     }
 
 
-    public function isBlocked(string $bucketKey, ?int $now = null): bool
+    public function recordFailure(RateLimit $attempt, string $uid, string $mail, string $reason, ?string $ip): void
     {
-        $current = $now ?? time();
-        $state = $this->repository->getRateLimit($bucketKey);
-        if ($state === null) {
-            return false;
+        $this->audit->log($uid, $uid, 'mfa_failed', $reason, $ip);
+        if ($attempt->getRemainingTokens() > 0) {
+            return;
         }
 
-        if ($state->lockedUntil !== null && $state->lockedUntil > $current) {
-            return true;
-        }
+        $until = 'until ' . $attempt->getRetryAfter()->format('Y-m-d H:i:s') . ' UTC';
+        $this->audit->log($uid, $uid, 'mfa_locked', $until, $ip);
+        $this->notifier->notify($mail, $uid, 'mfa_locked');
+    }
 
-        if ($current - $state->windowStartedAt >= $this->config->rateLimitWindowSec) {
-            $this->repository->deleteRateLimit($bucketKey);
-            return false;
-        }
 
-        return false;
+    public function reset(string $uid): void
+    {
+        $this->limiter($uid)->reset();
+    }
+
+
+    private function limiter(string $uid): LimiterInterface
+    {
+        $key = hash('sha256', $uid);
+
+        return new CompoundLimiter(array_map(
+            static fn (RateLimiterFactory $factory): LimiterInterface => $factory->create($key),
+            $this->factories ??= $this->createFactories(),
+        ));
     }
 
 
     /**
-     * Records a failed attempt and returns true if the bucket is now locked.
+     * @return list<\Symfony\Component\RateLimiter\RateLimiterFactory>
      */
-    public function recordFailure(string $bucketKey, ?int $now = null): bool
+    private function createFactories(): array
     {
-        $current = $now ?? time();
-        $state = $this->repository->getRateLimit($bucketKey);
+        $credentials = [
+            'db_username' => $this->connection['username'],
+            'db_password' => $this->connection['password'],
+            'db_connection_options' => $this->connection['options'],
+        ];
+        $storage = new CacheStorage(
+            new PdoAdapter($this->connection['dsn'], '', 0, ['db_table' => $this->cacheTable] + $credentials),
+        );
+        // Without the lock, parallel requests would read the same count and verify more codes than allowed
+        $locks = new LockFactory(
+            new PdoStore($this->connection['dsn'], ['db_table' => $this->lockTable] + $credentials),
+        );
 
-        if ($state === null || ($current - $state->windowStartedAt >= $this->config->rateLimitWindowSec)) {
-            $attempts = 1;
-            $windowStart = $current;
-        } else {
-            $attempts = $state->attempts + 1;
-            $windowStart = $state->windowStartedAt;
-        }
-
-        $locked = $attempts >= $this->config->rateLimitMaxAttempts;
-        $lockedUntil = $locked ? $current + $this->config->rateLimitWindowSec : null;
-
-        $this->repository->saveRateLimit(new RateLimitState(
-            bucketKey: $bucketKey,
-            attempts: $attempts,
-            windowStartedAt: $windowStart,
-            lockedUntil: $lockedUntil,
-        ));
-
-        return $locked;
-    }
-
-
-    public function reset(string $bucketKey): void
-    {
-        $this->repository->deleteRateLimit($bucketKey);
+        return array_map(
+            static fn (array $window): RateLimiterFactory => new RateLimiterFactory([
+                'id' => 'ucomfa-' . $window['max_attempts'] . '-' . $window['window_sec'],
+                'policy' => 'fixed_window',
+                'limit' => $window['max_attempts'],
+                'interval' => $window['window_sec'] . ' seconds',
+            ], $storage, $locks),
+            $this->config->rateLimits,
+        );
     }
 }

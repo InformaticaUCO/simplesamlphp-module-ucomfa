@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Repository;
 
-use SimpleSAML\Module\ucomfa\Model\RateLimitState;
 use SimpleSAML\Module\ucomfa\Model\RecoveryCodeRecord;
 use SimpleSAML\Module\ucomfa\Model\TotpRecord;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
@@ -37,7 +36,6 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->assertFalse($this->freshRepo()->deleteTrustedDevice(1, 'alice'));
         $this->assertSame(0, $this->freshRepo()->deleteAllTrustedDevices('alice'));
         $this->assertSame([], $this->freshRepo()->queryAuditLog());
-        $this->assertNull($this->freshRepo()->getRateLimit('k'));
 
         $this->freshRepo()->saveTotp('alice', 'enc', self::NOW);
         $this->freshRepo()->updateTotpTimestep('alice', 1, self::NOW);
@@ -45,8 +43,6 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->freshRepo()->insertTrustedDevice('alice', 'h', null, null, self::NOW + 10, self::NOW);
         $this->freshRepo()->rotateTrustedDeviceToken(1, 'h2', self::NOW + 10, null, self::NOW);
         $this->freshRepo()->insertAuditLog('a', 'b', 'x', null, null, self::NOW);
-        $this->freshRepo()->saveRateLimit(new RateLimitState('k', 1, self::NOW, null));
-        $this->freshRepo()->deleteRateLimit('k');
         $this->freshRepo()->insertWebAuthnCredential('a', 'c', 'r', 0, null, null, false, false, 'l', self::NOW);
         $this->freshRepo()->updateWebAuthnUsage(1, 'r', 1, false, self::NOW);
         $this->freshRepo()->revokeAllForUser('alice');
@@ -160,17 +156,18 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $repo->saveTotp('alice', 'enc-1', self::NOW);
         $this->assertNull($this->totp($repo, 'alice')->lastTimestep);
 
-        $repo->updateTotpTimestep('alice', 100, self::NOW + 1);
+        $this->assertTrue($repo->updateTotpTimestep('alice', 100, self::NOW + 1));
         $this->assertSame(100, $this->totp($repo, 'alice')->lastTimestep);
         $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 1), $this->totp($repo, 'alice')->lastUsedAt);
 
-        $repo->updateTotpTimestep('alice', 100, self::NOW + 2);
-        $repo->updateTotpTimestep('alice', 99, self::NOW + 3);
+        $this->assertFalse($repo->updateTotpTimestep('alice', 100, self::NOW + 2));
+        $this->assertFalse($repo->updateTotpTimestep('alice', 99, self::NOW + 3));
         $this->assertSame(100, $this->totp($repo, 'alice')->lastTimestep);
         $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 1), $this->totp($repo, 'alice')->lastUsedAt);
 
-        $repo->updateTotpTimestep('bob', 500, self::NOW);
+        $this->assertFalse($repo->updateTotpTimestep('bob', 500, self::NOW));
         $this->assertSame(100, $this->totp($repo, 'alice')->lastTimestep);
+        $this->assertTrue($repo->updateTotpTimestep('alice', 101, self::NOW + 4));
 
         $repo->saveTotp('alice', 'enc-2', self::NOW + 10);
         $totp = $this->totp($repo, 'alice');
@@ -298,29 +295,6 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->assertCount(100, $repo->queryAuditLog(limit: -5));
         $this->assertCount(3, $repo->queryAuditLog(limit: 3));
         $this->assertCount(1, $repo->queryAuditLog(limit: 1));
-    }
-
-
-    public function testRateLimitStateRoundTripsIncludingLockAndUpdates(): void
-    {
-        $repo = $this->repo();
-        $repo->saveRateLimit(new RateLimitState('k', 2, self::NOW, null));
-        $this->assertNull($repo->getRateLimit('k')?->lockedUntil);
-
-        $repo->saveRateLimit(new RateLimitState('k', 5, self::NOW + 1, self::NOW + 900));
-        $state = $repo->getRateLimit('k');
-        $this->assertNotNull($state);
-        $this->assertSame(5, $state->attempts);
-        $this->assertSame(self::NOW + 1, $state->windowStartedAt);
-        $this->assertSame(self::NOW + 900, $state->lockedUntil);
-
-        $repo->saveRateLimit(new RateLimitState('k', 1, self::NOW + 2, null));
-        $this->assertNull($repo->getRateLimit('k')?->lockedUntil);
-
-        $repo->saveRateLimit(new RateLimitState('other', 3, self::NOW, self::NOW + 50));
-        $repo->deleteRateLimit('k');
-        $this->assertNull($repo->getRateLimit('k'));
-        $this->assertSame(self::NOW + 50, $repo->getRateLimit('other')?->lockedUntil);
     }
 
 

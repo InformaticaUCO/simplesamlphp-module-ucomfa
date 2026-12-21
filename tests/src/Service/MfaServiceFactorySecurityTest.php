@@ -41,4 +41,15 @@ final class MfaServiceFactorySecurityTest extends MfaTestCase
         $this->assertSame($notifier, $factory->notifier);
         $this->assertNotNull((new MfaServiceFactory(new MfaConfig(), $db))->repository->getTotp('alice'));
     }
+
+
+    public function testInjectedDatabaseWinsOverTheConfigurationForTheRepository(): void
+    {
+        $db = Database::getInstance($this->loadSspConfig());
+        (new MfaServiceFactory(new MfaConfig(), $db))->repository->saveTotp('alice', 'enc');
+
+        $factory = new MfaServiceFactory(new MfaConfig(), $db, null, $this->loadSspConfig());
+
+        $this->assertNotNull($factory->repository->getTotp('alice'));
+    }
 }

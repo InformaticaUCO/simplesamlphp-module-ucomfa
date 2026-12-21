@@ -7,7 +7,6 @@ namespace SimpleSAML\Module\ucomfa\Repository;
 use PDO;
 use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\Model\AuditEntry;
-use SimpleSAML\Module\ucomfa\Model\RateLimitState;
 use SimpleSAML\Module\ucomfa\Model\RecoveryCodeRecord;
 use SimpleSAML\Module\ucomfa\Model\TotpRecord;
 use SimpleSAML\Module\ucomfa\Model\TrustedDevice;
@@ -254,13 +253,16 @@ final class MfaRepository
     }
 
 
-    public function updateTotpTimestep(string $uid, int $timestep, ?int $now = null): void
+    /**
+     * Stores the step of an accepted code; false when it, or a later one, was already used.
+     */
+    public function updateTotpTimestep(string $uid, int $timestep, ?int $now = null): bool
     {
         $this->ensureSchema();
         $table = $this->db->applyPrefix('mfa_totp');
         $ts = gmdate('Y-m-d H:i:s', $now ?? time());
 
-        $this->db->write(
+        return $this->db->write(
             "UPDATE {$table}
              SET last_timestep = :last_timestep,
                  last_used_at = :last_used_at,
@@ -274,7 +276,7 @@ final class MfaRepository
                 'uid' => $uid,
                 'check_timestep' => [$timestep, PDO::PARAM_INT],
             ],
-        );
+        ) === 1;
     }
 
 
@@ -600,73 +602,6 @@ final class MfaRepository
         }
 
         return $rows;
-    }
-
-
-    public function getRateLimit(string $bucketKey): ?RateLimitState
-    {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_rate_limits');
-        $stmt = $this->db->readPrimary(
-            "SELECT bucket_key, attempts, window_started_at, locked_until
-             FROM {$table}
-             WHERE bucket_key = :bucket_key",
-            ['bucket_key' => $bucketKey],
-        );
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row)) {
-            return null;
-        }
-
-        return new RateLimitState(
-            bucketKey: self::str($row['bucket_key']),
-            attempts: (int) self::num($row['attempts']),
-            windowStartedAt: (int) self::num($row['window_started_at']),
-            lockedUntil: $row['locked_until'] !== null ? (int) self::num($row['locked_until']) : null,
-        );
-    }
-
-
-    public function saveRateLimit(RateLimitState $state): void
-    {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_rate_limits');
-
-        if ($this->getRateLimit($state->bucketKey) !== null) {
-            $this->db->write(
-                "UPDATE {$table}
-                 SET attempts = :attempts,
-                     window_started_at = :window_started_at,
-                     locked_until = :locked_until
-                 WHERE bucket_key = :bucket_key",
-                [
-                    'attempts' => [$state->attempts, PDO::PARAM_INT],
-                    'window_started_at' => [$state->windowStartedAt, PDO::PARAM_INT],
-                    'locked_until' => $state->lockedUntil !== null ? [$state->lockedUntil, PDO::PARAM_INT] : null,
-                    'bucket_key' => $state->bucketKey,
-                ],
-            );
-            return;
-        }
-
-        $this->db->write(
-            "INSERT INTO {$table} (bucket_key, attempts, window_started_at, locked_until)
-             VALUES (:bucket_key, :attempts, :window_started_at, :locked_until)",
-            [
-                'bucket_key' => $state->bucketKey,
-                'attempts' => [$state->attempts, PDO::PARAM_INT],
-                'window_started_at' => [$state->windowStartedAt, PDO::PARAM_INT],
-                'locked_until' => $state->lockedUntil !== null ? [$state->lockedUntil, PDO::PARAM_INT] : null,
-            ],
-        );
-    }
-
-
-    public function deleteRateLimit(string $bucketKey): void
-    {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_rate_limits');
-        $this->db->write("DELETE FROM {$table} WHERE bucket_key = :bucket_key", ['bucket_key' => $bucketKey]);
     }
 
 

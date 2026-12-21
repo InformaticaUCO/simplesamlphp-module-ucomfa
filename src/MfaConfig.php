@@ -37,6 +37,12 @@ final readonly class MfaConfig
 
     public const string MODE_REFEDS_ON_DEMAND = 'refeds-on-demand';
 
+    public const array DEFAULT_RATE_LIMITS = [
+        ['max_attempts' => 5, 'window_sec' => 900],
+        ['max_attempts' => 10, 'window_sec' => 3600],
+        ['max_attempts' => 20, 'window_sec' => 86400],
+    ];
+
 
     /**
      * @param list<string> $allowedOrigins
@@ -48,6 +54,7 @@ final readonly class MfaConfig
      * @param array<string, string> $selfRecoveryLabels
      * @param array<string, array{user: string, eid: string, strip_prefix: bool}> $selfRecoveryMatchAttributes
      * @param array<string, string> $inlinePasskeySources UserPassBase AuthSource id => Passkey AuthSource id
+     * @param list<array{max_attempts: int, window_sec: int}> $rateLimits
      */
     public function __construct(
         public string $organization = 'SimpleSAMLphp IdP',
@@ -67,8 +74,7 @@ final readonly class MfaConfig
         public string $trustedDeviceCookieName = 'SSP_MFA_TRUST',
         public int $trustedDeviceLifetimeDays = 30,
         public int $reauthWindowSec = 600,
-        public int $rateLimitMaxAttempts = 5,
-        public int $rateLimitWindowSec = 900,
+        public array $rateLimits = self::DEFAULT_RATE_LIMITS,
         public bool $selfRecoveryEnabled = false,
         public array $selfRecoveryAuthSources = [],
         public string $selfRecoveryMatchAttribute = 'schacPersonalUniqueID',
@@ -100,8 +106,13 @@ final readonly class MfaConfig
         if ($this->reauthWindowSec < 0) {
             throw new InvalidArgumentException('reauth_window_sec must be non-negative');
         }
-        if ($this->rateLimitMaxAttempts < 1 || $this->rateLimitWindowSec < 1) {
-            throw new InvalidArgumentException('rate_limit settings must be positive');
+        if ($this->rateLimits === []) {
+            throw new InvalidArgumentException('rate_limit needs at least one window');
+        }
+        foreach ($this->rateLimits as $window) {
+            if ($window['max_attempts'] < 1 || $window['window_sec'] < 1) {
+                throw new InvalidArgumentException('rate_limit settings must be positive');
+            }
         }
         if ($this->sessionMfaLifetime < 1) {
             throw new InvalidArgumentException('session_mfa_lifetime must be at least 1');
@@ -115,7 +126,6 @@ final readonly class MfaConfig
 
         $enforcement = $cfg->getOptionalArray('enforcement', []);
         $trustedDevice = $cfg->getOptionalArray('trusted_device', []);
-        $rateLimit = $cfg->getOptionalArray('rate_limit', []);
         $selfRecovery = $cfg->getOptionalArray('self_recovery', []);
         $admin = $cfg->getOptionalArray('admin', []);
         $notifications = $cfg->getOptionalArray('notifications', []);
@@ -149,8 +159,7 @@ final readonly class MfaConfig
             trustedDeviceCookieName: self::stringValue($trustedDevice['cookie_name'] ?? null, 'SSP_MFA_TRUST'),
             trustedDeviceLifetimeDays: self::intValue($trustedDevice['lifetime_days'] ?? null, 30),
             reauthWindowSec: $cfg->getOptionalInteger('reauth_window_sec', 600),
-            rateLimitMaxAttempts: self::intValue($rateLimit['max_attempts'] ?? null, 5),
-            rateLimitWindowSec: self::intValue($rateLimit['window_sec'] ?? null, 900),
+            rateLimits: self::parseRateLimits($cfg->getOptionalArray('rate_limit', [])),
             selfRecoveryEnabled: self::boolValue($selfRecovery['enabled'] ?? null, false),
             selfRecoveryAuthSources: self::stringList($selfRecovery['auth_sources'] ?? []),
             selfRecoveryMatchAttribute: $selfRecoveryMatchAttribute,
@@ -414,6 +423,28 @@ final readonly class MfaConfig
         }
 
         return $out;
+    }
+
+
+    /**
+     * @param array<mixed> $raw
+     * @return list<array{max_attempts: int, window_sec: int}>
+     */
+    private static function parseRateLimits(array $raw): array
+    {
+        $out = [];
+        foreach ($raw as $window) {
+            if (
+                !is_array($window)
+                || !is_int($window['max_attempts'] ?? null)
+                || !is_int($window['window_sec'] ?? null)
+            ) {
+                return self::DEFAULT_RATE_LIMITS;
+            }
+            $out[] = ['max_attempts' => $window['max_attempts'], 'window_sec' => $window['window_sec']];
+        }
+
+        return $out !== [] ? $out : self::DEFAULT_RATE_LIMITS;
     }
 
 

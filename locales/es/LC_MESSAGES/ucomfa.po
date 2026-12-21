@@ -370,8 +370,8 @@ msgstr "Fecha y hora"
 msgid "To revoke your lost MFA devices online, verify your identity using one of the authorized electronic ID providers below."
 msgstr "Para revocar tus dispositivos MFA perdidos online, verifica tu identidad con uno de los proveedores de identidad electrónica autorizados."
 
-msgid "Too many failed attempts. Please wait a few minutes and try again."
-msgstr "Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo."
+msgid "Too many failed attempts. Please try again later."
+msgstr "Demasiados intentos fallidos. Inténtalo de nuevo más tarde."
 
 msgid "Trusted Devices"
 msgstr "Dispositivos de confianza"

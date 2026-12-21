@@ -134,7 +134,7 @@ abstract class MfaTestCase extends ClearStateTestCase
         $db = Database::getInstance($cfg);
         $mfa = $mfaConfig ?? $this->defaultMfaConfig();
 
-        return new MfaServiceFactory($mfa, $db, new NullNotifier());
+        return new MfaServiceFactory($mfa, $db, new NullNotifier(), $cfg);
     }
 
 
@@ -166,8 +166,6 @@ abstract class MfaTestCase extends ClearStateTestCase
             trustedDeviceCookieName: 'SSP_MFA_TRUST',
             trustedDeviceLifetimeDays: 30,
             reauthWindowSec: 600,
-            rateLimitMaxAttempts: 5,
-            rateLimitWindowSec: 900,
             selfRecoveryEnabled: $selfRecoveryEnabled,
             selfRecoveryAuthSources: $selfRecoveryAuthSources,
             selfRecoveryMatchAttribute: 'schacPersonalUniqueID',

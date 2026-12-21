@@ -67,10 +67,13 @@ $config = [
     // Maximum seconds a completed MFA is reused for SSO within the same login; logout or a new login always ends it
     'session_mfa_lifetime' => 28800,
 
-    // Brute-force protection for TOTP and recovery codes
+    // Brute-force protection for TOTP and recovery codes: attempts per user, shared by the login and re-auth and
+    // counted in the SimpleSAMLphp database so that every node sees them. Every window applies at once; a success
+    // resets them all
     'rate_limit' => [
-        'max_attempts' => 5,
-        'window_sec' => 900,
+        ['max_attempts' => 5, 'window_sec' => 900],
+        ['max_attempts' => 10, 'window_sec' => 3600],
+        ['max_attempts' => 20, 'window_sec' => 86400],
     ],
 
     // Optional online self-revocation via strong external eID AuthSources (e.g. X.509 certificate or national eID)

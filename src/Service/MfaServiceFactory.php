@@ -41,23 +41,40 @@ final class MfaServiceFactory
     public readonly NotifierInterface $notifier;
 
 
+    /**
+     * @param \SimpleSAML\Configuration|null $sspConfig Configuration that $database comes from
+     */
     public function __construct(
         ?MfaConfig $config = null,
         ?Database $database = null,
         ?NotifierInterface $notifier = null,
+        ?Configuration $sspConfig = null,
     ) {
         $this->config = $config ?? MfaConfig::fromConfiguration();
-        $db = $database ?? Database::getInstance();
+        $sspConfig ??= Configuration::getInstance();
+        $db = $database ?? Database::getInstance($sspConfig);
         $this->repository = new MfaRepository($db);
         $this->totp = new TotpService($this->config);
         $this->webAuthn = new WebAuthnService($this->config);
         $this->recoveryCodes = new RecoveryCodeService($this->repository);
         $this->trustedDevices = new TrustedDeviceService($this->config, $this->repository);
-        $this->rateLimits = new RateLimitService($this->config, $this->repository);
         $this->audit = new AuditService($this->repository);
         $this->notifier = $notifier ?? ($this->config->notificationsEnabled
             ? new MailNotifier($this->config)
             : new NullNotifier());
+        $this->rateLimits = new RateLimitService(
+            $this->config,
+            [
+                'dsn' => $sspConfig->getString('database.dsn'),
+                'username' => $sspConfig->getOptionalString('database.username', null),
+                'password' => $sspConfig->getOptionalString('database.password', null),
+                'options' => $sspConfig->getOptionalArray('database.driver_options', []),
+            ],
+            $db->applyPrefix('mfa_rate_limit_cache'),
+            $db->applyPrefix('mfa_rate_limit_locks'),
+            $this->audit,
+            $this->notifier,
+        );
     }
 
 

@@ -163,7 +163,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
     }
 
 
-    public function testFifthFailureLocksAndAuditsButFourthDoesNot(): void
+    public function testFifthFailureLocksAndEveryFailureIsAudited(): void
     {
         $controller = $this->controller();
         $token = $this->csrfToken($controller);
@@ -172,14 +172,19 @@ final class VerifyControllerSecurityTest extends MfaTestCase
             $resp = $controller->index($this->post(['method' => 'totp', 'code' => '000000'], $token));
             $this->assertSame(Response::HTTP_UNAUTHORIZED, $resp->getStatusCode());
         }
-        $this->assertSame([], $this->services->repository->queryAuditLog('alice'));
+        // Every failure is audited now (A3), not only the lockout
+        $this->assertSame(
+            ['mfa_failed', 'mfa_failed', 'mfa_failed', 'mfa_failed'],
+            array_column($this->services->repository->queryAuditLog('alice'), 'action'),
+        );
 
         $fifth = $controller->index($this->post(['method' => 'totp', 'code' => '000000'], $token));
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $fifth->getStatusCode());
         $this->assertSame(
-            ['mfa_failed_ratelimit'],
+            ['mfa_locked', 'mfa_failed', 'mfa_failed', 'mfa_failed', 'mfa_failed', 'mfa_failed'],
             array_column($this->services->repository->queryAuditLog('alice'), 'action'),
         );
+        $this->assertSame(['mfa_locked'], array_column($this->notifier->sent, 'event'));
 
         $locked = $controller->index($this->post(
             ['method' => 'totp', 'code' => TOTP::createFromSecret($this->secret)->now()],
@@ -211,9 +216,13 @@ final class VerifyControllerSecurityTest extends MfaTestCase
             $resp = $controller->index($this->post(['method' => 'totp', 'code' => '000000'], $token));
             $this->assertSame(Response::HTTP_UNAUTHORIZED, $resp->getStatusCode());
         }
-        $this->assertNull($this->services->repository->getRateLimit(
-            $this->services->rateLimits->bucketKey('verify', 'alice', null),
-        )?->lockedUntil);
+        // A fifth attempt is still verified: the replayed code gets 401, not 429
+        $resp = $controller->index($this->post(
+            ['method' => 'totp', 'code' => TOTP::createFromSecret($this->secret)->now()],
+            $token,
+        ));
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $resp->getStatusCode());
+        $this->assertCount(1, $this->resumed);
     }
 
 

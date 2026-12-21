@@ -227,6 +227,7 @@ final class WebAuthnApiController
         }
 
         $marks = $this->services->sessionMark($this->session);
+        $this->services->rateLimits->reset($uid);
         $this->services->reauth($this->session)->markVerified($uid);
         $marks->record($state, $uid);
         $marks->bindState($state);
@@ -418,6 +419,7 @@ final class WebAuthnApiController
             return $errorResponse;
         }
 
+        $this->services->rateLimits->reset($uid);
         $this->services->reauth($this->session)->markVerified($uid);
         $this->services->audit->log($uid, $uid, 'mfa_reauth', 'passkey', $request->getClientIp());
 
@@ -433,17 +435,17 @@ final class WebAuthnApiController
         }
         $uid = $portalAuth['uid'];
 
-        $bucketKey = $this->services->rateLimits->bucketKey('reauth', $uid, $request->getClientIp());
-        if ($this->services->rateLimits->isBlocked($bucketKey)) {
-            return new JsonResponse(
-                ['error' => 'Too many failed attempts. Please wait a few minutes and try again.'],
-                Response::HTTP_TOO_MANY_REQUESTS,
-            );
-        }
-
         $totp = $this->services->repository->getTotp($uid);
         if ($totp === null) {
             return new JsonResponse(['error' => 'TOTP is not configured'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $attempt = $this->services->rateLimits->attempt($uid);
+        if ($attempt === null) {
+            return new JsonResponse(
+                ['error' => 'Too many failed attempts. Please try again later.'],
+                Response::HTTP_TOO_MANY_REQUESTS,
+            );
         }
 
         $payload = $this->decodeJson($request->getContent());
@@ -451,17 +453,23 @@ final class WebAuthnApiController
         $secret = $this->services->totp->decryptSecret($totp->secretEncrypted);
         $matchedStep = $this->services->totp->verifyCode($secret, $code, $totp->lastTimestep);
 
-        if ($matchedStep === null) {
-            $locked = $this->services->rateLimits->recordFailure($bucketKey);
-            if ($locked) {
-                $this->services->audit->log($uid, $uid, 'mfa_failed_ratelimit', null, $request->getClientIp());
-            }
+        if ($matchedStep === null || !$this->services->repository->updateTotpTimestep($uid, $matchedStep)) {
+            $mail = $this->services->config->extractFirstAttribute(
+                $portalAuth['attributes'],
+                $this->services->config->mailAttribute,
+            );
+            $this->services->rateLimits->recordFailure(
+                $attempt,
+                $uid,
+                $mail ?? '',
+                'reauth:totp',
+                $request->getClientIp(),
+            );
 
             return new JsonResponse(['error' => 'Invalid verification code'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $this->services->repository->updateTotpTimestep($uid, $matchedStep);
-        $this->services->rateLimits->reset($bucketKey);
+        $this->services->rateLimits->reset($uid);
         $this->services->reauth($this->session)->markVerified($uid);
         $this->services->audit->log($uid, $uid, 'mfa_reauth', 'totp', $request->getClientIp());
 

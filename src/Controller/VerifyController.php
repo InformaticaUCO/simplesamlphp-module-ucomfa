@@ -152,8 +152,8 @@ final class VerifyController
             )->setStatusCode(Response::HTTP_FORBIDDEN);
         }
 
-        $bucketKey = $this->services->rateLimits->bucketKey('verify', $uid, $request->getClientIp());
-        if ($this->services->rateLimits->isBlocked($bucketKey)) {
+        $attempt = $this->services->rateLimits->attempt($uid);
+        if ($attempt === null) {
             return $this->renderTemplate(
                 stateId: $stateId,
                 uid: $uid,
@@ -162,7 +162,7 @@ final class VerifyController
                 hasRecoveryCodes: $unusedCodes > 0,
                 enrollmentRequired: false,
                 activeTab: $activeTab,
-                errorMessage: Translate::noop('Too many failed attempts. Please wait a few minutes and try again.'),
+                errorMessage: Translate::noop('Too many failed attempts. Please try again later.'),
             )->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
         }
 
@@ -175,10 +175,7 @@ final class VerifyController
         if ($method === 'totp' && $totp !== null) {
             $secret = $this->services->totp->decryptSecret($totp->secretEncrypted);
             $matchedStep = $this->services->totp->verifyCode($secret, $code, $totp->lastTimestep);
-            if ($matchedStep !== null) {
-                $this->services->repository->updateTotpTimestep($uid, $matchedStep);
-                $verified = true;
-            }
+            $verified = $matchedStep !== null && $this->services->repository->updateTotpTimestep($uid, $matchedStep);
         } elseif ($method === 'recovery') {
             if ($this->services->recoveryCodes->verifyAndConsume($uid, $code)) {
                 $verified = true;
@@ -187,10 +184,13 @@ final class VerifyController
         }
 
         if (!$verified) {
-            $locked = $this->services->rateLimits->recordFailure($bucketKey);
-            if ($locked) {
-                $this->services->audit->log($uid, $uid, 'mfa_failed_ratelimit', null, $request->getClientIp());
-            }
+            $this->services->rateLimits->recordFailure(
+                $attempt,
+                $uid,
+                $mail,
+                'verify:' . $activeTab,
+                $request->getClientIp(),
+            );
 
             return $this->renderTemplate(
                 stateId: $stateId,
@@ -204,7 +204,7 @@ final class VerifyController
             )->setStatusCode(Response::HTTP_UNAUTHORIZED);
         }
 
-        $this->services->rateLimits->reset($bucketKey);
+        $this->services->rateLimits->reset($uid);
         $this->services->reauth($this->session)->markVerified($uid);
         $marks->record($state, $uid);
 
