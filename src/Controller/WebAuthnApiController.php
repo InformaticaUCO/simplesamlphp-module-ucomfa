@@ -295,7 +295,8 @@ final class WebAuthnApiController
         }
 
         $state = $loaded['state'];
-        $isInline = $loaded['isInline'];
+        $source = $loaded['source'];
+        $isInline = $source !== null;
 
         try {
             $responseJson = (string) json_encode($credentialData, JSON_THROW_ON_ERROR);
@@ -317,15 +318,12 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_UNAUTHORIZED);
         }
 
-        if ($isInline) {
-            $rawSource = $payload['source'] ?? 'passkey';
-            $authId = is_string($rawSource) && $rawSource !== '' ? $rawSource : 'passkey';
-        } else {
+        if ($source === null) {
             $authId = is_string($state[Passkey::AUTHID_KEY] ?? null) ? $state[Passkey::AUTHID_KEY] : 'passkey';
-        }
-        $source = Source::getById($authId);
-        if (!$source instanceof Passkey) {
-            throw new Error\Exception('Invalid Passkey AuthSource: ' . $authId);
+            $source = Source::getById($authId);
+            if (!$source instanceof Passkey) {
+                throw new Error\Exception('Invalid Passkey AuthSource: ' . $authId);
+            }
         }
 
         $attributes = $source->resolveUserAttributes($stored->uid);
@@ -354,7 +352,6 @@ final class WebAuthnApiController
         $state[PasskeyLoginController::STATE_VERIFIED_ATTRS] = $attributes;
 
         if ($isInline) {
-            $state[Passkey::AUTHID_KEY] = $authId;
             State::saveState($state, UserPassBase::STAGEID);
             $redirectUrl = Module::getModuleURL('ucomfa/passkey/complete-inline', [
                 'AuthState' => $authStateId,
@@ -496,7 +493,7 @@ final class WebAuthnApiController
 
 
     /**
-     * @return array{state: array<string, mixed>, isInline: bool}|null
+     * @return array{state: array<string, mixed>, source: ?\SimpleSAML\Module\ucomfa\Auth\Source\Passkey}|null
      */
     private function loadPasswordlessState(string $authStateId): ?array
     {
@@ -507,7 +504,7 @@ final class WebAuthnApiController
             $state = State::loadState($rawId, Passkey::STAGE_LOGIN, true);
             if (is_array($state)) {
                 /** @var array<string, mixed> $state */
-                return ['state' => $state, 'isInline' => false];
+                return ['state' => $state, 'source' => null];
             }
         } catch (Throwable) {
             // State belongs to another stage (e.g. inline UserPassBase login); probe inline stage below.
@@ -515,15 +512,16 @@ final class WebAuthnApiController
 
         try {
             $inlineState = State::loadState($rawId, UserPassBase::STAGEID, true);
-            if (is_array($inlineState)) {
-                /** @var array<string, mixed> $inlineState */
-                return ['state' => $inlineState, 'isInline' => true];
-            }
         } catch (Throwable) {
             return null;
         }
+        $source = is_array($inlineState) ? Passkey::forInlineState($inlineState, $this->services->config) : null;
+        if ($source === null) {
+            return null;
+        }
 
-        return null;
+        /** @var array<string, mixed> $inlineState */
+        return ['state' => $inlineState, 'source' => $source];
     }
 
 

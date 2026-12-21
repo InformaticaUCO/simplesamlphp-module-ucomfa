@@ -10,6 +10,8 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\Logger;
 use SimpleSAML\Module;
+use SimpleSAML\Module\core\Auth\Source\AdminPassword;
+use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\ldap\Connector\Ldap;
 use SimpleSAML\Module\ldap\Connector\LdapHelpers;
 use SimpleSAML\Module\ldap\ConnectorInterface;
@@ -24,6 +26,7 @@ use Symfony\Component\Ldap\Adapter\ExtLdap\Query;
 use function array_intersect;
 use function array_keys;
 use function array_map;
+use function in_array;
 use function is_array;
 use function is_string;
 
@@ -89,6 +92,33 @@ class Passkey extends Source
 
         $httpUtils = new Utils\HTTP();
         $httpUtils->redirectTrustedURL($url);
+    }
+
+
+    /**
+     * Returns the Passkey AuthSource that inline_passkey_sources binds to the UserPassBase login in $state.
+     *
+     * @param array<mixed> $state
+     */
+    public static function forInlineState(array $state, MfaConfig $config): ?self
+    {
+        $userPassId = $state[UserPassBase::AUTHID] ?? null;
+        if (!is_string($userPassId)) {
+            return null;
+        }
+        $passkeyId = $config->inlinePasskeySources[$userPassId] ?? null;
+        if ($passkeyId === null) {
+            Logger::warning('ucomfa: no inline_passkey_sources binding for AuthSource "' . $userPassId . '"');
+            return null;
+        }
+        // The ids Utils\Auth::isAdmin() trusts; a bound child of an admin MultiAuth must not log in as admin
+        $isAdminLogin = in_array($state['\SimpleSAML\Auth\Source.id'] ?? null, ['admin', 'login-admin'], true);
+        if ($isAdminLogin || Source::getById($userPassId) instanceof AdminPassword) {
+            return null;
+        }
+        $source = Source::getById($passkeyId);
+
+        return $source instanceof self ? $source : null;
     }
 
 

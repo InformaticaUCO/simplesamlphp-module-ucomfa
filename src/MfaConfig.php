@@ -47,6 +47,7 @@ final readonly class MfaConfig
      * @param list<string> $adminAllowedEntitlements
      * @param array<string, string> $selfRecoveryLabels
      * @param array<string, array{user: string, eid: string, strip_prefix: bool}> $selfRecoveryMatchAttributes
+     * @param array<string, string> $inlinePasskeySources UserPassBase AuthSource id => Passkey AuthSource id
      */
     public function __construct(
         public string $organization = 'SimpleSAMLphp IdP',
@@ -81,6 +82,7 @@ final readonly class MfaConfig
         public array $selfRecoveryLabels = [],
         public string $totpIssuer = '',
         public array $selfRecoveryMatchAttributes = [],
+        public array $inlinePasskeySources = [],
     ) {
         if (
             !in_array(
@@ -164,6 +166,7 @@ final readonly class MfaConfig
                 $selfRecovery['match_attributes'] ?? [],
                 $selfRecoveryMatchAttribute,
             ),
+            inlinePasskeySources: self::stringMap($cfg->getOptionalArray('inline_passkey_sources', [])),
         );
     }
 

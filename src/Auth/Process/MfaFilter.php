@@ -7,7 +7,6 @@ namespace SimpleSAML\Module\ucomfa\Auth\Process;
 use SimpleSAML\Auth\ProcessingFilter;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Error;
-use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -98,8 +97,7 @@ class MfaFilter extends ProcessingFilter
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         $uid = $config->extractFirstAttribute($attributes, $config->uidAttribute);
         if ($uid === null || $uid === '') {
-            Logger::warning('ucomfa: missing uid attribute "' . $config->uidAttribute . '" in state');
-            return;
+            throw new Error\Exception('ucomfa: missing uid attribute "' . $config->uidAttribute . '" in state');
         }
 
         $hasEnrolled = $services->repository->hasAnyMethod($uid);

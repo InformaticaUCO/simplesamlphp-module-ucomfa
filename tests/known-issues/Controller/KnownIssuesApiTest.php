@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa\Controller;
 
 use SimpleSAML\Auth\Simple;
-use SimpleSAML\Auth\State;
-use SimpleSAML\Module\core\Auth\UserPassBase;
-use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Session;
@@ -15,9 +12,7 @@ use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-use function json_encode;
-
-/** Correct behaviour for known issues A1, B3, C1; each test must fail against the current src. */
+/** Correct behaviour for known issues A1, B3; each test must fail against the current src. */
 final class KnownIssuesApiTest extends MfaTestCase
 {
     /** A1: registering a passkey with an existing method requires recent reauth. */
@@ -59,23 +54,5 @@ final class KnownIssuesApiTest extends MfaTestCase
 
         $this->assertFalse($services->repository->hasAnyMethod('alice'));
         $this->assertSame(0, $services->repository->countUnusedRecoveryCodes('alice'));
-    }
-
-
-    /** C1: an inline login state of an unrelated AuthSource (e.g. admin) must not be accepted. */
-    public function testC1PasswordlessOptionsRejectsInlineStateOfNonPasskeySource(): void
-    {
-        $services = $this->createServices();
-        $session = Session::getSessionFromRequest();
-        $state = ['Attributes' => [], '\SimpleSAML\Auth\Source.id' => 'admin'];
-        $authStateId = State::saveState($state, UserPassBase::STAGEID);
-        $controller = new WebAuthnApiController($services, $session);
-
-        $response = $controller->passwordlessOptions(Request::create('/api', 'POST', server: [
-            'HTTP_X_CSRF_TOKEN' => $services->csrf($session)->token(PasskeyLoginController::CSRF_SCOPE),
-            'CONTENT_TYPE' => 'application/json',
-        ], content: (string) json_encode(['authStateId' => $authStateId])));
-
-        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 }

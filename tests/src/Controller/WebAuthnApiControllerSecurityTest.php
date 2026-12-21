@@ -16,6 +16,7 @@ use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
+use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\NotifierInterface;
 use SimpleSAML\Session;
@@ -325,7 +326,16 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
 
     public function testPasswordlessEndpointsRequireTheirCsrfScopeAndAKnownLoginState(): void
     {
-        $empty = ['Attributes' => []];
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+            'passkey' => ['ucomfa:Passkey', 'static_users' => []],
+        ]), 'authsources.php');
+        $this->services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
+            'rp_id' => 'localhost',
+            'allowed_origins' => ['http://localhost'],
+            'inline_passkey_sources' => ['userpass' => 'passkey'],
+        ])), $this->sspConfig);
+        $this->controller = $this->controllerFor('alice');
+        $empty = ['Attributes' => [], UserPassBase::AUTHID => 'userpass'];
         $authStateId = State::saveState($empty, UserPassBase::STAGEID);
         $scope = PasskeyLoginController::CSRF_SCOPE;
 
