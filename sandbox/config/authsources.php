@@ -19,6 +19,21 @@ $config['passkey'] = [
     ],
 ];
 
+// Password by default; ?source=passkey on the IdP's SSO URL picks the passkey.
+$config['userpass-or-passkey'] = [
+    'multiauth:MultiAuth',
+    'sources' => [
+        'example-userpass' => [
+            'AuthnContextClassRef' => [
+                'urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport',
+                'https://refeds.org/profile/mfa',
+            ],
+        ],
+        'passkey' => ['AuthnContextClassRef' => ['https://refeds.org/profile/mfa']],
+    ],
+    'preselect' => 'example-userpass',
+];
+
 $config['eid-recovery'] = [
     'exampleauth:UserPass',
     'student:studentpass' => [
