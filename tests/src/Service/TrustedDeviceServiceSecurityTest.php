@@ -11,6 +11,8 @@ use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
 
+use function date_default_timezone_get;
+use function date_default_timezone_set;
 use function hash;
 use function mb_strlen;
 use function str_repeat;
@@ -70,7 +72,7 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
     }
 
 
-    public function testRotationExtendsExpiryFromNowAndInvalidatesTheOldToken(): void
+    public function testRotationKeepsTheOriginalExpiryAndInvalidatesTheOldToken(): void
     {
         $services = $this->createServices();
         $first = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
@@ -82,11 +84,33 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
 
         $this->assertNotNull($rotated);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $rotated->getValue());
-        $this->assertSame($later + (30 * self::DAY), $rotated->getExpiresTime());
+        $this->assertSame(self::NOW + (30 * self::DAY), $rotated->getExpiresTime());
         $this->assertTrue($rotated->isHttpOnly());
         $this->assertSame(Cookie::SAMESITE_LAX, $rotated->getSameSite());
         $this->assertCount(1, $services->repository->listActiveTrustedDevices('alice', $later));
         $this->assertNull($services->trustedDevices->validateAndRotate('alice', $incoming, $later + 1));
+
+        $expiry = self::NOW + (30 * self::DAY);
+        $this->assertCount(1, $services->repository->listActiveTrustedDevices('alice', $expiry - 1));
+        $this->assertCount(0, $services->repository->listActiveTrustedDevices('alice', $expiry));
+    }
+
+
+    public function testRotatedCookieExpiryDoesNotDependOnTheServerTimezone(): void
+    {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('America/New_York');
+        try {
+            $services = $this->createServices();
+            $first = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
+            $this->assertNotNull($first);
+            $incoming = new Request(cookies: [$first->getName() => (string) $first->getValue()]);
+            $rotated = $services->trustedDevices->validateAndRotate('alice', $incoming, self::NOW + self::DAY);
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+
+        $this->assertSame($first->getExpiresTime(), $rotated?->getExpiresTime());
     }
 
 

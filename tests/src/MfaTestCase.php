@@ -64,6 +64,8 @@ abstract class MfaTestCase extends ClearStateTestCase
 
     /**
      * Logs the session in with an AuthSource the way Session::doLogin does, without its cookie (headers are sent).
+     *
+     * @param array<string, list<string>> $attributes
      */
     protected function loginSession(
         Session $session,
@@ -71,6 +73,7 @@ abstract class MfaTestCase extends ClearStateTestCase
         ?int $authnInstant = null,
         bool $logoutFirst = true,
         ?int $expire = null,
+        array $attributes = [],
     ): void {
         if ($logoutFirst && $session->getAuthState($authority) !== null) {
             $session->doLogout($authority);
@@ -82,7 +85,7 @@ abstract class MfaTestCase extends ClearStateTestCase
             'Authority' => $authority,
             'AuthnInstant' => $authnInstant ?? time(),
             'Expire' => $expire ?? time() + 3600,
-            'Attributes' => [],
+            'Attributes' => $attributes,
         ];
         $property->setValue($session, $authData);
     }

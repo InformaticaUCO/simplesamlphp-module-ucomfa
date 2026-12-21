@@ -439,25 +439,21 @@ final class MfaRepository
     public function rotateTrustedDeviceToken(
         int $id,
         string $newTokenHash,
-        int $newExpiresAtTimestamp,
         ?string $ipAddress,
         ?int $now = null,
     ): void {
         $this->ensureSchema();
         $table = $this->db->applyPrefix('mfa_trusted_devices');
         $nowStr = gmdate('Y-m-d H:i:s', $now ?? time());
-        $expiresAt = gmdate('Y-m-d H:i:s', $newExpiresAtTimestamp);
 
         $this->db->write(
             "UPDATE {$table}
              SET token_hash = :token_hash,
-                 expires_at = :expires_at,
                  last_used_at = :last_used_at,
                  ip_address = :ip_address
              WHERE id = :id",
             [
                 'token_hash' => $newTokenHash,
-                'expires_at' => $expiresAt,
                 'last_used_at' => $nowStr,
                 'ip_address' => $ipAddress,
                 'id' => [$id, PDO::PARAM_INT],
