@@ -117,16 +117,17 @@ final class MfaFilterSecurityTest extends MfaTestCase
         $services = $this->createServices();
         $services->repository->saveTotp('alice', 'enc');
         $session = Session::getSessionFromRequest();
-        $session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', true);
+        $this->loginSession($session);
+        $services->sessionMark($session)->record(['Source' => ['auth' => self::IDP_AUTH]], 'alice');
         $filter = $this->filter($services, $session);
 
-        $normal = ['Attributes' => ['uid' => ['alice']]];
+        $normal = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH]];
         $filter->process($normal);
         $this->assertTrue($normal[MfaFilter::STATE_COMPLETED]);
         $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $normal['saml:AuthnContextClassRef']);
         $this->assertSame([], $this->redirects->getArrayCopy());
 
-        $forced = ['Attributes' => ['uid' => ['alice']], 'ForceAuthn' => true];
+        $forced = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH], 'ForceAuthn' => true];
         $filter->process($forced);
         $this->assertCount(1, $this->redirects);
         $this->assertArrayNotHasKey(MfaFilter::STATE_COMPLETED, $forced);
@@ -139,11 +140,12 @@ final class MfaFilterSecurityTest extends MfaTestCase
         $services = $this->createServices();
         $services->repository->saveTotp('alice', 'enc');
         $session = Session::getSessionFromRequest();
-        $session->setData(MfaFilter::SESSION_MFA_TYPE, 'bob', true);
+        $this->loginSession($session);
+        $services->sessionMark($session)->record(['Source' => ['auth' => self::IDP_AUTH]], 'bob');
         $session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', 'yes');
         $filter = $this->filter($services, $session);
 
-        $state = ['Attributes' => ['uid' => ['alice']]];
+        $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH]];
         $filter->process($state);
 
         $this->assertCount(1, $this->redirects);
@@ -157,15 +159,16 @@ final class MfaFilterSecurityTest extends MfaTestCase
         $cookie = $services->trustedDevices->issueDeviceCookie('alice', new Request());
         $this->assertNotNull($cookie);
         $session = Session::getSessionFromRequest();
+        $this->loginSession($session);
         $request = new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);
         $filter = $this->filter($services, $session, $request);
 
-        $state = ['Attributes' => ['uid' => ['alice']]];
+        $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH]];
         $filter->process($state);
 
         $this->assertSame([], $this->redirects->getArrayCopy());
         $this->assertTrue($state[MfaFilter::STATE_COMPLETED]);
-        $this->assertTrue($session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertTrue($services->sessionMark($session)->isSatisfiedBy($state, 'alice'));
         $this->assertNull($services->trustedDevices->validateAndRotate('alice', $request));
     }
 
@@ -177,15 +180,16 @@ final class MfaFilterSecurityTest extends MfaTestCase
         $cookie = $services->trustedDevices->issueDeviceCookie('alice', new Request());
         $this->assertNotNull($cookie);
         $session = Session::getSessionFromRequest();
+        $this->loginSession($session);
         $request = new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);
         $filter = $this->filter($services, $session, $request);
 
-        $state = ['Attributes' => ['uid' => ['alice']], 'ForceAuthn' => true];
+        $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH], 'ForceAuthn' => true];
         $filter->process($state);
 
         $this->assertCount(1, $this->redirects);
         $this->assertArrayNotHasKey(MfaFilter::STATE_COMPLETED, $state);
-        $this->assertNotTrue($session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertNull($session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
         $this->assertNotNull($services->trustedDevices->validateAndRotate('alice', $request));
     }
 

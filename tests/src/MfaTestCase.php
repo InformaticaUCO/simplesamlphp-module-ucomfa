@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa;
 
 use Locale;
+use ReflectionProperty;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\NullNotifier;
+use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\Support\NullLoggingHandler;
 use SimpleSAML\TestUtils\ClearStateTestCase;
 
 use function base64_encode;
 use function sys_get_temp_dir;
 use function tempnam;
+use function time;
 use function unlink;
 
 /**
@@ -24,6 +27,9 @@ use function unlink;
  */
 abstract class MfaTestCase extends ClearStateTestCase
 {
+    protected const string IDP_AUTH = 'idp-userpass';
+
+
     private string $defaultLocale = 'en';
 
     /** @var list<string> */
@@ -50,6 +56,32 @@ abstract class MfaTestCase extends ClearStateTestCase
         }
         $this->tempDbFiles = [];
         parent::tearDown();
+    }
+
+
+    /**
+     * Logs the session in with an AuthSource the way Session::doLogin does, without its cookie (headers are sent).
+     */
+    protected function loginSession(
+        Session $session,
+        string $authority = self::IDP_AUTH,
+        ?int $authnInstant = null,
+        bool $logoutFirst = true,
+        ?int $expire = null,
+    ): void {
+        if ($logoutFirst && $session->getAuthState($authority) !== null) {
+            $session->doLogout($authority);
+        }
+        $property = new ReflectionProperty(Session::class, 'authData');
+        /** @var array<string, array<string, mixed>> $authData */
+        $authData = $property->getValue($session);
+        $authData[$authority] = [
+            'Authority' => $authority,
+            'AuthnInstant' => $authnInstant ?? time(),
+            'Expire' => $expire ?? time() + 3600,
+            'Attributes' => [],
+        ];
+        $property->setValue($session, $authData);
     }
 
 

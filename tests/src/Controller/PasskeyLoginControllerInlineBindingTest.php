@@ -100,7 +100,7 @@ final class PasskeyLoginControllerInlineBindingTest extends MfaTestCase
 
         $this->assertIsArray($captured);
         $this->assertSame('passkey-custom', $session->getData(MultiAuth::SESSION_SOURCE, 'multi'));
-        $this->assertTrue($session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertSame('alice', $captured[MfaFilter::STATE_PASSKEY_UID] ?? null);
     }
 
 
@@ -174,6 +174,7 @@ final class PasskeyLoginControllerInlineBindingTest extends MfaTestCase
             $this->fail('Expected BadRequest for ' . \json_encode($extra));
         } catch (BadRequest) {
             $this->assertNull(Session::getSessionFromRequest()->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+            $this->assertNull(Session::getSessionFromRequest()->getData('ucomfa:reauth', 'alice'));
         }
     }
 

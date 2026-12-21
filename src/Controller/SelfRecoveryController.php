@@ -159,7 +159,7 @@ final class SelfRecoveryController
             }
 
             $this->services->repository->revokeAllForUser($uid);
-            $this->session->deleteData(MfaFilter::SESSION_MFA_TYPE, $uid);
+            $this->services->sessionMark($this->session)->clear($uid);
             $this->services->reauth($this->session)->clear($uid);
             $this->services->audit->log($uid, $uid, 'self_recovery', $selectedEid, $request->getClientIp());
             $this->services->notifier->notify($mail, $uid, 'self_recovery', $selectedEid);

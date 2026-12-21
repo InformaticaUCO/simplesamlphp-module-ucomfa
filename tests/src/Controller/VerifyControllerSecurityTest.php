@@ -55,7 +55,11 @@ final class VerifyControllerSecurityTest extends MfaTestCase
         $this->secret = $this->services->totp->generateSecret();
         $this->services->repository->saveTotp('alice', $this->services->totp->encryptSecret($this->secret));
         $this->resumed = [];
-        $this->state = ['Attributes' => ['uid' => ['alice'], 'mail' => ['alice@example.org']]];
+        $this->state = [
+            'Attributes' => ['uid' => ['alice'], 'mail' => ['alice@example.org']],
+            'Source' => ['auth' => self::IDP_AUTH],
+        ];
+        $this->loginSession($this->session);
     }
 
 
@@ -85,7 +89,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
         $resp = $controller->index($this->post(['method' => 'totp', 'code' => $code]));
 
         $this->assertSame('RESUMED', $resp->getContent());
-        $this->assertTrue($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertTrue($this->services->sessionMark($this->session)->isSatisfiedBy($this->state, 'alice'));
         $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
         $this->assertSame(['mfa_verified'], array_column($this->services->repository->queryAuditLog('alice'), 'action'));
         $this->assertSame('totp', $this->services->repository->queryAuditLog('alice')[0]->reason);
@@ -337,7 +341,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
     public function testUserWithoutMethodsIsResumedAndPendingReturnStateIsDiscarded(): void
     {
         $this->session->setData(PortalController::SESSION_RETURN_STATE_ID, 'bob', 'pending');
-        $this->state = ['Attributes' => ['uid' => ['bob']]];
+        $this->state = ['Attributes' => ['uid' => ['bob']], 'Source' => ['auth' => self::IDP_AUTH]];
         $controller = $this->controller();
 
         $resp = $controller->index(new Request(query: ['StateId' => 'st']));
@@ -355,7 +359,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
             \SimpleSAML\Database::getInstance($this->sspConfig),
             $this->notifier,
         );
-        $this->state = ['Attributes' => ['uid' => ['bob']]];
+        $this->state = ['Attributes' => ['uid' => ['bob']], 'Source' => ['auth' => self::IDP_AUTH]];
         $controller = $this->controller($services);
 
         $resp = $controller->index(new Request(query: ['StateId' => 'st']));
@@ -373,7 +377,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
             \SimpleSAML\Database::getInstance($this->sspConfig),
             $this->notifier,
         );
-        $this->state = ['Attributes' => ['uid' => ['bob']]];
+        $this->state = ['Attributes' => ['uid' => ['bob']], 'Source' => ['auth' => self::IDP_AUTH]];
         $controller = $this->controller($services);
         $token = $this->csrfToken($controller);
 
@@ -387,7 +391,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
 
     public function testVerifiedSessionResumesWithRefedsMfaAndDiscardsReturnState(): void
     {
-        $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', true);
+        $this->services->sessionMark($this->session)->record($this->state, 'alice');
         $this->session->setData(PortalController::SESSION_RETURN_STATE_ID, 'alice', 'pending');
         $controller = $this->controller();
 
@@ -401,7 +405,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
 
     public function testNotVerifiedSessionFlagOfAnotherUserDoesNotResume(): void
     {
-        $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'mallory', true);
+        $this->services->sessionMark($this->session)->record($this->state, 'mallory');
         $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', false);
         $controller = $this->controller();
 

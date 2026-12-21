@@ -74,9 +74,15 @@ final class VerifyController
     {
         $stateId = $this->extractStateId($request);
         $state = ($this->stateLoader)($stateId);
+        $marks = $this->services->sessionMark($this->session);
 
-        if (!empty($state[MfaFilter::STATE_COMPLETED])) {
-            return ($this->resumeHandler)($state);
+        $completed = !empty($state[MfaFilter::STATE_COMPLETED]);
+        if (($completed || isset($state[MfaFilter::STATE_AUTHENTICATION])) && !$marks->isCurrent($state)) {
+            State::deleteState($state);
+            throw new Error\NoState();
+        }
+        if ($completed) {
+            return $this->resume($state);
         }
 
         $config = $this->services->config;
@@ -95,16 +101,16 @@ final class VerifyController
             $this->session->deleteData(PortalController::SESSION_RETURN_STATE_ID, $uid);
             $state[MfaFilter::STATE_COMPLETED] = true;
 
-            return ($this->resumeHandler)($state);
+            return $this->resume($state);
         }
         $enrollmentRequired = $hasNoMethods;
 
-        if (!$enrollmentRequired && $this->session->getData(MfaFilter::SESSION_MFA_TYPE, $uid) === true) {
+        if (!$enrollmentRequired && $marks->isSatisfiedBy($state, $uid)) {
             $this->session->deleteData(PortalController::SESSION_RETURN_STATE_ID, $uid);
             $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
             $state[MfaFilter::STATE_COMPLETED] = true;
 
-            return ($this->resumeHandler)($state);
+            return $this->resume($state);
         }
 
         if ($enrollmentRequired) {
@@ -207,7 +213,7 @@ final class VerifyController
 
         $this->services->rateLimits->reset($bucketKey);
         $this->services->reauth($this->session)->markVerified($uid);
-        $this->session->setData(MfaFilter::SESSION_MFA_TYPE, $uid, true, Session::DATA_TIMEOUT_SESSION_END);
+        $marks->record($state, $uid);
 
         if ($usedRecovery) {
             $this->services->audit->log($uid, $uid, 'recovery_code_used', null, $request->getClientIp());
@@ -219,7 +225,7 @@ final class VerifyController
         $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
         $state[MfaFilter::STATE_COMPLETED] = true;
 
-        $response = ($this->resumeHandler)($state);
+        $response = $this->resume($state);
         if ($rememberDevice) {
             $cookie = $this->services->trustedDevices->issueDeviceCookie($uid, $request);
             if ($cookie !== null) {
@@ -228,6 +234,17 @@ final class VerifyController
         }
 
         return $response;
+    }
+
+
+    /**
+     * @param array<string, mixed> $state
+     */
+    private function resume(array $state): Response
+    {
+        State::deleteState($state);
+
+        return ($this->resumeHandler)($state);
     }
 
 

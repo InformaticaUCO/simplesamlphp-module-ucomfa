@@ -83,6 +83,7 @@ final readonly class MfaConfig
         public string $totpIssuer = '',
         public array $selfRecoveryMatchAttributes = [],
         public array $inlinePasskeySources = [],
+        public int $sessionMfaLifetime = 28800,
     ) {
         if (
             !in_array(
@@ -101,6 +102,9 @@ final readonly class MfaConfig
         }
         if ($this->rateLimitMaxAttempts < 1 || $this->rateLimitWindowSec < 1) {
             throw new InvalidArgumentException('rate_limit settings must be positive');
+        }
+        if ($this->sessionMfaLifetime < 1) {
+            throw new InvalidArgumentException('session_mfa_lifetime must be at least 1');
         }
     }
 
@@ -167,6 +171,7 @@ final readonly class MfaConfig
                 $selfRecoveryMatchAttribute,
             ),
             inlinePasskeySources: self::stringMap($cfg->getOptionalArray('inline_passkey_sources', [])),
+            sessionMfaLifetime: $cfg->getOptionalInteger('session_mfa_lifetime', 28800),
         );
     }
 
