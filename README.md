@@ -2,6 +2,9 @@
 
 Unified, institution- and theme-agnostic Multi-Factor Authentication module for **SimpleSAMLphp 2.5+** (`PHP >= 8.3`).
 
+> [!WARNING]
+> **Not production ready.** This module has no release yet and is undergoing a security review. Do not deploy it.
+
 ## Features
 
 - **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource with independent LDAP or static user resolution).
@@ -125,4 +128,4 @@ vendor/bin/sandbox down
 
 ## License
 
-[MIT](LICENSE)
+Copyright (c) 2026 Universidad de Córdoba (InformaticaUCO). Licensed under the [EUPL-1.2](LICENSE).

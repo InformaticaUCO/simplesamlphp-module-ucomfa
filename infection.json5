@@ -1,0 +1,17 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    "tmpDir": "build/infection/tmp",
+    "initialTestsPhpOptions": "-d error_log=/dev/null",
+    "timeout": 120,
+    "source": {
+        "directories": ["src"]
+    },
+    "logs": {
+        "text": "build/infection/infection.log",
+        "json": "build/infection/infection.json",
+        "summary": "build/infection/summary.log"
+    },
+    "mutators": {
+        "@default": true
+    }
+}

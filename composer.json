@@ -12,7 +12,7 @@
     "totp",
     "refeds-mfa"
   ],
-  "license": "MIT",
+  "license": "EUPL-1.2",
   "authors": [
     {
       "name": "Sergio Gómez",
@@ -49,6 +49,7 @@
     "web-auth/webauthn-lib": "^5.0"
   },
   "require-dev": {
+    "infection/infection": "^0.35.16",
     "informaticauco/simplesamlphp-sandbox": "^1.0",
     "simplesamlphp/simplesamlphp-test-framework": "^1.11"
   },
@@ -57,7 +58,8 @@
       "simplesamlphp/composer-module-installer": true,
       "simplesamlphp/composer-xmlprovider-installer": true,
       "phpstan/extension-installer": true,
-      "dealerdirect/phpcodesniffer-composer-installer": true
+      "dealerdirect/phpcodesniffer-composer-installer": true,
+      "infection/extension-installer": true
     },
     "sort-packages": true
   }
