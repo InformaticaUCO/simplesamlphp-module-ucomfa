@@ -12,7 +12,6 @@ use function array_intersect;
 use function array_map;
 use function array_values;
 use function base64_decode;
-use function ctype_xdigit;
 use function getenv;
 use function hex2bin;
 use function in_array;
@@ -20,6 +19,7 @@ use function is_array;
 use function is_bool;
 use function is_int;
 use function is_string;
+use function preg_match;
 use function str_starts_with;
 use function strlen;
 use function substr;
@@ -197,7 +197,7 @@ final readonly class MfaConfig
             throw new InvalidArgumentException('ucomfa encryption_key (or MFA_ENCRYPTION_KEY) is not configured');
         }
 
-        $decoded = strlen($raw) === 64 && ctype_xdigit($raw)
+        $decoded = preg_match('/^[0-9a-fA-F]{64}$/', $raw) === 1
             ? hex2bin($raw)
             : base64_decode(str_starts_with($raw, 'base64:') ? substr($raw, 7) : $raw, true);
         if ($decoded === false || strlen($decoded) !== 32) {
