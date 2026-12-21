@@ -106,6 +106,29 @@ Declare `'AuthnContextClassRef'` on each source that should handle REFEDS MFA re
 
 This only allows `MultiAuth` to select the source; `ucomfa:MfaFilter` (for password logins) and `ucomfa:Passkey` still enforce MFA and only assert `https://refeds.org/profile/mfa` after strong authentication completes.
 
+### Delegated Helpdesk Panel with MFA
+
+With the default `'auth_source' => 'admin'` only the SimpleSAMLphp administrator can use `/admin`. To delegate it, give the panel its own `saml:SP` that requests REFEDS MFA from this IdP; with `honor_refeds_mfa` enabled, `ucomfa:MfaFilter` then requires the operator's MFA (or enrollment). `ForceAuthn` makes every sign-in to the panel ask for the password and the second factor, ignoring the SSO session and trusted devices; drop it to allow them:
+
+```php
+// authsources.php
+'helpdesk-sp' => [
+    'saml:SP',
+    'entityID' => 'https://idp.example.org/ucomfa-helpdesk',
+    'idp' => 'https://idp.example.org/idp',
+    'AuthnContextClassRef' => 'https://refeds.org/profile/mfa',
+    'ForceAuthn' => true,
+],
+
+// module_ucomfa.php
+'admin' => [
+    'auth_source' => 'helpdesk-sp',
+    'allowed_entitlements' => ['urn:mace:example.org:helpdesk'],
+],
+```
+
+Register `helpdesk-sp` in the IdP's `saml20-sp-remote.php`. Use a dedicated SP rather than the portal's: requesting REFEDS MFA on the portal SP would ask for the second factor on every portal visit.
+
 ### Theme Integration: Inline Passkey Login & Conditional UI
 
 Themes can skip the intermediate `/module.php/ucomfa/passkey/login` page by executing WebAuthn directly on the login screen:
