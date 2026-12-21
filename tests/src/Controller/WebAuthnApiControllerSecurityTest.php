@@ -32,9 +32,11 @@ use Webauthn\TrustPath\EmptyTrustPath;
 
 use function array_fill;
 use function array_map;
+use function hash;
 use function implode;
 use function json_decode;
 use function json_encode;
+use function pack;
 use function preg_match_all;
 
 final class WebAuthnApiControllerSecurityTest extends MfaTestCase
@@ -143,13 +145,17 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
     {
         $b64 = static fn (string $v): string => Base64UrlSafe::encodeUnpadded($v);
 
+        // Well-formed, so that the rejection comes from the module and not from the parser
+        $authenticatorData = hash('sha256', 'localhost', true) . "\x05" . pack('N', 1);
+        $clientData = '{"type":"webauthn.get","challenge":"AAAA","origin":"https://localhost"}';
+
         return [
             'id' => $b64($rawId),
             'rawId' => $b64($rawId),
             'type' => 'public-key',
             'response' => [
-                'authenticatorData' => $b64('authdata'),
-                'clientDataJSON' => $b64('{"type":"webauthn.get"}'),
+                'authenticatorData' => $b64($authenticatorData),
+                'clientDataJSON' => $b64($clientData),
                 'signature' => $b64('sig'),
                 'userHandle' => $b64('alice'),
             ],
@@ -408,6 +414,9 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
                 $this->request('portal', ['credential' => $this->assertionFor($rawId)]),
             );
             $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
+            if ($rawId !== 'cred-a') {
+                $this->assertStringContainsString('Unknown Passkey for user', (string) $response->getContent());
+            }
             $this->assertNull($this->session->getData('ucomfa:webauthn_options', 'reauth:alice'));
         }
         $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
