@@ -1,0 +1,12 @@
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/infection.json5 export-ignore
+/mise.toml export-ignore
+/phpcs.xml.dist export-ignore
+/phpstan.neon export-ignore
+/phpstan-dev.neon export-ignore
+/phpunit.xml.dist export-ignore
+/sandbox export-ignore
+/tests export-ignore
+/tools export-ignore

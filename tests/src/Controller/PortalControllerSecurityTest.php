@@ -23,8 +23,10 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Yaml\Yaml;
 
 use function array_map;
+use function dirname;
 use function json_decode;
 use function json_encode;
 
@@ -636,7 +638,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->verified();
         $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', true);
 
-        $response = $this->controller->index(new Request(query: ['logout' => '1']));
+        $response = $this->controller->logout($this->post('/logout'));
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
@@ -647,8 +649,58 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $anonymous->method('getAttributes')->willReturn(['uid' => ['alice']]);
         $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', true);
         (new PortalController($this->sspConfig, $this->services, $this->session, $anonymous))
-            ->index(new Request(query: ['logout' => '1']));
+            ->logout($this->post('/logout'));
         $this->assertTrue($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+    }
+
+
+    public function testLogoutIsOnlyAPostRoute(): void
+    {
+        $routes = Yaml::parseFile(dirname(__DIR__, 3) . '/routing/routes/routes.yml');
+        $this->assertIsArray($routes);
+
+        $this->assertSame([
+            'path' => '/logout',
+            'defaults' => ['_controller' => PortalController::class . '::logout'],
+            'methods' => ['POST'],
+        ], $routes['ucomfa-portal-logout'] ?? null);
+    }
+
+
+    public function testGetDoesNotLogOut(): void
+    {
+        $this->verified();
+        $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', true);
+        $auth = $this->createMock(Simple::class);
+        $auth->method('isAuthenticated')->willReturn(true);
+        $auth->method('getAttributes')->willReturn(['uid' => ['alice']]);
+        $auth->expects($this->never())->method('logout');
+
+        $response = (new PortalController($this->sspConfig, $this->services, $this->session, $auth))
+            ->index(new Request(query: ['logout' => '1']));
+
+        $this->assertInstanceOf(Template::class, $response);
+        $this->assertTrue($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+    }
+
+
+    public function testLogoutNeedsThePortalCsrfToken(): void
+    {
+        $this->verified();
+        $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', true);
+        $auth = $this->createMock(Simple::class);
+        $auth->method('isAuthenticated')->willReturn(true);
+        $auth->method('getAttributes')->willReturn(['uid' => ['alice']]);
+        $auth->expects($this->never())->method('logout');
+        $controller = new PortalController($this->sspConfig, $this->services, $this->session, $auth);
+
+        $response = $controller->logout($this->post('/logout', csrf: false));
+
+        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        $this->assertSame('error', $this->arr($this->data($response)['flash'])['type']);
+        $this->assertTrue($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
     }
 
 

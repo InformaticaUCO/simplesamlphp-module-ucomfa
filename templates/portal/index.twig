@@ -20,7 +20,10 @@
      data-portal-url="{{ totpSetupUrl|replace({'/totp/setup': '/'}) }}">
     <div class="ucomfa-header-row">
         <h2>{{ pagetitle }}</h2>
-        <a href="{{ logoutUrl }}" class="pure-button">{{ 'Log out'|trans }}</a>
+        <form method="post" action="{{ logoutUrl }}">
+            <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+            <button type="submit" class="pure-button">{{ 'Log out'|trans }}</button>
+        </form>
     </div>
     <p class="ucomfa-muted">{{ displayName }} (<code>{{ uid }}</code>) &bull; {{ organization }}</p>
 

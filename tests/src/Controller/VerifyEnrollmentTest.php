@@ -122,6 +122,22 @@ final class VerifyEnrollmentTest extends MfaTestCase
     }
 
 
+    public function testEnrollmentSecretAndCodesPagesAreNotStored(): void
+    {
+        $stateId = $this->pendingLogin();
+        $page = $this->verify()->index($this->get($stateId));
+        $this->assertTrue($page->headers->hasCacheControlDirective('no-store'));
+
+        $secret = $this->pendingSecret($stateId);
+        $this->verify()->index($this->enrollTotp($stateId, TOTP::createFromSecret($secret)->now()));
+        $codesPage = $this->verify()->index($this->get($stateId));
+
+        $this->assertInstanceOf(Template::class, $codesPage);
+        $this->assertIsArray($codesPage->data['enrolledCodes'] ?? null);
+        $this->assertTrue($codesPage->headers->hasCacheControlDirective('no-store'));
+    }
+
+
     public function testTotpEnrollmentRejectsAWrongCode(): void
     {
         $stateId = $this->pendingLogin();

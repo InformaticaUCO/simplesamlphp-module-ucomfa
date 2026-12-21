@@ -67,7 +67,8 @@ final class TrustedDeviceService
             return null;
         }
 
-        $rawCookie = $request->cookies->get($this->config->trustedDeviceCookieName);
+        // all(): InputBag::get() throws on a non-scalar value
+        $rawCookie = $request->cookies->all()[$this->config->trustedDeviceCookieName] ?? null;
         if (!is_string($rawCookie) || $rawCookie === '') {
             return null;
         }

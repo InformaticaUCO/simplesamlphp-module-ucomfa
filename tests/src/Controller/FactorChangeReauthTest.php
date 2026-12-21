@@ -181,7 +181,7 @@ final class FactorChangeReauthTest extends MfaTestCase
         $data = $this->json($response);
         $this->assertSame('ok', $data['status'] ?? null);
         $this->assertIsString($data['redirectUrl'] ?? null);
-        $this->assertStringContainsString('recovery-codes', $data['redirectUrl']);
+        $this->assertStringNotContainsString('recovery-codes', $data['redirectUrl']);
         $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
         $this->assertSame(['passkey_added'], array_column($this->notifier->sent, 'event'));
     }

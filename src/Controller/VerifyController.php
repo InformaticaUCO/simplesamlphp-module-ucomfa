@@ -373,6 +373,7 @@ final class VerifyController
     ): Template {
         $config = $this->services->config;
         $t = new Template($this->sspConfig, 'ucomfa:verify.twig');
+        $t->setCache(['no_store' => true]);
         $t->data['uid'] = $uid;
         $t->data['stateId'] = $stateId;
         $t->data['hasPasskey'] = $hasPasskey;

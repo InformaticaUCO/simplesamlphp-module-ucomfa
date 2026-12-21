@@ -59,7 +59,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, pdo_sqlite, sodium, xml
-          tools: composer
+          tools: composer:2.11.4
           ini-values: error_reporting=E_ALL
           coverage: none
 
@@ -87,7 +87,7 @@ jobs:
         with:
           php-version: '8.4'
           extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, sodium, xml
-          tools: composer
+          tools: composer:2.11.4
           coverage: none
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -119,7 +119,7 @@ jobs:
         with:
           php-version: '8.5'
           extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, sodium, xml
-          tools: composer, composer-require-checker, composer-unused
+          tools: composer:2.11.4, composer-require-checker:4.25.0, composer-unused:0.9.9
           coverage: none
 
       - name: Setup problem matchers for PHP
@@ -159,7 +159,7 @@ jobs:
         with:
           php-version: '8.3'
           extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, sodium, xml
-          tools: composer
+          tools: composer:2.11.4
           coverage: none
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

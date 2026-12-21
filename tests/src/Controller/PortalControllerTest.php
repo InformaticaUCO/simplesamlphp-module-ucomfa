@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 
 use OTPHP\TOTP;
 use SimpleSAML\Auth\Simple;
+use SimpleSAML\Module;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -87,7 +88,8 @@ final class PortalControllerTest extends MfaTestCase
         $indexResp = $controller->index(new Request());
         $this->assertInstanceOf(Template::class, $indexResp);
         $indexHtml = $indexResp->getContents();
-        $this->assertStringContainsString('logout=1', $indexHtml);
+        $logoutForm = '<form method="post" action="' . Module::getModuleURL('ucomfa/logout') . '"';
+        $this->assertStringContainsString($logoutForm, $indexHtml);
         $this->assertStringContainsString('Log out', $indexHtml);
         preg_match('/name="csrf_token" value="([^"]+)"/', $indexHtml, $cm);
         $token = $cm[1] ?? self::fail('Missing CSRF token');
@@ -114,7 +116,9 @@ final class PortalControllerTest extends MfaTestCase
 
         $services->reauth($session)->markVerified('alice');
         $controller = new PortalController($sspConfig, $services, $session, $auth);
-        $resp = $controller->index(new Request(query: ['logout' => '1']));
+        $resp = $controller->logout(Request::create('/logout', 'POST', [
+            'csrf_token' => $services->csrf($session)->token('portal'),
+        ]));
 
         $this->assertSame(Response::HTTP_FOUND, $resp->getStatusCode());
         $this->assertFalse($services->reauth($session)->isRecentlyVerified('alice'));

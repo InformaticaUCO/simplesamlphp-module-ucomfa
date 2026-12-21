@@ -65,17 +65,6 @@ final class PortalController
     public function index(Request $request): Response
     {
         $auth = $this->userAuth();
-        if ($request->query->get('logout') === '1') {
-            if ($auth->isAuthenticated()) {
-                [$uid] = $this->resolveUserIdentity($auth);
-                $this->services->sessionMark($this->session)->clear($uid);
-                $this->services->reauth($this->session)->clear($uid);
-            }
-            $auth->logout(Module::getModuleURL('ucomfa/'));
-
-            return new RedirectResponse(Module::getModuleURL('ucomfa/'));
-        }
-
         $auth->requireAuth();
 
         [$uid, $displayName] = $this->resolveUserIdentity($auth);
@@ -122,9 +111,29 @@ final class PortalController
         $t->data['reauthTotpVerifyUrl'] = Module::getModuleURL('ucomfa/api/reauth/totp-verify');
         $t->data['revokeBaseUrl'] = Module::getModuleURL('ucomfa/revoke');
         $t->data['reauthUrl'] = Module::getModuleURL('ucomfa/', ['reauth' => '1']);
-        $t->data['logoutUrl'] = Module::getModuleURL('ucomfa/', ['logout' => '1']);
+        $t->data['logoutUrl'] = Module::getModuleURL('ucomfa/logout');
 
         return $t;
+    }
+
+
+    public function logout(Request $request): Response
+    {
+        if (!$this->services->csrf($this->session)->isValidRequest($request, self::CSRF_SCOPE)) {
+            $this->setFlash('error', Translate::noop('The request is not valid or the page has expired.'));
+
+            return $this->index(new Request())->setStatusCode(Response::HTTP_FORBIDDEN);
+        }
+
+        $auth = $this->userAuth();
+        if ($auth->isAuthenticated()) {
+            [$uid] = $this->resolveUserIdentity($auth);
+            $this->services->sessionMark($this->session)->clear($uid);
+            $this->services->reauth($this->session)->clear($uid);
+        }
+        $auth->logout(Module::getModuleURL('ucomfa/'));
+
+        return new RedirectResponse(Module::getModuleURL('ucomfa/'));
     }
 
 
@@ -157,11 +166,11 @@ final class PortalController
                 $uri = $this->services->totp->getProvisioningUri($pendingSecret, $accountLabel);
                 $qrSvg = $this->services->totp->renderQrCodeSvg($uri);
 
-                return new JsonResponse([
+                return (new JsonResponse([
                     'qrSvg' => $qrSvg,
                     'secret' => $pendingSecret,
                     'csrfToken' => $csrf->token(self::CSRF_SCOPE),
-                ]);
+                ]))->setCache(['no_store' => true]);
             }
 
             return $this->renderTotpSetup($uid, $accountLabel, $pendingSecret, null);
@@ -231,12 +240,12 @@ final class PortalController
         $this->services->notifier->notify($mail, $uid, $event);
 
         if ($isJson) {
-            return new JsonResponse([
+            return (new JsonResponse([
                 'status' => 'ok',
                 'recoveryCodes' => $newCodes,
                 'isInitial' => $newCodes !== null,
                 'redirectUrl' => Module::getModuleURL('ucomfa/'),
-            ]);
+            ]))->setCache(['no_store' => true]);
         }
 
         if ($newCodes !== null) {
@@ -298,11 +307,11 @@ final class PortalController
             $this->services->notifier->notify($mail, $uid, 'recovery_codes_generated');
 
             if ($isJson) {
-                return new JsonResponse([
+                return (new JsonResponse([
                     'status' => 'ok',
                     'codes' => $codesList,
                     'unusedCount' => count($codesList),
-                ]);
+                ]))->setCache(['no_store' => true]);
             }
         }
 
@@ -396,6 +405,7 @@ final class PortalController
         $qrSvg = $this->services->totp->renderQrCodeSvg($uri);
 
         $t = new Template($this->sspConfig, 'ucomfa:portal/register_totp.twig');
+        $t->setCache(['no_store' => true]);
         $t->data['uid'] = $uid;
         $t->data['secret'] = $secret;
         $t->data['qrSvg'] = $qrSvg;
@@ -420,6 +430,7 @@ final class PortalController
         bool $isInitial = false,
     ): Template {
         $t = new Template($this->sspConfig, 'ucomfa:portal/recovery_codes.twig');
+        $t->setCache(['no_store' => true]);
         $t->data['uid'] = $uid;
         $t->data['organization'] = $this->services->config->organization;
         $t->data['freshCodes'] = $freshCodes;
