@@ -78,6 +78,7 @@ final readonly class MfaConfig
         public string $notificationsFrom = '',
         public string $notificationsFromName = '',
         public array $selfRecoveryLabels = [],
+        public string $totpIssuer = '',
     ) {
         if (
             !in_array(
@@ -110,6 +111,7 @@ final readonly class MfaConfig
         $selfRecovery = $cfg->getOptionalArray('self_recovery', []);
         $admin = $cfg->getOptionalArray('admin', []);
         $notifications = $cfg->getOptionalArray('notifications', []);
+        $totp = $cfg->getOptionalArray('totp', []);
 
         $envKey = getenv('MFA_ENCRYPTION_KEY');
         $rawKey = $cfg->getOptionalString('encryption_key', is_string($envKey) ? $envKey : '');
@@ -153,6 +155,7 @@ final readonly class MfaConfig
             notificationsFrom: self::stringValue($notifications['from'] ?? null, ''),
             notificationsFromName: self::stringValue($notifications['from_name'] ?? null, ''),
             selfRecoveryLabels: self::stringMap($selfRecovery['labels'] ?? []),
+            totpIssuer: trim(self::stringValue($totp['issuer'] ?? null, '')),
         );
     }
 

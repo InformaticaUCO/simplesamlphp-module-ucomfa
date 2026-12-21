@@ -17,7 +17,7 @@
         <p>{{ 'Scan this QR code with your authenticator app (FreeOTP, Aegis, Google Authenticator, Microsoft Authenticator, etc.):'|trans }}</p>
         <div class="ucomfa-qr">{{ qrSvg|raw }}</div>
 
-        <p class="ucomfa-muted">{{ 'Or enter this secret key manually'|trans }}: <code>{{ secret }}</code></p>
+        <p class="ucomfa-muted">{{ 'Or enter this secret key manually'|trans }}: <code class="ucomfa-secret">{{ secret }}</code></p>
 
         <form method="post" action="{{ setupUrl }}" class="pure-form pure-form-stacked">
             <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">

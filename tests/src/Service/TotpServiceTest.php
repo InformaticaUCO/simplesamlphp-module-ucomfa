@@ -6,6 +6,8 @@ namespace SimpleSAML\Test\Module\ucomfa\Service;
 
 use OTPHP\TOTP;
 use RuntimeException;
+use SimpleSAML\Configuration;
+use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\TotpService;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
@@ -63,5 +65,22 @@ final class TotpServiceTest extends MfaTestCase
         $this->assertStringStartsWith('otpauth://totp/', $uri);
         $this->assertStringContainsString('Test%20University', $uri);
         $this->assertStringContainsString('<svg', $svg);
+    }
+
+
+    public function testProvisioningUriUsesCustomTotpIssuer(): void
+    {
+        $config = MfaConfig::fromConfiguration(Configuration::loadFromArray([
+            'organization' => 'Example Organization',
+            'totp' => [
+                'issuer' => 'Example IdP',
+            ],
+        ]));
+        $service = new TotpService($config);
+        $secret = $service->generateSecret();
+        $uri = $service->getProvisioningUri($secret, 'alice');
+
+        $this->assertStringContainsString('Example%20IdP', $uri);
+        $this->assertStringNotContainsString('Example%20Organization', $uri);
     }
 }

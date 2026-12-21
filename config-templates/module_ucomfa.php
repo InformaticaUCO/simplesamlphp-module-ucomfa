@@ -7,8 +7,13 @@
  */
 
 $config = [
-    // Institution display name (used in TOTP issuer & notifications)
+    // Institution display name (used in notifications, recovery export & default TOTP issuer)
     'organization' => 'SimpleSAMLphp IdP',
+
+    // Optional TOTP issuer override shown in authenticator apps (defaults to 'organization')
+    'totp' => [
+        'issuer' => '',
+    ],
 
     // WebAuthn Relying Party ID (domain without port/scheme; empty = current HTTP host)
     'rp_id' => '',

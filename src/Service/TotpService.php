@@ -65,7 +65,10 @@ final class TotpService
         if ($secret === '' || $uid === '') {
             throw new RuntimeException('TOTP secret and uid must not be empty');
         }
-        $resolvedIssuer = $issuer ?? $this->config->organization;
+        $defaultIssuer = $this->config->totpIssuer !== ''
+            ? $this->config->totpIssuer
+            : $this->config->organization;
+        $resolvedIssuer = $issuer ?? $defaultIssuer;
         if ($resolvedIssuer === '') {
             $resolvedIssuer = 'SimpleSAMLphp';
         }

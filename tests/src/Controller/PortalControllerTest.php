@@ -40,7 +40,7 @@ final class PortalControllerTest extends MfaTestCase
         $this->assertInstanceOf(Template::class, $setupPage);
         $html = $setupPage->getContents();
         preg_match('/name="csrf_token" value="([^"]+)"/', $html, $cm);
-        preg_match('/<code>([A-Z2-7]+)<\/code>/', $html, $sm);
+        preg_match('/<code[^>]*>([A-Z2-7]+)<\/code>/', $html, $sm);
         $token = $cm[1] ?? self::fail('Missing CSRF token');
         $secret = $sm[1] ?? self::fail('Missing TOTP secret');
 
@@ -254,6 +254,74 @@ final class PortalControllerTest extends MfaTestCase
         $postData = $this->decodeJsonResponse($postResp);
         $this->assertIsString($postData['redirectUrl'] ?? null);
         $this->assertStringContainsString('/ucomfa/verify?StateId=st99', $postData['redirectUrl']);
+    }
+
+
+    public function testTotpSetupRegeneratesSecretOnEveryGet(): void
+    {
+        $sspConfig = $this->loadSspConfig();
+        $services = $this->createServices(sspConfig: $sspConfig);
+        $session = Session::getSessionFromRequest();
+
+        $auth = $this->createStub(Simple::class);
+        $auth->method('getAttributes')->willReturn([
+            'uid' => ['alice'],
+            'displayName' => ['Alice Example'],
+            'mail' => ['alice@example.org'],
+        ]);
+
+        $controller = new PortalController($sspConfig, $services, $session, $auth);
+
+        $firstResp = $controller->totpSetup(Request::create(
+            '/totp/setup',
+            'GET',
+            server: ['HTTP_ACCEPT' => 'application/json'],
+        ));
+        $firstData = $this->decodeJsonResponse($firstResp);
+        $firstSecret = $firstData['secret'] ?? null;
+        $this->assertIsString($firstSecret);
+        $this->assertNotSame('', $firstSecret);
+
+        $secondResp = $controller->totpSetup(Request::create(
+            '/totp/setup',
+            'GET',
+            server: ['HTTP_ACCEPT' => 'application/json'],
+        ));
+        $secondData = $this->decodeJsonResponse($secondResp);
+        $secondSecret = $secondData['secret'] ?? null;
+        $token = $secondData['csrfToken'] ?? null;
+        $this->assertIsString($secondSecret);
+        $this->assertNotSame('', $secondSecret);
+        $this->assertNotSame($firstSecret, $secondSecret);
+        $this->assertIsString($token);
+
+        // Old secret from first GET must be rejected
+        $oldCode = TOTP::createFromSecret($firstSecret)->now();
+        $oldResp = $controller->totpSetup(Request::create(
+            '/totp/setup',
+            'POST',
+            server: [
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_CSRF_TOKEN' => $token,
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            content: (string) json_encode(['_csrf' => $token, 'code' => $oldCode], JSON_THROW_ON_ERROR),
+        ));
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $oldResp->getStatusCode());
+
+        // Latest secret from second GET succeeds
+        $newCode = TOTP::createFromSecret($secondSecret)->now();
+        $newResp = $controller->totpSetup(Request::create(
+            '/totp/setup',
+            'POST',
+            server: [
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_CSRF_TOKEN' => $token,
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            content: (string) json_encode(['_csrf' => $token, 'code' => $newCode], JSON_THROW_ON_ERROR),
+        ));
+        $this->assertSame(Response::HTTP_OK, $newResp->getStatusCode());
     }
 
 

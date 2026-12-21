@@ -147,19 +147,16 @@ final class PortalController
         $auth->requireAuth();
 
         [$uid, , $mail] = $this->resolveUserIdentity($auth);
+        $accountLabel = $mail !== '' ? $mail : $uid;
         $csrf = $this->services->csrf($this->session);
-
-        $pendingSecret = $this->session->getData(self::SESSION_PENDING_TOTP, $uid);
-        if (!is_string($pendingSecret) || $pendingSecret === '') {
-            $pendingSecret = $this->services->totp->generateSecret();
-            $this->session->setData(self::SESSION_PENDING_TOTP, $uid, $pendingSecret, 600);
-        }
-
         $isJson = $this->wantsJson($request);
 
         if (!$request->isMethod('POST')) {
+            $pendingSecret = $this->services->totp->generateSecret();
+            $this->session->setData(self::SESSION_PENDING_TOTP, $uid, $pendingSecret, 600);
+
             if ($isJson) {
-                $uri = $this->services->totp->getProvisioningUri($pendingSecret, $uid);
+                $uri = $this->services->totp->getProvisioningUri($pendingSecret, $accountLabel);
                 $qrSvg = $this->services->totp->renderQrCodeSvg($uri);
 
                 return new JsonResponse([
@@ -169,8 +166,10 @@ final class PortalController
                 ]);
             }
 
-            return $this->renderTotpSetup($uid, $pendingSecret, null);
+            return $this->renderTotpSetup($uid, $accountLabel, $pendingSecret, null);
         }
+
+        $pendingSecret = $this->session->getData(self::SESSION_PENDING_TOTP, $uid);
 
         if (!$csrf->isValidRequest($request, self::CSRF_SCOPE)) {
             $errorMessage = Translate::noop('The page has expired. Please try again.');
@@ -178,7 +177,25 @@ final class PortalController
                 return new JsonResponse(['error' => $errorMessage], Response::HTTP_FORBIDDEN);
             }
 
-            return $this->renderTotpSetup($uid, $pendingSecret, $errorMessage)->setStatusCode(Response::HTTP_FORBIDDEN);
+            if (!is_string($pendingSecret) || $pendingSecret === '') {
+                $pendingSecret = $this->services->totp->generateSecret();
+                $this->session->setData(self::SESSION_PENDING_TOTP, $uid, $pendingSecret, 600);
+            }
+
+            return $this->renderTotpSetup($uid, $accountLabel, $pendingSecret, $errorMessage)
+                ->setStatusCode(Response::HTTP_FORBIDDEN);
+        }
+
+        if (!is_string($pendingSecret) || $pendingSecret === '') {
+            $errorMessage = Translate::noop('The page has expired. Please try again.');
+            $pendingSecret = $this->services->totp->generateSecret();
+            $this->session->setData(self::SESSION_PENDING_TOTP, $uid, $pendingSecret, 600);
+            if ($isJson) {
+                return new JsonResponse(['error' => $errorMessage], Response::HTTP_BAD_REQUEST);
+            }
+
+            return $this->renderTotpSetup($uid, $accountLabel, $pendingSecret, $errorMessage)
+                ->setStatusCode(Response::HTTP_BAD_REQUEST);
         }
 
         $postData = $request->request->all();
@@ -198,7 +215,7 @@ final class PortalController
                 return new JsonResponse(['error' => $errorMessage], Response::HTTP_BAD_REQUEST);
             }
 
-            return $this->renderTotpSetup($uid, $pendingSecret, $errorMessage)
+            return $this->renderTotpSetup($uid, $accountLabel, $pendingSecret, $errorMessage)
                 ->setStatusCode(Response::HTTP_BAD_REQUEST);
         }
 
@@ -379,9 +396,9 @@ final class PortalController
     }
 
 
-    private function renderTotpSetup(string $uid, string $secret, ?string $errorMessage): Template
+    private function renderTotpSetup(string $uid, string $accountLabel, string $secret, ?string $errorMessage): Template
     {
-        $uri = $this->services->totp->getProvisioningUri($secret, $uid);
+        $uri = $this->services->totp->getProvisioningUri($secret, $accountLabel);
         $qrSvg = $this->services->totp->renderQrCodeSvg($uri);
 
         $t = new Template($this->sspConfig, 'ucomfa:portal/register_totp.twig');
