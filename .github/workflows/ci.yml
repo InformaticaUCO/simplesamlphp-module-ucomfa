@@ -1,0 +1,167 @@
+---
+
+name: CI
+
+on:  # yamllint disable-line rule:truthy
+  push:
+    branches: [main]
+    tags: ['*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  phplinter:
+    name: PHP-Linter (${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5']
+
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - uses: actions/checkout@v4
+
+      - name: Lint PHP files
+        run: find src hooks config-templates sandbox tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+  linter:
+    name: 'Linter'
+
+    uses: simplesamlphp/simplesamlphp-test-framework/.github/workflows/reusable_linter.yml@v1.11.7
+    with:
+      enable_eslinter: false
+      enable_jsonlinter: true
+      enable_stylelinter: true
+      enable_yamllinter: true
+
+  unit-tests:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5']
+
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, pdo_sqlite, xml
+          tools: composer
+          ini-values: error_reporting=E_ALL
+          coverage: none
+
+      - name: Setup problem matchers for PHP
+        run: echo "::add-matcher::${{ runner.tool_cache }}/php.json"
+
+      - name: Setup problem matchers for PHPUnit
+        run: echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
+
+      - uses: actions/checkout@v4
+
+      - name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Run PHPUnit
+        run: vendor/bin/phpunit
+
+  e2e:
+    name: Sandbox
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, xml
+          tools: composer
+          coverage: none
+
+      - uses: actions/checkout@v4
+
+      - name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Start the sandbox
+        run: vendor/bin/sandbox up
+
+      - name: SAML login with the module enabled
+        run: vendor/bin/sandbox smoke
+
+      - name: Run ucomfa E2E flow
+        run: tests/e2e/sandbox.sh
+
+      - name: Sandbox logs
+        if: failure()
+        run: vendor/bin/sandbox logs
+
+  quality:
+    name: Quality control
+    needs: [unit-tests]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, xml
+          tools: composer, composer-require-checker, composer-unused
+          coverage: none
+
+      - name: Setup problem matchers for PHP
+        run: echo "::add-matcher::${{ runner.tool_cache }}/php.json"
+
+      - uses: actions/checkout@v4
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Check code for hard dependencies missing in composer.json
+        run: composer-require-checker check --config-file=tools/composer-require-checker.json composer.json
+
+      - name: Check code for unused dependencies in composer.json
+        run: composer-unused
+
+      - name: PHP Code Sniffer
+        run: vendor/bin/phpcs
+
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse -c phpstan.neon --no-progress
+
+      - name: PHPStan (testsuite)
+        run: vendor/bin/phpstan analyse -c phpstan-dev.neon --no-progress
+
+  security:
+    name: Security checks
+    needs: [unit-tests]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, xml
+          tools: composer
+          coverage: none
+
+      - uses: actions/checkout@v4
+
+      - name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Security check for installed dependencies
+        run: composer audit

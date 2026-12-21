@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SimpleSAML\Test\Module\ucomfa\Service;
+
+use OTPHP\TOTP;
+use RuntimeException;
+use SimpleSAML\Module\ucomfa\Service\TotpService;
+use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+
+use function substr_replace;
+
+final class TotpServiceTest extends MfaTestCase
+{
+    public function testEncryptDecryptRoundTripAndTamperDetection(): void
+    {
+        $service = new TotpService($this->defaultMfaConfig());
+        $secret = $service->generateSecret();
+
+        $encrypted = $service->encryptSecret($secret);
+        $this->assertNotSame($secret, $encrypted);
+        $this->assertSame($secret, $service->decryptSecret($encrypted));
+
+        $tampered = substr_replace($encrypted, $encrypted[0] === 'A' ? 'B' : 'A', 0, 1);
+        $this->expectException(RuntimeException::class);
+        $service->decryptSecret($tampered);
+    }
+
+
+    public function testVerifyCodeAndAntiReplayProtection(): void
+    {
+        $service = new TotpService($this->defaultMfaConfig());
+        $secret = $service->generateSecret();
+        $timestamp = 1700000010;
+        $totp = TOTP::createFromSecret($secret);
+        $code = $totp->at($timestamp);
+
+        $step = $service->verifyCode($secret, $code, null, $timestamp);
+        $this->assertNotNull($step);
+
+        // Same timestep must be rejected (anti-replay)
+        $this->assertNull($service->verifyCode($secret, $code, $step, $timestamp));
+
+        // Previous timestep is rejected once newer timestep is recorded
+        $prevCode = $totp->at($timestamp - 30);
+        $this->assertNull($service->verifyCode($secret, $prevCode, $step, $timestamp));
+
+        // Next timestep succeeds
+        $nextCode = $totp->at($timestamp + 30);
+        $nextStep = $service->verifyCode($secret, $nextCode, $step, $timestamp);
+        $this->assertSame($step + 1, $nextStep);
+    }
+
+
+    public function testQrSvgAndProvisioningUri(): void
+    {
+        $service = new TotpService($this->defaultMfaConfig());
+        $secret = $service->generateSecret();
+        $uri = $service->getProvisioningUri($secret, 'alice');
+        $svg = $service->renderQrCodeSvg($uri);
+
+        $this->assertStringStartsWith('otpauth://totp/', $uri);
+        $this->assertStringContainsString('Test%20University', $uri);
+        $this->assertStringContainsString('<svg', $svg);
+    }
+}

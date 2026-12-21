@@ -1,0 +1,358 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SimpleSAML\Module\ucomfa;
+
+use InvalidArgumentException;
+use SimpleSAML\Configuration;
+
+use function array_filter;
+use function array_intersect;
+use function array_map;
+use function array_values;
+use function base64_decode;
+use function getenv;
+use function hex2bin;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_int;
+use function is_string;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
+
+/**
+ * Immutable configuration value object for the ucomfa module.
+ */
+final readonly class MfaConfig
+{
+    public const string REFEDS_MFA_CONTEXT = 'https://refeds.org/profile/mfa';
+
+    public const string MODE_OPT_IN = 'opt-in';
+
+    public const string MODE_REQUIRED = 'required';
+
+    public const string MODE_REFEDS_ON_DEMAND = 'refeds-on-demand';
+
+
+    /**
+     * @param list<string> $allowedOrigins
+     * @param array<string, list<string>> $requiredAttributes
+     * @param list<string> $skipAuthSources
+     * @param list<string> $selfRecoveryAuthSources
+     * @param list<string> $adminAllowedUids
+     * @param list<string> $adminAllowedEntitlements
+     * @param array<string, string> $selfRecoveryLabels
+     */
+    public function __construct(
+        public string $organization = 'SimpleSAMLphp IdP',
+        public string $rpId = '',
+        public string $rpName = 'SimpleSAMLphp Identity Provider',
+        public array $allowedOrigins = [],
+        public string $authSource = 'default-sp',
+        public string $uidAttribute = 'uid',
+        public string $mailAttribute = 'mail',
+        public string $displayNameAttribute = 'displayName',
+        public string $enforcementMode = self::MODE_OPT_IN,
+        public array $requiredAttributes = [],
+        public bool $honorRefedsMfa = true,
+        public string $encryptionKey = '',
+        public array $skipAuthSources = ['passkey'],
+        public bool $trustedDeviceEnabled = true,
+        public string $trustedDeviceCookieName = 'SSP_MFA_TRUST',
+        public int $trustedDeviceLifetimeDays = 30,
+        public int $reauthWindowSec = 600,
+        public int $rateLimitMaxAttempts = 5,
+        public int $rateLimitWindowSec = 900,
+        public bool $selfRecoveryEnabled = false,
+        public array $selfRecoveryAuthSources = [],
+        public string $selfRecoveryMatchAttribute = 'schacPersonalUniqueID',
+        public string $adminAuthSource = 'admin',
+        public array $adminAllowedUids = [],
+        public array $adminAllowedEntitlements = [],
+        public string $adminEntitlementAttribute = 'eduPersonEntitlement',
+        public bool $notificationsEnabled = false,
+        public string $notificationsFrom = '',
+        public string $notificationsFromName = '',
+        public array $selfRecoveryLabels = [],
+    ) {
+        if (
+            !in_array(
+                $this->enforcementMode,
+                [self::MODE_OPT_IN, self::MODE_REQUIRED, self::MODE_REFEDS_ON_DEMAND],
+                true,
+            )
+        ) {
+            throw new InvalidArgumentException('Invalid enforcement mode: ' . $this->enforcementMode);
+        }
+        if ($this->trustedDeviceLifetimeDays < 1) {
+            throw new InvalidArgumentException('trusted_device.lifetime_days must be at least 1');
+        }
+        if ($this->reauthWindowSec < 0) {
+            throw new InvalidArgumentException('reauth_window_sec must be non-negative');
+        }
+        if ($this->rateLimitMaxAttempts < 1 || $this->rateLimitWindowSec < 1) {
+            throw new InvalidArgumentException('rate_limit settings must be positive');
+        }
+    }
+
+
+    public static function fromConfiguration(?Configuration $moduleConfig = null): self
+    {
+        $cfg = $moduleConfig ?? Configuration::getOptionalConfig('module_ucomfa.php');
+
+        $enforcement = $cfg->getOptionalArray('enforcement', []);
+        $trustedDevice = $cfg->getOptionalArray('trusted_device', []);
+        $rateLimit = $cfg->getOptionalArray('rate_limit', []);
+        $selfRecovery = $cfg->getOptionalArray('self_recovery', []);
+        $admin = $cfg->getOptionalArray('admin', []);
+        $notifications = $cfg->getOptionalArray('notifications', []);
+
+        $envKey = getenv('MFA_ENCRYPTION_KEY');
+        $rawKey = $cfg->getOptionalString('encryption_key', is_string($envKey) ? $envKey : '');
+
+        $mode = self::stringValue($enforcement['mode'] ?? null, self::MODE_OPT_IN);
+
+        return new self(
+            organization: $cfg->getOptionalString('organization', 'SimpleSAMLphp IdP'),
+            rpId: trim($cfg->getOptionalString('rp_id', '')),
+            rpName: $cfg->getOptionalString('rp_name', 'SimpleSAMLphp Identity Provider'),
+            allowedOrigins: self::stringList($cfg->getOptionalArray('allowed_origins', [])),
+            authSource: $cfg->getOptionalString('auth_source', 'default-sp'),
+            uidAttribute: $cfg->getOptionalString('uid_attribute', 'uid'),
+            mailAttribute: $cfg->getOptionalString('mail_attribute', 'mail'),
+            displayNameAttribute: $cfg->getOptionalString('display_name_attribute', 'displayName'),
+            enforcementMode: $mode,
+            requiredAttributes: self::parseRequiredAttributes($enforcement['required_attributes'] ?? []),
+            honorRefedsMfa: self::boolValue($enforcement['honor_refeds_mfa'] ?? null, true),
+            encryptionKey: $rawKey,
+            skipAuthSources: self::stringList($cfg->getOptionalArray('skip_auth_sources', ['passkey'])),
+            trustedDeviceEnabled: self::boolValue($trustedDevice['enabled'] ?? null, true),
+            trustedDeviceCookieName: self::stringValue($trustedDevice['cookie_name'] ?? null, 'SSP_MFA_TRUST'),
+            trustedDeviceLifetimeDays: self::intValue($trustedDevice['lifetime_days'] ?? null, 30),
+            reauthWindowSec: $cfg->getOptionalInteger('reauth_window_sec', 600),
+            rateLimitMaxAttempts: self::intValue($rateLimit['max_attempts'] ?? null, 5),
+            rateLimitWindowSec: self::intValue($rateLimit['window_sec'] ?? null, 900),
+            selfRecoveryEnabled: self::boolValue($selfRecovery['enabled'] ?? null, false),
+            selfRecoveryAuthSources: self::stringList($selfRecovery['auth_sources'] ?? []),
+            selfRecoveryMatchAttribute: self::stringValue(
+                $selfRecovery['match_attribute'] ?? null,
+                'schacPersonalUniqueID',
+            ),
+            adminAuthSource: self::stringValue($admin['auth_source'] ?? null, 'admin'),
+            adminAllowedUids: self::stringList($admin['allowed_uids'] ?? []),
+            adminAllowedEntitlements: self::stringList($admin['allowed_entitlements'] ?? []),
+            adminEntitlementAttribute: self::stringValue(
+                $admin['entitlement_attribute'] ?? null,
+                'eduPersonEntitlement',
+            ),
+            notificationsEnabled: self::boolValue($notifications['enabled'] ?? null, false),
+            notificationsFrom: self::stringValue($notifications['from'] ?? null, ''),
+            notificationsFromName: self::stringValue($notifications['from_name'] ?? null, ''),
+            selfRecoveryLabels: self::stringMap($selfRecovery['labels'] ?? []),
+        );
+    }
+
+
+    /**
+     * Decodes the configured 32-byte AES-256-GCM encryption key.
+     */
+    public function decodeEncryptionKey(): string
+    {
+        $raw = trim($this->encryptionKey);
+        if ($raw === '') {
+            throw new InvalidArgumentException('ucomfa encryption_key (or MFA_ENCRYPTION_KEY) is not configured');
+        }
+
+        if (str_starts_with($raw, 'base64:')) {
+            $decoded = base64_decode(substr($raw, 7), true);
+            if ($decoded !== false && strlen($decoded) === 32) {
+                return $decoded;
+            }
+            throw new InvalidArgumentException('ucomfa encryption_key must decode to 32 bytes');
+        }
+
+        $decoded = base64_decode($raw, true);
+        if ($decoded !== false && strlen($decoded) === 32) {
+            return $decoded;
+        }
+
+        if (strlen($raw) === 64) {
+            $hex = hex2bin($raw);
+            if ($hex !== false && strlen($hex) === 32) {
+                return $hex;
+            }
+        }
+
+        if (strlen($raw) === 32) {
+            return $raw;
+        }
+
+        throw new InvalidArgumentException('ucomfa encryption_key must be a 32-byte base64, hex, or raw key');
+    }
+
+
+    /**
+     * Checks whether any configured required_attributes rule matches the user's attributes.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function matchesRequiredAttributes(array $attributes): bool
+    {
+        foreach ($this->requiredAttributes as $attrName => $expectedValues) {
+            $userValues = self::extractStringValues($attributes[$attrName] ?? null);
+            if ($userValues === []) {
+                continue;
+            }
+            if ($expectedValues === [] || array_intersect($userValues, $expectedValues) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
+     * Checks whether a user authenticated through admin.auth_source is authorized for /admin.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function isAdminAuthorized(string $uid, array $attributes): bool
+    {
+        if ($uid !== '' && in_array($uid, $this->adminAllowedUids, true)) {
+            return true;
+        }
+
+        if ($this->adminAllowedEntitlements !== []) {
+            $entitlements = self::extractStringValues($attributes[$this->adminEntitlementAttribute] ?? null);
+            if (array_intersect($entitlements, $this->adminAllowedEntitlements) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
+    /**
+     * @param array<string, mixed> $attributes
+     */
+    public function extractFirstAttribute(array $attributes, string $attributeName): ?string
+    {
+        $values = self::extractStringValues($attributes[$attributeName] ?? null);
+        return $values[0] ?? null;
+    }
+
+
+    /**
+     * @return list<string>
+     */
+    public static function extractStringValues(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $trimmed = trim($raw);
+            return $trimmed !== '' ? [$trimmed] : [];
+        }
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $item) {
+            if (is_string($item)) {
+                $trimmed = trim($item);
+                if ($trimmed !== '') {
+                    $out[] = $trimmed;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private static function parseRequiredAttributes(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $key => $values) {
+            if (!is_string($key) || $key === '') {
+                continue;
+            }
+            $out[$key] = self::stringList($values);
+        }
+
+        return $out;
+    }
+
+
+    /**
+     * @return list<string>
+     */
+    private static function stringList(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            array_map(
+                static fn (mixed $v): string => is_string($v) ? trim($v) : '',
+                $raw,
+            ),
+            static fn (string $v): bool => $v !== '',
+        ));
+    }
+
+
+    /**
+     * @return array<string, string>
+     */
+    private static function stringMap(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $key => $value) {
+            if (!is_string($key) || $key === '' || !is_string($value)) {
+                continue;
+            }
+            $trimmed = trim($value);
+            if ($trimmed !== '') {
+                $out[$key] = $trimmed;
+            }
+        }
+
+        return $out;
+    }
+
+
+    private static function stringValue(mixed $raw, string $default): string
+    {
+        return is_string($raw) ? $raw : $default;
+    }
+
+
+    private static function boolValue(mixed $raw, bool $default): bool
+    {
+        return is_bool($raw) ? $raw : $default;
+    }
+
+
+    private static function intValue(mixed $raw, int $default): int
+    {
+        return is_int($raw) ? $raw : $default;
+    }
+}

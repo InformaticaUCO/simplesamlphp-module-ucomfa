@@ -1,0 +1,7 @@
+parameters:
+    level: 9
+    paths:
+        - tests
+    # The tests call the hook functions
+    scanDirectories:
+        - hooks

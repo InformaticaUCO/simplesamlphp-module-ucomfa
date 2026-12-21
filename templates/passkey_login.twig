@@ -1,0 +1,36 @@
+{% set pagetitle = 'Sign in with Passkey'|trans %}
+{% extends "base.twig" %}
+
+{% block preload %}
+<link rel="stylesheet" href="{{ asset('css/ucomfa.css', 'ucomfa') }}">
+{% endblock %}
+
+{% block content %}
+<div class="ucomfa-container">
+    <h2>{{ pagetitle }}</h2>
+
+    <div class="ucomfa-card">
+        <p>{{ 'Use a Passkey previously registered in %org% to sign in without typing your password.'|trans({'%org%': organization}) }}</p>
+        <div id="ucomfa-auth-status" hidden></div>
+        <div class="ucomfa-actions-inline">
+            <button type="button"
+                    id="ucomfa-auth-passkey"
+                    class="pure-button pure-button-primary"
+                    data-auto-trigger="1"
+                    data-options-url="{{ optionsUrl }}"
+                    data-verify-url="{{ verifyUrl }}"
+                    data-csrf-token="{{ csrfToken }}"
+                    data-auth-state-id="{{ authStateId }}">
+                {{ 'Continue with Passkey'|trans }}
+            </button>
+            <button type="button" class="pure-button ucomfa-btn-secondary-inline" data-ucomfa-back="1">
+                {{ 'Use username and password'|trans }}
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block postload %}
+<script src="{{ asset('js/webauthn.js', 'ucomfa') }}" defer></script>
+{% endblock %}

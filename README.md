@@ -1,1 +1,85 @@
 # simplesamlphp-module-ucomfa
+
+Unified, institution- and theme-agnostic Multi-Factor Authentication module for **SimpleSAMLphp 2.5+** (`PHP >= 8.3`).
+
+## Features
+
+- **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource with independent LDAP or static user resolution).
+- **TOTP (`spomky-labs/otphp` + `bacon/bacon-qr-code`)**: Secrets encrypted at rest with **AES-256-GCM** (`MFA_ENCRYPTION_KEY`) and strict anti-replay timestep tracking.
+- **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method.
+- **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use.
+- **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` (emitting `REFEDS MFA` upon completion).
+- **Self-Service Portal & Inline Step-up UX**: Users manage multiple Passkeys, TOTP, recovery codes, and trusted devices from a single portal using native `<dialog>` modals (QR setup, recovery code generation/copy/download/print, and destructive action confirmation), 6-digit TOTP auto-submit, and inline MFA step-up verification (`/api/reauth/webauthn-options`, `/api/reauth/webauthn-verify`, `/api/reauth/totp-verify`) instead of forcing a full password re-login when the re-auth window expires.
+- **Online Self-Recovery (optional)**: Configurable external eID AuthSources (e.g., X.509 certificate or national eID) with optional human-readable button labels (`self_recovery.labels`), automatic redirect when a single provider is configured, and matching against `match_attribute`.
+- **Mandatory Enrollment Auto-Return**: When an SP or policy requires MFA and the user has no method configured, the portal opens in the same tab (`returnStateId`) and resumes the SP login automatically once enrollment finishes.
+- **Helpdesk / Admin Panel (`/admin`)**: Delegable to helpdesk/support staff via `allowed_uids` or `allowed_entitlements`, with mandatory reset reasons, audit log (`/admin/audit`), and optional email security alerts.
+- **Portable SQL & Themes**: Supports MySQL/MariaDB, PostgreSQL, and SQLite with automatic DDL migration respecting `database.prefix`. Templates extend standard `base.twig` with `en`/`es` translations.
+
+## Installation
+
+```bash
+composer require informaticauco/simplesamlphp-module-ucomfa
+```
+
+Copy `config-templates/module_ucomfa.php` to your SimpleSAMLphp `config/` directory and generate a **32-byte encryption key once**:
+
+```bash
+openssl rand -base64 32
+```
+
+Store that fixed output in your secret manager or persistent environment configuration (e.g., `.env`, Docker/Kubernetes Secret, systemd `EnvironmentFile`):
+
+```env
+MFA_ENCRYPTION_KEY=<paste-generated-key-here>
+```
+
+> [!IMPORTANT]
+> **Do not regenerate `MFA_ENCRYPTION_KEY` on startup.** It must remain constant and securely backed up: if the key changes or is lost, existing encrypted TOTP secrets in the database can no longer be decrypted and users will have to re-enroll their authenticator app.
+
+Enable the module in `config/config.php`:
+
+```php
+'module.enable' => [
+    'ucomfa' => true,
+],
+```
+
+Add the AuthProc filter to `authproc.idp` in `config/config.php`:
+
+```php
+'authproc.idp' => [
+    80 => ['class' => 'ucomfa:MfaFilter'],
+],
+```
+
+Optionally configure the passwordless `ucomfa:Passkey` AuthSource in `config/authsources.php` (for use standalone or inside `multiauth:MultiAuth`).
+
+### Theme Integration: Inline Passkey Login & Conditional UI
+
+Themes can skip the intermediate `/module.php/ucomfa/passkey/login` page by executing WebAuthn directly on the login screen:
+
+- Set `autocomplete="username webauthn"` on the username input to enable browser Passkey autofill (Conditional UI).
+- Generate a CSRF token for `PasskeyLoginController::CSRF_SCOPE` (`passkey_login`) via `CsrfService`.
+- Call `POST /module.php/ucomfa/api/webauthn/passwordless-options` and `POST /module.php/ucomfa/api/webauthn/passwordless-verify` with `{ authStateId, source, credential }`. When invoked against a `UserPassBase` login state, the API returns a `redirectUrl` pointing to `GET /module.php/ucomfa/passkey/complete-inline?AuthState=...` to finalize login with `REFEDS MFA`.
+
+## Local Development & Testing (Sandbox)
+
+This repository includes a `sandbox/` configuration powered by `informaticauco/simplesamlphp-sandbox` and MariaDB:
+
+```bash
+composer install
+vendor/bin/phpcs
+vendor/bin/phpstan analyse -c phpstan.neon --no-progress
+vendor/bin/phpstan analyse -c phpstan-dev.neon --no-progress
+vendor/bin/phpunit
+
+# End-to-end tests against live SimpleSAMLphp + MariaDB
+vendor/bin/sandbox up
+vendor/bin/sandbox smoke
+tests/e2e/sandbox.sh
+vendor/bin/sandbox down
+```
+
+## License
+
+[MIT](LICENSE)

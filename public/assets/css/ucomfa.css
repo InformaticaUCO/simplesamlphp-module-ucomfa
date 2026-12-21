@@ -1,0 +1,150 @@
+.ucomfa-container {
+    max-width: 820px;
+    margin: 0 auto;
+}
+
+.ucomfa-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.ucomfa-card {
+    background: #fff;
+    border: 1px solid #d9dee3;
+    border-radius: 6px;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+
+.ucomfa-tabs {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid #d9dee3;
+    padding-bottom: 0.5rem;
+}
+
+.ucomfa-tab {
+    cursor: pointer;
+}
+
+.ucomfa-tab.is-active {
+    font-weight: 700;
+    border-color: #0078e7;
+}
+
+.ucomfa-panel[hidden] {
+    display: none;
+}
+
+.ucomfa-status-ok {
+    color: #1b6f3a;
+    font-weight: 600;
+}
+
+.ucomfa-status-off {
+    color: #8a5300;
+    font-weight: 600;
+}
+
+.ucomfa-qr {
+    display: inline-block;
+    padding: 0.75rem;
+    background: #fff;
+    border: 1px solid #d9dee3;
+    border-radius: 6px;
+    margin: 0.75rem 0;
+}
+
+.ucomfa-codes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 0.5rem;
+    margin: 1rem 0;
+}
+
+.ucomfa-code-item {
+    font-family: monospace;
+    font-size: 1rem;
+    padding: 0.5rem 0.75rem;
+    background: #f6f8fa;
+    border: 1px solid #d9dee3;
+    border-radius: 4px;
+    text-align: center;
+}
+
+.ucomfa-table {
+    width: 100%;
+    margin-bottom: 1rem;
+}
+
+.ucomfa-actions-inline {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.ucomfa-muted {
+    color: #5c6670;
+    font-size: 0.9rem;
+}
+
+.ucomfa-danger-zone {
+    border-color: #e2b4b4;
+    background: #fff9f9;
+}
+
+.ucomfa-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(480px, calc(100vw - 2rem));
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
+    background: #fff;
+    border: 1px solid #d9dee3;
+    border-radius: 8px;
+    padding: 1.25rem;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);
+}
+
+.ucomfa-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.45);
+}
+
+.ucomfa-dialog-head {
+    margin-bottom: 0.75rem;
+}
+
+.ucomfa-dialog-head h3 {
+    margin: 0;
+}
+
+.ucomfa-dialog-actions {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 1rem;
+}
+
+.ucomfa-link-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: #0078e7;
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+
+.ucomfa-secondary-action {
+    margin-top: 0.75rem;
+}

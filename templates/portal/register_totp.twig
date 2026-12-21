@@ -1,0 +1,41 @@
+{% set pagetitle = 'Set up Authenticator App (TOTP)'|trans %}
+{% extends "base.twig" %}
+
+{% block preload %}
+<link rel="stylesheet" href="{{ asset('css/ucomfa.css', 'ucomfa') }}">
+{% endblock %}
+
+{% block content %}
+<div class="ucomfa-container">
+    <h2>{{ pagetitle }}</h2>
+
+    {% if errorMessage is not null %}
+        <div class="message-box error">{{ errorMessage|trans }}</div>
+    {% endif %}
+
+    <div class="ucomfa-card">
+        <p>{{ 'Scan this QR code with your authenticator app (FreeOTP, Aegis, Google Authenticator, Microsoft Authenticator, etc.):'|trans }}</p>
+        <div class="ucomfa-qr">{{ qrSvg|raw }}</div>
+
+        <p class="ucomfa-muted">{{ 'Or enter this secret key manually'|trans }}: <code>{{ secret }}</code></p>
+
+        <form method="post" action="{{ setupUrl }}" class="pure-form pure-form-stacked">
+            <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+            <label for="ucomfa-totp-verify">{{ 'Enter the 6-digit code shown in your app to activate'|trans }}</label>
+            <input type="text"
+                   id="ucomfa-totp-verify"
+                   name="code"
+                   inputmode="numeric"
+                   autocomplete="one-time-code"
+                   maxlength="10"
+                   data-totp-autosubmit="1"
+                   required
+                   autofocus>
+            <div class="ucomfa-actions-inline">
+                <button type="submit" class="pure-button pure-button-primary">{{ 'Activate TOTP'|trans }}</button>
+                <a href="{{ portalUrl }}" class="pure-button">{{ 'Cancel'|trans }}</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

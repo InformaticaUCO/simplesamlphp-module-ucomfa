@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<ruleset name="ucomfa">
+    <!-- PSR-12 line length is a soft limit: shown, but not a failure -->
+    <config name="ignore_warnings_on_exit" value="1"/>
+    <arg value="sp"/>
+
+    <file>config-templates</file>
+    <file>hooks</file>
+    <file>sandbox</file>
+    <file>src</file>
+    <file>tests</file>
+
+    <rule ref="PSR12"/>
+    <rule ref="vendor/simplesamlphp/simplesamlphp-test-framework/phpcs-simplesamlphp.xml"/>
+
+    <!-- SimpleSAMLphp includes config files with require: like its own templates, they declare no strict types -->
+    <rule ref="Generic.PHP.RequireStrictTypes">
+        <exclude-pattern>config-templates/*</exclude-pattern>
+        <exclude-pattern>sandbox/*</exclude-pattern>
+    </rule>
+</ruleset>

@@ -1,0 +1,160 @@
+{% set pagetitle = 'Two-factor authentication'|trans %}
+{% extends "base.twig" %}
+
+{% block preload %}
+<link rel="stylesheet" href="{{ asset('css/ucomfa.css', 'ucomfa') }}">
+{% endblock %}
+
+{% block content %}
+<div class="ucomfa-container">
+    <h2>{{ pagetitle }}</h2>
+
+    {% if errorMessage is not null %}
+        <div class="message-box error">{{ errorMessage|trans }}</div>
+    {% endif %}
+
+    {% if enrollmentRequired %}
+        <div class="ucomfa-card">
+            <h3>{{ 'Multi-factor authentication required'|trans }}</h3>
+            <p>{{ 'Your account or the requested service requires multi-factor authentication, but no MFA method is configured yet.'|trans }}</p>
+            <p>
+                <a class="pure-button pure-button-primary" href="{{ portalUrl }}">
+                    {{ 'Open MFA self-service portal'|trans }}
+                </a>
+            </p>
+            <p class="ucomfa-muted">{{ 'Once you register a Passkey or authenticator app, you will automatically return to the service.'|trans }}</p>
+        </div>
+    {% else %}
+        {% set singleMethod = (hasPasskey and not hasTotp) or (hasTotp and not hasPasskey) %}
+        <div class="ucomfa-card">
+            <p class="ucomfa-muted">{{ 'Signed in as'|trans }}: <strong>{{ uid }}</strong></p>
+
+            {% if not singleMethod %}
+                <div class="ucomfa-tabs" role="tablist">
+                    {% if hasPasskey %}
+                        <button type="button" class="pure-button ucomfa-tab {{ activeTab == 'passkey' ? 'is-active' : '' }}" data-ucomfa-tab="passkey">
+                            {{ 'Passkey / Security Key'|trans }}
+                        </button>
+                    {% endif %}
+                    {% if hasTotp %}
+                        <button type="button" class="pure-button ucomfa-tab {{ activeTab == 'totp' ? 'is-active' : '' }}" data-ucomfa-tab="totp">
+                            {{ 'Authenticator app (TOTP)'|trans }}
+                        </button>
+                    {% endif %}
+                    {% if hasRecoveryCodes %}
+                        <button type="button" class="pure-button ucomfa-tab {{ activeTab == 'recovery' ? 'is-active' : '' }}" data-ucomfa-tab="recovery">
+                            {{ 'Recovery code'|trans }}
+                        </button>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if hasPasskey %}
+                <div class="ucomfa-panel" data-ucomfa-panel="passkey" {% if activeTab != 'passkey' %}hidden{% endif %}>
+                    <p>{{ 'Use your Passkey, Touch ID, Face ID, Windows Hello, or hardware security key to continue.'|trans }}</p>
+                    <div id="ucomfa-auth-status" hidden></div>
+                    {% if trustedDeviceEnabled %}
+                        <p>
+                            <label>
+                                <input type="checkbox" id="ucomfa-passkey-remember" value="1">
+                                {{ 'Remember this device for %days% days'|trans({'%days%': trustedDeviceDays}) }}
+                            </label>
+                        </p>
+                    {% endif %}
+                    <button type="button"
+                            id="ucomfa-auth-passkey"
+                            class="pure-button pure-button-primary"
+                            data-options-url="{{ authOptionsUrl }}"
+                            data-verify-url="{{ authVerifyUrl }}"
+                            data-csrf-token="{{ csrfToken }}"
+                            data-state-id="{{ stateId }}">
+                        {{ 'Verify with Passkey'|trans }}
+                    </button>
+                    {% if singleMethod and hasRecoveryCodes %}
+                        <p class="ucomfa-secondary-action">
+                            <button type="button" class="ucomfa-link-btn" data-ucomfa-tab="recovery">{{ 'Use a recovery code'|trans }}</button>
+                        </p>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if hasTotp %}
+                <div class="ucomfa-panel" data-ucomfa-panel="totp" {% if activeTab != 'totp' %}hidden{% endif %}>
+                    <form method="post" action="{{ verifyUrl }}" class="pure-form pure-form-stacked">
+                        <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+                        <input type="hidden" name="StateId" value="{{ stateId }}">
+                        <input type="hidden" name="method" value="totp">
+
+                        <label for="ucomfa-totp-code">{{ '6-digit code from your authenticator app'|trans }}</label>
+                        <input type="text"
+                               id="ucomfa-totp-code"
+                               name="code"
+                               inputmode="numeric"
+                               autocomplete="one-time-code"
+                               maxlength="10"
+                               data-totp-autosubmit="1"
+                               required
+                               autofocus>
+
+                        {% if trustedDeviceEnabled %}
+                            <label class="pure-checkbox">
+                                <input type="checkbox" name="remember_device" value="1">
+                                {{ 'Remember this device for %days% days'|trans({'%days%': trustedDeviceDays}) }}
+                            </label>
+                        {% endif %}
+
+                        <button type="submit" class="pure-button pure-button-primary">{{ 'Verify'|trans }}</button>
+                    </form>
+                    {% if singleMethod and hasRecoveryCodes %}
+                        <p class="ucomfa-secondary-action">
+                            <button type="button" class="ucomfa-link-btn" data-ucomfa-tab="recovery">{{ 'Use a recovery code'|trans }}</button>
+                        </p>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if hasRecoveryCodes %}
+                <div class="ucomfa-panel" data-ucomfa-panel="recovery" {% if activeTab != 'recovery' %}hidden{% endif %}>
+                    <form method="post" action="{{ verifyUrl }}" class="pure-form pure-form-stacked">
+                        <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+                        <input type="hidden" name="StateId" value="{{ stateId }}">
+                        <input type="hidden" name="method" value="recovery">
+
+                        <label for="ucomfa-recovery-code">{{ 'Single-use recovery code'|trans }}</label>
+                        <input type="text"
+                               id="ucomfa-recovery-code"
+                               name="code"
+                               placeholder="XXXX-XXXX"
+                               autocomplete="off"
+                               required>
+
+                        {% if trustedDeviceEnabled %}
+                            <label class="pure-checkbox">
+                                <input type="checkbox" name="remember_device" value="1">
+                                {{ 'Remember this device for %days% days'|trans({'%days%': trustedDeviceDays}) }}
+                            </label>
+                        {% endif %}
+
+                        <button type="submit" class="pure-button pure-button-primary">{{ 'Verify recovery code'|trans }}</button>
+                    </form>
+                    {% if singleMethod %}
+                        <p class="ucomfa-secondary-action">
+                            <button type="button" class="ucomfa-link-btn" data-ucomfa-tab="{{ hasPasskey ? 'passkey' : 'totp' }}">{{ 'Back'|trans }}</button>
+                        </p>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+
+        {% if selfRecoveryEnabled %}
+            <p class="ucomfa-muted">
+                <a href="{{ selfRecoveryUrl }}">{{ 'Lost your device and recovery codes?'|trans }}</a>
+            </p>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block postload %}
+<script src="{{ asset('js/webauthn.js', 'ucomfa') }}" defer></script>
+{% endblock %}

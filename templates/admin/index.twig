@@ -1,0 +1,121 @@
+{% set pagetitle = 'MFA Administration & Audit'|trans %}
+{% set frontpage_section = 'main' %}
+{% extends "base.twig" %}
+
+{% block preload %}
+{% if useAdminMenu %}
+<link rel="stylesheet" href="{{ asset('css/admin.css', 'admin') }}">
+{% endif %}
+<link rel="stylesheet" href="{{ asset('css/ucomfa.css', 'ucomfa') }}">
+{% endblock %}
+
+{% block content %}
+    {% if useAdminMenu %}
+        {%- include "@admin/includes/menu.twig" %}
+    {% endif %}
+
+    <h2>{{ pagetitle }}</h2>
+
+    {% if flash is not null %}
+        <div class="message-box {{ flash.type }}">{{ flash.message|trans }}</div>
+    {% endif %}
+
+    <div class="ucomfa-card">
+        <form method="get" action="{{ adminUrl }}" class="pure-form ucomfa-actions-inline">
+            <label for="ucomfa-admin-uid">{{ 'User identifier (uid)'|trans }}</label>
+            <input type="text" id="ucomfa-admin-uid" name="uid" value="{{ searchUid }}" required>
+            <button type="submit" class="pure-button pure-button-primary">{{ 'Search'|trans }}</button>
+            <a href="{{ auditUrl }}" class="pure-button">{{ 'Full audit log'|trans }}</a>
+        </form>
+    </div>
+
+    {% if summary is not null %}
+        <div class="ucomfa-card">
+            <h3>{{ 'MFA status for %uid%'|trans({'%uid%': summary.uid}) }}</h3>
+            <table class="pure-table pure-table-bordered ucomfa-table">
+                <tbody>
+                    <tr>
+                        <th>{{ 'Passkeys'|trans }}</th>
+                        <td>
+                            {% if summary.passkeys is not empty %}
+                                {{ summary.passkeys|length }}:
+                                {% for pk in summary.passkeys %}
+                                    <code>{{ pk.label }}</code>{% if not loop.last %}, {% endif %}
+                                {% endfor %}
+                            {% else %}
+                                <em>{{ 'None'|trans }}</em>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>{{ 'Authenticator App (TOTP)'|trans }}</th>
+                        <td>
+                            {% if summary.hasTotp %}
+                                <span class="ucomfa-status-ok">{{ 'Active'|trans }}</span>
+                                ({{ 'Added'|trans }}: {{ summary.totpCreatedAt }}, {{ 'Last used'|trans }}: {{ summary.totpLastUsed ?? 'Never'|trans }})
+                            {% else %}
+                                <em>{{ 'Not active'|trans }}</em>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>{{ 'Unused recovery codes'|trans }}</th>
+                        <td>{{ summary.unusedCodesCount }}</td>
+                    </tr>
+                    <tr>
+                        <th>{{ 'Active trusted devices'|trans }}</th>
+                        <td>{{ summary.trustedDevicesCount }}</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h4>{{ 'Reset user MFA'|trans }}</h4>
+            <form method="post" action="{{ resetUrl }}" class="pure-form pure-form-stacked">
+                <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+                <input type="hidden" name="uid" value="{{ summary.uid }}">
+
+                <label for="ucomfa-reset-scope">{{ 'Scope'|trans }}</label>
+                <select id="ucomfa-reset-scope" name="scope">
+                    <option value="all">{{ 'Full reset (all methods, recovery codes, trusted devices)'|trans }}</option>
+                    <option value="passkeys">{{ 'Passkeys only'|trans }}</option>
+                    <option value="totp">{{ 'TOTP only'|trans }}</option>
+                    <option value="trusted">{{ 'Trusted devices only'|trans }}</option>
+                </select>
+
+                <label for="ucomfa-reset-reason">{{ 'Reason (mandatory for audit log)'|trans }}</label>
+                <input type="text" id="ucomfa-reset-reason" name="reason" placeholder="e.g. In-person ID verification at helpdesk" maxlength="255" required>
+
+                <label for="ucomfa-reset-mail">{{ 'Notification email (optional)'|trans }}</label>
+                <input type="email" id="ucomfa-reset-mail" name="mail" placeholder="user@example.org">
+
+                <button type="submit" class="pure-button pure-button-red">{{ 'Execute reset'|trans }}</button>
+            </form>
+        </div>
+
+        {% if recentAudit is not empty %}
+            <div class="ucomfa-card">
+                <h3>{{ 'Recent audit events for %uid%'|trans({'%uid%': summary.uid}) }}</h3>
+                <table class="pure-table pure-table-bordered ucomfa-table">
+                    <thead>
+                        <tr>
+                            <th>{{ 'Timestamp'|trans }}</th>
+                            <th>{{ 'Actor'|trans }}</th>
+                            <th>{{ 'Action'|trans }}</th>
+                            <th>{{ 'Reason'|trans }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for entry in recentAudit %}
+                            <tr>
+                                <td>{{ entry.createdAt }}</td>
+                                <td><code>{{ entry.actorUid }}</code></td>
+                                <td><code>{{ entry.action }}</code></td>
+                                <td>{{ entry.reason ?? '-' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    {% endif %}
+{% endblock %}

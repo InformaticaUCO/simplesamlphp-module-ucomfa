@@ -1,0 +1,428 @@
+msgid ""
+msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Project-Id-Version: ucomfa\n"
+"X-Domain: ucomfa\n"
+
+msgid "6-digit code from your authenticator app"
+msgstr "Código de 6 dígitos de tu aplicación autenticadora"
+
+msgid "Account to recover"
+msgstr "Cuenta a recuperar"
+
+msgid "Action"
+msgstr "Acción"
+
+msgid "Activate TOTP"
+msgstr "Activar TOTP"
+
+msgid "Active"
+msgstr "Activo"
+
+msgid "Active trusted devices"
+msgstr "Dispositivos de confianza activos"
+
+msgid "Actor"
+msgstr "Actor"
+
+msgid "Actor uid"
+msgstr "Uid del actor"
+
+msgid "Add Passkey"
+msgstr "Añadir Passkey"
+
+msgid "Added"
+msgstr "Añadido"
+
+msgid "All MFA methods have been disabled."
+msgstr "Se han desactivado todos los métodos MFA."
+
+msgid "Authenticator App (TOTP)"
+msgstr "Aplicación autenticadora (TOTP)"
+
+msgid "Authenticator app (TOTP)"
+msgstr "Aplicación autenticadora (TOTP)"
+
+msgid "Authenticator app (TOTP) disabled."
+msgstr "Aplicación autenticadora (TOTP) desactivada."
+
+msgid "Authenticator app (TOTP) enabled successfully."
+msgstr "Aplicación autenticadora (TOTP) activada correctamente."
+
+msgid "Back"
+msgstr "Volver"
+
+msgid "Back to MFA portal"
+msgstr "Volver al portal MFA"
+
+msgid "Back to search"
+msgstr "Volver al buscador"
+
+msgid "Both user identifier and reason are required."
+msgstr "Tanto el identificador de usuario como el motivo son obligatorios."
+
+msgid "Browser / OS"
+msgstr "Navegador / SO"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Confirm"
+msgstr "Confirmar"
+
+msgid "Confirm action"
+msgstr "Confirmar acción"
+
+msgid "Confirm your identity"
+msgstr "Confirma tu identidad"
+
+msgid "Continue to service"
+msgstr "Continuar al servicio"
+
+msgid "Continue with Passkey"
+msgstr "Continuar con Passkey"
+
+msgid "Copied!"
+msgstr "¡Copiados!"
+
+msgid "Copy codes"
+msgstr "Copiar códigos"
+
+msgid "Device"
+msgstr "Dispositivo"
+
+msgid "Device name (e.g. Work laptop)"
+msgstr "Nombre del dispositivo (ej. Portátil trabajo)"
+
+msgid "Disable MFA completely"
+msgstr "Desactivar MFA por completo"
+
+msgid "Disable TOTP"
+msgstr "Desactivar TOTP"
+
+msgid "Disable all MFA"
+msgstr "Desactivar todo el MFA"
+
+msgid "Disable all MFA methods, recovery codes, and trusted devices? This cannot be undone."
+msgstr "¿Desactivar todos los métodos MFA, códigos de recuperación y dispositivos de confianza? Esta acción no se puede deshacer."
+
+msgid "Disable your authenticator app (TOTP)?"
+msgstr "¿Desactivar tu aplicación autenticadora (TOTP)?"
+
+msgid "Download (.txt)"
+msgstr "Descargar (.txt)"
+
+msgid "Each code can only be used once if you lose access to your Passkey or authenticator app. They will not be shown again."
+msgstr "Cada código solo puede usarse una vez si pierdes acceso a tu Passkey o aplicación autenticadora. No volverán a mostrarse."
+
+msgid "Electronic identity verified and matched to your account."
+msgstr "Identidad electrónica verificada y asociada correctamente a tu cuenta."
+
+msgid "Enabled"
+msgstr "Activado"
+
+msgid "Enter the 6-digit code shown in your app to activate"
+msgstr "Introduce el código de 6 dígitos que muestra tu aplicación para activarlo"
+
+msgid "Execute reset"
+msgstr "Ejecutar reseteo"
+
+msgid "Expires"
+msgstr "Caduca"
+
+msgid "Filter"
+msgstr "Filtrar"
+
+msgid "For your security, removing MFA methods or regenerating recovery codes requires a recent MFA verification."
+msgstr "Por tu seguridad, eliminar métodos MFA o regenerar códigos de recuperación requiere una verificación MFA reciente."
+
+msgid "Full audit log"
+msgstr "Registro completo de auditoría"
+
+msgid "Full reset (all methods, recovery codes, trusted devices)"
+msgstr "Reseteo completo (todos los métodos, códigos y dispositivos de confianza)"
+
+msgid "Generate 10 new recovery codes"
+msgstr "Generar 10 nuevos códigos de recuperación"
+
+msgid "I have saved my recovery codes"
+msgstr "He guardado mis códigos de recuperación"
+
+msgid "IP address"
+msgstr "Dirección IP"
+
+msgid "Identity verification is required before revoking MFA."
+msgstr "Es necesario verificar tu identidad antes de revocar el MFA."
+
+msgid "Invalid verification code. Please check and try again."
+msgstr "Código de verificación incorrecto. Revísalo e inténtalo de nuevo."
+
+msgid "Invalid verification code. Please check your authenticator app."
+msgstr "Código de verificación incorrecto. Revisa tu aplicación autenticadora."
+
+msgid "Last used"
+msgstr "Último uso"
+
+msgid "Log out"
+msgstr "Cerrar sesión"
+
+msgid "Lost your device and recovery codes?"
+msgstr "¿Has perdido tu dispositivo y los códigos de recuperación?"
+
+msgid "MFA Administration & Audit"
+msgstr "Administración y Auditoría MFA"
+
+msgid "MFA Audit Log"
+msgstr "Registro de Auditoría MFA"
+
+msgid "MFA activated! Save these 10 single-use recovery codes in a safe place."
+msgstr "¡MFA activado! Guarda estos 10 códigos de recuperación de un solo uso en un lugar seguro."
+
+msgid "MFA reset completed and recorded in audit log."
+msgstr "Reseteo MFA completado y registrado en la auditoría."
+
+msgid "MFA status for %uid%"
+msgstr "Estado MFA de %uid%"
+
+msgid "Manage recovery codes"
+msgstr "Gestionar códigos de recuperación"
+
+msgid "Multi-factor authentication is ready."
+msgstr "La autenticación multifactor está lista."
+
+msgid "Multi-factor authentication required"
+msgstr "Autenticación multifactor obligatoria"
+
+msgid "My MFA Settings"
+msgstr "Mi configuración MFA"
+
+msgid "Never"
+msgstr "Nunca"
+
+msgid "New recovery codes generated. Previous codes are no longer valid."
+msgstr "Nuevos códigos de recuperación generados. Los códigos anteriores ya no son válidos."
+
+msgid "No Passkeys registered"
+msgstr "No hay Passkeys registradas"
+
+msgid "No active trusted devices."
+msgstr "No hay dispositivos de confianza activos."
+
+msgid "No audit entries found."
+msgstr "No se encontraron registros de auditoría."
+
+msgid "None"
+msgstr "Ninguno"
+
+msgid "Not active"
+msgstr "No activo"
+
+msgid "Not configured"
+msgstr "No configurado"
+
+msgid "Notification email (optional)"
+msgstr "Correo de aviso (opcional)"
+
+msgid "Once you register a Passkey or authenticator app, reload this page or sign in again."
+msgstr "Cuando registres una Passkey o una aplicación autenticadora, recarga esta página o inicia sesión de nuevo."
+
+msgid "Once you register a Passkey or authenticator app, you will automatically return to the service."
+msgstr "Tras registrar una Passkey o aplicación autenticadora, volverás automáticamente al servicio."
+
+msgid "Open MFA self-service portal"
+msgstr "Abrir portal de autoservicio MFA"
+
+msgid "Or enter this secret key manually"
+msgstr "O introduce esta clave secreta manualmente"
+
+msgid "Passkey / Security Key"
+msgstr "Passkey / Llave de seguridad"
+
+msgid "Passkey removed."
+msgstr "Passkey eliminada."
+
+msgid "Passkeys"
+msgstr "Passkeys"
+
+msgid "Passkeys & Security Keys"
+msgstr "Passkeys y llaves de seguridad"
+
+msgid "Passkeys only"
+msgstr "Solo Passkeys"
+
+msgid "Passkeys work both as a second factor and for passwordless sign-in."
+msgstr "Las Passkeys funcionan tanto como segundo factor como para iniciar sesión sin contraseña."
+
+msgid "Please re-verify your MFA before making changes."
+msgstr "Vuelve a verificar tu MFA antes de realizar cambios."
+
+msgid "Print"
+msgstr "Imprimir"
+
+msgid "Re-verify now"
+msgstr "Reverificar ahora"
+
+msgid "Reason"
+msgstr "Motivo"
+
+msgid "Reason (mandatory for audit log)"
+msgstr "Motivo (obligatorio para auditoría)"
+
+msgid "Recent MFA verification is required before regenerating recovery codes."
+msgstr "Se requiere una verificación MFA reciente antes de regenerar los códigos de recuperación."
+
+msgid "Recent audit events for %uid%"
+msgstr "Eventos de auditoría recientes para %uid%"
+
+msgid "Recovery Codes"
+msgstr "Códigos de recuperación"
+
+msgid "Recovery code"
+msgstr "Código de recuperación"
+
+msgid "Remember this device for %days% days"
+msgstr "Recordar este dispositivo durante %days% días"
+
+msgid "Remove"
+msgstr "Eliminar"
+
+msgid "Remove Passkey \"%label%\"? You will no longer be able to use it to sign in."
+msgstr "¿Eliminar la Passkey \"%label%\"? Ya no podrás usarla para iniciar sesión."
+
+msgid "Removes all Passkeys, TOTP, recovery codes, and trusted devices from your account."
+msgstr "Elimina todas las Passkeys, el TOTP, los códigos de recuperación y los dispositivos de confianza de tu cuenta."
+
+msgid "Replace TOTP key"
+msgstr "Sustituir clave TOTP"
+
+msgid "Reset user MFA"
+msgstr "Resetear MFA del usuario"
+
+msgid "Revoke"
+msgstr "Revocar"
+
+msgid "Revoke all trusted devices"
+msgstr "Revocar todos los dispositivos de confianza"
+
+msgid "Revoke all trusted devices? You will be asked for MFA next time."
+msgstr "¿Revocar todos los dispositivos de confianza? Se te pedirá MFA la próxima vez."
+
+msgid "Revoke my MFA"
+msgstr "Revocar mi MFA"
+
+msgid "Scan this QR code with your authenticator app (FreeOTP, Aegis, Google Authenticator, Microsoft Authenticator, etc.):"
+msgstr "Escanea este código QR con tu aplicación autenticadora (FreeOTP, Aegis, Google Authenticator, Microsoft Authenticator, etc.):"
+
+msgid "Scope"
+msgstr "Alcance"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Self-service MFA recovery"
+msgstr "Autorrevocación de MFA"
+
+msgid "Set up Authenticator App (TOTP)"
+msgstr "Configurar aplicación autenticadora (TOTP)"
+
+msgid "Set up authenticator app"
+msgstr "Configurar aplicación autenticadora"
+
+msgid "Sign in with Passkey"
+msgstr "Iniciar sesión con Passkey"
+
+msgid "Signed in as"
+msgstr "Sesión iniciada como"
+
+msgid "Single-use recovery code"
+msgstr "Código de recuperación de un solo uso"
+
+msgid "TOTP only"
+msgstr "Solo TOTP"
+
+msgid "Target"
+msgstr "Objetivo"
+
+msgid "Target uid"
+msgstr "Uid objetivo"
+
+msgid "The page has expired. Please try again."
+msgstr "La página ha caducado. Inténtalo de nuevo."
+
+msgid "The request is not valid or the page has expired."
+msgstr "La petición no es válida o la página ha caducado."
+
+msgid "The verified electronic identity does not match the account being recovered."
+msgstr "La identidad electrónica verificada no coincide con la cuenta que intentas recuperar."
+
+msgid "This will invalidate your existing unused recovery codes. Continue?"
+msgstr "Esto invalidará tus códigos de recuperación actuales sin usar. ¿Continuar?"
+
+msgid "Timestamp"
+msgstr "Fecha y hora"
+
+msgid "To revoke your lost MFA devices online, verify your identity using one of the authorized electronic ID providers below."
+msgstr "Para revocar tus dispositivos MFA perdidos online, verifica tu identidad con uno de los proveedores de identidad electrónica autorizados."
+
+msgid "Too many failed attempts. Please wait a few minutes and try again."
+msgstr "Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo."
+
+msgid "Trusted Devices"
+msgstr "Dispositivos de confianza"
+
+msgid "Trusted devices only"
+msgstr "Solo dispositivos de confianza"
+
+msgid "Trusted devices revoked."
+msgstr "Dispositivos de confianza revocados."
+
+msgid "Two-factor authentication"
+msgstr "Autenticación en dos pasos"
+
+msgid "Unused recovery codes"
+msgstr "Códigos de recuperación sin usar"
+
+msgid "Unused single-use codes available"
+msgstr "Códigos de un solo uso disponibles"
+
+msgid "Use a Passkey previously registered in %org% to sign in without typing your password."
+msgstr "Usa una Passkey registrada previamente en %org% para iniciar sesión sin introducir tu contraseña."
+
+msgid "Use a recovery code"
+msgstr "Usar un código de recuperación"
+
+msgid "Use full login instead"
+msgstr "Usar inicio de sesión completo"
+
+msgid "Use username and password"
+msgstr "Usar usuario y contraseña"
+
+msgid "Use your Passkey, Touch ID, Face ID, Windows Hello, or hardware security key to continue."
+msgstr "Usa tu Passkey, Touch ID, Face ID, Windows Hello o llave de seguridad física para continuar."
+
+msgid "User identifier (uid)"
+msgstr "Identificador de usuario (uid)"
+
+msgid "Verify"
+msgstr "Verificar"
+
+msgid "Verify recovery code"
+msgstr "Verificar código de recuperación"
+
+msgid "Verify with %source%"
+msgstr "Verificar con %source%"
+
+msgid "Verify with Passkey"
+msgstr "Verificar con Passkey"
+
+msgid "Unknown browser"
+msgstr "Navegador desconocido"
+
+msgid "Verify your current MFA to authorize this change."
+msgstr "Verifica tu MFA actual para autorizar este cambio."
+
+msgid "Your account or the requested service requires multi-factor authentication, but no MFA method is configured yet."
+msgstr "Tu cuenta o el servicio solicitado requiere autenticación multifactor, pero aún no tienes ningún método MFA configurado."

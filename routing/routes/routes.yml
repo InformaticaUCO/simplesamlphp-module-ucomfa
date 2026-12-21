@@ -1,0 +1,128 @@
+---
+
+ucomfa-passkey-login:
+  path: /passkey/login
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController::index'
+  methods: [GET]
+
+ucomfa-passkey-delegate:
+  path: /passkey/delegate
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController::delegate'
+  methods: [POST]
+
+ucomfa-passkey-complete-inline:
+  path: /passkey/complete-inline
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController::completeInline'
+  methods: [GET]
+
+ucomfa-api-passwordless-options:
+  path: /api/webauthn/passwordless-options
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController::passwordlessOptions'
+  methods: [POST]
+
+ucomfa-api-passwordless-verify:
+  path: /api/webauthn/passwordless-verify
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController::passwordlessVerify'
+  methods: [POST]
+
+ucomfa-verify:
+  path: /verify
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\VerifyController::index'
+  methods: [GET, POST]
+
+ucomfa-api-auth-options:
+  path: /api/webauthn/auth-options
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController::authOptions'
+  methods: [POST]
+
+ucomfa-api-auth-verify:
+  path: /api/webauthn/auth-verify
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController::authVerify'
+  methods: [POST]
+
+ucomfa-portal:
+  path: /
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\PortalController::index'
+  methods: [GET]
+
+ucomfa-api-register-options:
+  path: /api/webauthn/register-options
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController::registerOptions'
+  methods: [POST]
+
+ucomfa-api-register-verify:
+  path: /api/webauthn/register-verify
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController::registerVerify'
+  methods: [POST]
+
+ucomfa-api-reauth-webauthn-options:
+  path: /api/reauth/webauthn-options
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController::reauthOptions'
+  methods: [POST]
+
+ucomfa-api-reauth-webauthn-verify:
+  path: /api/reauth/webauthn-verify
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController::reauthVerify'
+  methods: [POST]
+
+ucomfa-api-reauth-totp-verify:
+  path: /api/reauth/totp-verify
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController::reauthTotpVerify'
+  methods: [POST]
+
+ucomfa-totp-setup:
+  path: /totp/setup
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\PortalController::totpSetup'
+  methods: [GET, POST]
+
+ucomfa-recovery-codes:
+  path: /recovery-codes
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\PortalController::recoveryCodes'
+  methods: [GET, POST]
+
+ucomfa-revoke:
+  path: /revoke/{type}/{id}
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\PortalController::revoke'
+    id: ''
+  methods: [POST]
+
+ucomfa-self-recovery:
+  path: /self-recovery
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\SelfRecoveryController::index'
+  methods: [GET, POST]
+
+ucomfa-admin:
+  path: /admin
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\AdminController::index'
+  methods: [GET]
+
+ucomfa-admin-reset:
+  path: /admin/reset
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\AdminController::reset'
+  methods: [POST]
+
+ucomfa-admin-audit:
+  path: /admin/audit
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\AdminController::audit'
+  methods: [GET]

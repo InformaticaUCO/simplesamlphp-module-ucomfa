@@ -1,0 +1,87 @@
+<?php
+
+/**
+ * Configuration template for the ucomfa module.
+ *
+ * Copy this file to your SimpleSAMLphp config directory as `module_ucomfa.php`.
+ */
+
+$config = [
+    // Institution display name (used in TOTP issuer & notifications)
+    'organization' => 'SimpleSAMLphp IdP',
+
+    // WebAuthn Relying Party ID (domain without port/scheme; empty = current HTTP host)
+    'rp_id' => '',
+
+    // WebAuthn Relying Party display name
+    'rp_name' => 'SimpleSAMLphp Identity Provider',
+
+    // Optional explicit allowed origins for WebAuthn (empty = current request origin)
+    'allowed_origins' => [],
+
+    // AuthSource used by the user self-service portal (/module.php/ucomfa/)
+    'auth_source' => 'default-sp',
+
+    // Attribute names in the user's authentication state
+    'uid_attribute' => 'uid',
+    'mail_attribute' => 'mail',
+    'display_name_attribute' => 'displayName',
+
+    // Policy: 'opt-in' | 'required' | 'refeds-on-demand'
+    'enforcement' => [
+        'mode' => 'opt-in',
+        // Example: ['eduPersonAffiliation' => ['staff', 'faculty']]
+        'required_attributes' => [],
+        'honor_refeds_mfa' => true,
+    ],
+
+    // 32-byte key (base64-encoded, optional 'base64:' prefix, or 64 hex chars) for AES-256-GCM TOTP encryption.
+    // Recommended: set via MFA_ENCRYPTION_KEY environment variable.
+    'encryption_key' => (string) (getenv('MFA_ENCRYPTION_KEY') ?: ''),
+
+    // AuthSources that already satisfy strong authentication and bypass MfaFilter
+    'skip_auth_sources' => ['passkey'],
+
+    // "Remember this device" trusted cookie settings
+    'trusted_device' => [
+        'enabled' => true,
+        'cookie_name' => 'SSP_MFA_TRUST',
+        'lifetime_days' => 30,
+    ],
+
+    // Seconds since last MFA verification during which destructive portal actions are allowed without re-auth
+    'reauth_window_sec' => 600,
+
+    // Brute-force protection for TOTP and recovery codes
+    'rate_limit' => [
+        'max_attempts' => 5,
+        'window_sec' => 900,
+    ],
+
+    // Optional online self-revocation via strong external eID AuthSources (e.g. X.509 certificate or national eID)
+    'self_recovery' => [
+        'enabled' => false,
+        'auth_sources' => [],
+        // Optional display labels per AuthSource ID, e.g. ['eid-cert' => 'Digital Certificate / eID']
+        'labels' => [],
+        'match_attribute' => 'schacPersonalUniqueID',
+    ],
+
+    // Admin / helpdesk panel (/module.php/ucomfa/admin)
+    // When auth_source is 'admin', SimpleSAMLphp's built-in admin session is used.
+    // When auth_source is an SP/IdP source (e.g. 'default-sp'), access is checked via
+    // allowed_uids / allowed_entitlements.
+    'admin' => [
+        'auth_source' => 'admin',
+        'allowed_uids' => [],
+        'allowed_entitlements' => [],
+        'entitlement_attribute' => 'eduPersonEntitlement',
+    ],
+
+    // Optional email security alerts when MFA methods are added, used for recovery, or reset
+    'notifications' => [
+        'enabled' => false,
+        'from' => '',
+        'from_name' => '',
+    ],
+];

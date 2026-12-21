@@ -1,0 +1,480 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SimpleSAML\Module\ucomfa\Controller;
+
+use SimpleSAML\Auth\Simple;
+use SimpleSAML\Configuration;
+use SimpleSAML\Error;
+use SimpleSAML\Locale\Translate;
+use SimpleSAML\Module;
+use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
+use SimpleSAML\Module\ucomfa\Service\CsrfService;
+use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\Session;
+use SimpleSAML\XHTML\Template;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+use function count;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function str_contains;
+use function str_starts_with;
+use function trim;
+
+/**
+ * User self-service MFA management portal (/module.php/ucomfa/).
+ */
+final class PortalController
+{
+    private const string CSRF_SCOPE = 'portal';
+
+    private const string SESSION_PENDING_TOTP = 'ucomfa:pending_totp';
+
+    public const string SESSION_FRESH_CODES = 'ucomfa:fresh_recovery_codes';
+
+    public const string SESSION_RETURN_STATE_ID = 'ucomfa:return_state_id';
+
+    private const string SESSION_FLASH = 'ucomfa:portal_flash';
+
+
+    private Configuration $sspConfig;
+
+    private MfaServiceFactory $services;
+
+    private Session $session;
+
+    private ?Simple $authOverride;
+
+
+    public function __construct(
+        ?Configuration $sspConfig = null,
+        ?MfaServiceFactory $services = null,
+        ?Session $session = null,
+        ?Simple $authOverride = null,
+    ) {
+        $this->sspConfig = $sspConfig ?? Configuration::getInstance();
+        $this->services = $services ?? new MfaServiceFactory();
+        $this->session = $session ?? Session::getSessionFromRequest();
+        $this->authOverride = $authOverride;
+    }
+
+
+    public function index(Request $request): Response
+    {
+        $auth = $this->userAuth();
+        if ($request->query->get('logout') === '1') {
+            if ($auth->isAuthenticated()) {
+                [$uid] = $this->resolveUserIdentity($auth);
+                $this->session->deleteData(MfaFilter::SESSION_MFA_TYPE, $uid);
+                $this->services->reauth($this->session)->clear($uid);
+            }
+            $auth->logout(Module::getModuleURL('ucomfa/'));
+
+            return new RedirectResponse(Module::getModuleURL('ucomfa/'));
+        }
+
+        $auth->requireAuth();
+
+        [$uid, $displayName] = $this->resolveUserIdentity($auth);
+
+        $rawReturnStateId = $request->query->get('returnStateId');
+        if (is_string($rawReturnStateId) && $rawReturnStateId !== '') {
+            $this->session->setData(self::SESSION_RETURN_STATE_ID, $uid, $rawReturnStateId, 900);
+        }
+
+        if ($request->query->get('reauth') === '1') {
+            $portalBaseUrl = Module::getModuleURL('ucomfa/');
+            $rawReturnTo = $request->query->get('returnTo');
+            $returnTo = is_string($rawReturnTo) && str_starts_with($rawReturnTo, $portalBaseUrl)
+                ? $rawReturnTo
+                : $portalBaseUrl;
+            $auth->login(['ForceAuthn' => true, 'ReturnTo' => $returnTo]);
+        }
+
+        $passkeys = $this->services->repository->listWebAuthnCredentials($uid);
+        $totp = $this->services->repository->getTotp($uid);
+        $unusedCodesCount = $this->services->repository->countUnusedRecoveryCodes($uid);
+        $trustedDevices = $this->services->repository->listActiveTrustedDevices($uid);
+        $hasMfa = $passkeys !== [] || $totp !== null;
+        $reauthValid = !$hasMfa || $this->services->reauth($this->session)->isRecentlyVerified($uid);
+        $storedReturnStateId = $this->session->getData(self::SESSION_RETURN_STATE_ID, $uid);
+        $returnToVerifyUrl = is_string($storedReturnStateId) && $storedReturnStateId !== ''
+            ? Module::getModuleURL('ucomfa/verify', ['StateId' => $storedReturnStateId])
+            : null;
+
+        $flash = $this->consumeFlash();
+
+        $t = new Template($this->sspConfig, 'ucomfa:portal/index.twig');
+        $t->data['uid'] = $uid;
+        $t->data['displayName'] = $displayName;
+        $t->data['organization'] = $this->services->config->organization;
+        $t->data['passkeys'] = $passkeys;
+        $t->data['totp'] = $totp;
+        $t->data['hasMfa'] = $hasMfa;
+        $t->data['hasPasskey'] = $passkeys !== [];
+        $t->data['hasTotp'] = $totp !== null;
+        $t->data['unusedCodesCount'] = $unusedCodesCount;
+        $t->data['trustedDevices'] = $trustedDevices;
+        $t->data['reauthValid'] = $reauthValid;
+        $t->data['flash'] = $flash;
+        $t->data['csrfField'] = CsrfService::FIELD_NAME;
+        $t->data['csrfToken'] = $this->services->csrf($this->session)->token(self::CSRF_SCOPE);
+        $t->data['totpSetupUrl'] = Module::getModuleURL('ucomfa/totp/setup');
+        $t->data['recoveryCodesUrl'] = Module::getModuleURL('ucomfa/recovery-codes');
+        $t->data['registerOptionsUrl'] = Module::getModuleURL('ucomfa/api/webauthn/register-options');
+        $t->data['registerVerifyUrl'] = Module::getModuleURL('ucomfa/api/webauthn/register-verify');
+        $t->data['reauthWebAuthnOptionsUrl'] = Module::getModuleURL('ucomfa/api/reauth/webauthn-options');
+        $t->data['reauthWebAuthnVerifyUrl'] = Module::getModuleURL('ucomfa/api/reauth/webauthn-verify');
+        $t->data['reauthTotpVerifyUrl'] = Module::getModuleURL('ucomfa/api/reauth/totp-verify');
+        $t->data['returnToVerifyUrl'] = $returnToVerifyUrl;
+        $t->data['revokeBaseUrl'] = Module::getModuleURL('ucomfa/revoke');
+        $t->data['reauthUrl'] = Module::getModuleURL('ucomfa/', ['reauth' => '1']);
+        $t->data['logoutUrl'] = Module::getModuleURL('ucomfa/', ['logout' => '1']);
+
+        return $t;
+    }
+
+
+    public function totpSetup(Request $request): Response
+    {
+        $auth = $this->userAuth();
+        $auth->requireAuth();
+
+        [$uid, , $mail] = $this->resolveUserIdentity($auth);
+        $csrf = $this->services->csrf($this->session);
+
+        $pendingSecret = $this->session->getData(self::SESSION_PENDING_TOTP, $uid);
+        if (!is_string($pendingSecret) || $pendingSecret === '') {
+            $pendingSecret = $this->services->totp->generateSecret();
+            $this->session->setData(self::SESSION_PENDING_TOTP, $uid, $pendingSecret, 600);
+        }
+
+        $isJson = $this->wantsJson($request);
+
+        if (!$request->isMethod('POST')) {
+            if ($isJson) {
+                $uri = $this->services->totp->getProvisioningUri($pendingSecret, $uid);
+                $qrSvg = $this->services->totp->renderQrCodeSvg($uri);
+
+                return new JsonResponse([
+                    'qrSvg' => $qrSvg,
+                    'secret' => $pendingSecret,
+                    'csrfToken' => $csrf->token(self::CSRF_SCOPE),
+                ]);
+            }
+
+            return $this->renderTotpSetup($uid, $pendingSecret, null);
+        }
+
+        if (!$csrf->isValidRequest($request, self::CSRF_SCOPE)) {
+            $errorMessage = Translate::noop('The page has expired. Please try again.');
+            if ($isJson) {
+                return new JsonResponse(['error' => $errorMessage], Response::HTTP_FORBIDDEN);
+            }
+
+            return $this->renderTotpSetup($uid, $pendingSecret, $errorMessage)->setStatusCode(Response::HTTP_FORBIDDEN);
+        }
+
+        $postData = $request->request->all();
+        if ($postData === [] && $isJson) {
+            $decoded = json_decode($request->getContent(), true);
+            if (is_array($decoded)) {
+                $postData = $decoded;
+            }
+        }
+
+        $rawCode = $postData['code'] ?? '';
+        $code = is_string($rawCode) ? trim($rawCode) : '';
+        $matchedStep = $this->services->totp->verifyCode($pendingSecret, $code);
+        if ($matchedStep === null) {
+            $errorMessage = Translate::noop('Invalid verification code. Please check your authenticator app.');
+            if ($isJson) {
+                return new JsonResponse(['error' => $errorMessage], Response::HTTP_BAD_REQUEST);
+            }
+
+            return $this->renderTotpSetup($uid, $pendingSecret, $errorMessage)
+                ->setStatusCode(Response::HTTP_BAD_REQUEST);
+        }
+
+        $encrypted = $this->services->totp->encryptSecret($pendingSecret);
+        $this->services->repository->saveTotp($uid, $encrypted);
+        $this->services->repository->updateTotpTimestep($uid, $matchedStep);
+        $this->session->deleteData(self::SESSION_PENDING_TOTP, $uid);
+
+        $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod($uid);
+        $this->services->reauth($this->session)->markVerified($uid);
+        $this->session->setData(MfaFilter::SESSION_MFA_TYPE, $uid, true, Session::DATA_TIMEOUT_SESSION_END);
+        $this->services->audit->log($uid, $uid, 'totp_enabled', null, $request->getClientIp());
+        $this->services->notifier->notify($mail, $uid, 'totp_enabled');
+
+        if ($isJson) {
+            $storedReturnStateId = $this->session->getData(self::SESSION_RETURN_STATE_ID, $uid);
+            if (is_string($storedReturnStateId) && $storedReturnStateId !== '') {
+                $returnUrl = Module::getModuleURL('ucomfa/verify', ['StateId' => $storedReturnStateId]);
+                if ($newCodes === null) {
+                    $this->session->deleteData(self::SESSION_RETURN_STATE_ID, $uid);
+                }
+            } else {
+                $returnUrl = Module::getModuleURL('ucomfa/');
+            }
+
+            return new JsonResponse([
+                'status' => 'ok',
+                'recoveryCodes' => $newCodes,
+                'isInitial' => $newCodes !== null,
+                'redirectUrl' => $returnUrl,
+            ]);
+        }
+
+        if ($newCodes !== null) {
+            $this->session->setData(self::SESSION_FRESH_CODES, $uid, $newCodes, 600);
+            return new RedirectResponse(Module::getModuleURL('ucomfa/recovery-codes', ['initial' => '1']));
+        }
+
+        $this->setFlash('success', Translate::noop('Authenticator app (TOTP) enabled successfully.'));
+        return new RedirectResponse(Module::getModuleURL('ucomfa/'));
+    }
+
+
+    public function recoveryCodes(Request $request): Response
+    {
+        $auth = $this->userAuth();
+        $auth->requireAuth();
+
+        [$uid, , $mail] = $this->resolveUserIdentity($auth);
+        $csrf = $this->services->csrf($this->session);
+        $hasMfa = $this->services->repository->hasAnyMethod($uid);
+        $reauthValid = !$hasMfa || $this->services->reauth($this->session)->isRecentlyVerified($uid);
+
+        $freshCodes = $this->session->getData(self::SESSION_FRESH_CODES, $uid);
+        $codesList = is_array($freshCodes) ? array_values($freshCodes) : null;
+        if ($codesList !== null) {
+            $this->session->deleteData(self::SESSION_FRESH_CODES, $uid);
+        }
+
+        $errorMessage = null;
+        $isJson = $this->wantsJson($request);
+
+        if ($request->isMethod('POST')) {
+            if (!$csrf->isValidRequest($request, self::CSRF_SCOPE)) {
+                $errorMessage = Translate::noop('The page has expired. Please try again.');
+                if ($isJson) {
+                    return new JsonResponse(['error' => $errorMessage], Response::HTTP_FORBIDDEN);
+                }
+
+                return $this->renderRecoveryCodes($uid, $codesList, $reauthValid, $errorMessage)
+                    ->setStatusCode(Response::HTTP_FORBIDDEN);
+            }
+
+            if (!$reauthValid) {
+                $errorMessage = Translate::noop(
+                    'Recent MFA verification is required before regenerating recovery codes.',
+                );
+                if ($isJson) {
+                    return new JsonResponse(['error' => $errorMessage], Response::HTTP_FORBIDDEN);
+                }
+
+                return $this->renderRecoveryCodes($uid, null, false, $errorMessage)
+                    ->setStatusCode(Response::HTTP_FORBIDDEN);
+            }
+
+            $codesList = $this->services->recoveryCodes->generateForUser($uid);
+            $this->services->audit->log($uid, $uid, 'recovery_codes_generated', null, $request->getClientIp());
+            $this->services->notifier->notify($mail, $uid, 'recovery_codes_generated');
+
+            if ($isJson) {
+                return new JsonResponse([
+                    'status' => 'ok',
+                    'codes' => $codesList,
+                    'unusedCount' => count($codesList),
+                ]);
+            }
+        }
+
+        return $this->renderRecoveryCodes(
+            $uid,
+            $codesList,
+            $reauthValid,
+            $errorMessage,
+            $request->query->get('initial') === '1',
+        );
+    }
+
+
+    public function revoke(Request $request, string $type, string $id = ''): Response
+    {
+        $auth = $this->userAuth();
+        $auth->requireAuth();
+
+        [$uid, , $mail] = $this->resolveUserIdentity($auth);
+        $csrf = $this->services->csrf($this->session);
+
+        if (!$csrf->isValidRequest($request, self::CSRF_SCOPE)) {
+            $this->setFlash('error', Translate::noop('The request is not valid or the page has expired.'));
+
+            return $this->index(new Request())->setStatusCode(Response::HTTP_FORBIDDEN);
+        }
+
+        $hasMfa = $this->services->repository->hasAnyMethod($uid);
+        if ($hasMfa && !$this->services->reauth($this->session)->isRecentlyVerified($uid)) {
+            $this->setFlash('error', Translate::noop('Please re-verify your MFA before making changes.'));
+
+            return $this->index(new Request())->setStatusCode(Response::HTTP_FORBIDDEN);
+        }
+
+        $ip = $request->getClientIp();
+        $response = new RedirectResponse(Module::getModuleURL('ucomfa/'));
+
+        switch ($type) {
+            case 'passkey':
+                $credId = (int) $id;
+                if ($credId > 0 && $this->services->repository->deleteWebAuthnCredential($credId, $uid)) {
+                    $this->services->audit->log($uid, $uid, 'passkey_removed', (string) $credId, $ip);
+                    $this->services->notifier->notify($mail, $uid, 'passkey_removed');
+                    $this->setFlash('success', Translate::noop('Passkey removed.'));
+                }
+                break;
+
+            case 'totp':
+                if ($this->services->repository->deleteTotp($uid)) {
+                    $this->services->audit->log($uid, $uid, 'totp_disabled', null, $ip);
+                    $this->services->notifier->notify($mail, $uid, 'totp_disabled');
+                    $this->setFlash('success', Translate::noop('Authenticator app (TOTP) disabled.'));
+                }
+                break;
+
+            case 'trusted':
+                if ($id !== '') {
+                    $this->services->repository->deleteTrustedDevice((int) $id, $uid);
+                } else {
+                    $this->services->repository->deleteAllTrustedDevices($uid);
+                }
+                $this->services->audit->log($uid, $uid, 'trusted_devices_revoked', null, $ip);
+                $this->services->notifier->notify($mail, $uid, 'trusted_devices_revoked');
+                $response->headers->setCookie($this->services->trustedDevices->clearCookie($request));
+                $this->setFlash('success', Translate::noop('Trusted devices revoked.'));
+                break;
+
+            case 'all':
+                $this->services->repository->revokeAllForUser($uid);
+                $this->session->deleteData(MfaFilter::SESSION_MFA_TYPE, $uid);
+                $this->services->reauth($this->session)->clear($uid);
+                $this->services->audit->log($uid, $uid, 'user_revoke_all', null, $ip);
+                $this->services->notifier->notify($mail, $uid, 'user_revoke_all');
+                $response->headers->setCookie($this->services->trustedDevices->clearCookie($request));
+                $this->setFlash('success', Translate::noop('All MFA methods have been disabled.'));
+                break;
+
+            default:
+                throw new Error\BadRequest('Unknown revocation type: ' . $type);
+        }
+
+        return $response;
+    }
+
+
+    private function renderTotpSetup(string $uid, string $secret, ?string $errorMessage): Template
+    {
+        $uri = $this->services->totp->getProvisioningUri($secret, $uid);
+        $qrSvg = $this->services->totp->renderQrCodeSvg($uri);
+
+        $t = new Template($this->sspConfig, 'ucomfa:portal/register_totp.twig');
+        $t->data['uid'] = $uid;
+        $t->data['secret'] = $secret;
+        $t->data['qrSvg'] = $qrSvg;
+        $t->data['errorMessage'] = $errorMessage;
+        $t->data['csrfField'] = CsrfService::FIELD_NAME;
+        $t->data['csrfToken'] = $this->services->csrf($this->session)->token(self::CSRF_SCOPE);
+        $t->data['setupUrl'] = Module::getModuleURL('ucomfa/totp/setup');
+        $t->data['portalUrl'] = Module::getModuleURL('ucomfa/');
+
+        return $t;
+    }
+
+
+    /**
+     * @param list<mixed>|null $freshCodes
+     */
+    private function renderRecoveryCodes(
+        string $uid,
+        ?array $freshCodes,
+        bool $reauthValid,
+        ?string $errorMessage,
+        bool $isInitial = false,
+    ): Template {
+        $t = new Template($this->sspConfig, 'ucomfa:portal/recovery_codes.twig');
+        $t->data['uid'] = $uid;
+        $t->data['organization'] = $this->services->config->organization;
+        $t->data['freshCodes'] = $freshCodes;
+        $t->data['unusedCount'] = $this->services->repository->countUnusedRecoveryCodes($uid);
+        $t->data['reauthValid'] = $reauthValid;
+        $t->data['isInitial'] = $isInitial;
+        $t->data['errorMessage'] = $errorMessage;
+        $t->data['csrfField'] = CsrfService::FIELD_NAME;
+        $t->data['csrfToken'] = $this->services->csrf($this->session)->token(self::CSRF_SCOPE);
+        $t->data['recoveryCodesUrl'] = Module::getModuleURL('ucomfa/recovery-codes');
+        $t->data['portalUrl'] = Module::getModuleURL('ucomfa/');
+        $t->data['reauthUrl'] = Module::getModuleURL('ucomfa/', ['reauth' => '1']);
+
+        return $t;
+    }
+
+
+    private function userAuth(): Simple
+    {
+        return $this->authOverride ?? new Simple($this->services->config->authSource, null, $this->session);
+    }
+
+
+    /**
+     * @return array{0: string, 1: string, 2: string}
+     */
+    private function resolveUserIdentity(Simple $auth): array
+    {
+        $attributes = $auth->getAttributes();
+        $config = $this->services->config;
+        $uid = $config->extractFirstAttribute($attributes, $config->uidAttribute);
+        if ($uid === null || $uid === '') {
+            throw new Error\Exception('Authenticated user is missing attribute: ' . $config->uidAttribute);
+        }
+
+        $displayName = $config->extractFirstAttribute($attributes, $config->displayNameAttribute) ?? $uid;
+        $mail = $config->extractFirstAttribute($attributes, $config->mailAttribute) ?? '';
+
+        return [$uid, $displayName, $mail];
+    }
+
+
+    private function setFlash(string $type, string $message): void
+    {
+        $this->session->setData(self::SESSION_FLASH, 'msg', ['type' => $type, 'message' => $message], 120);
+    }
+
+
+    /**
+     * @return array{type: string, message: string}|null
+     */
+    private function consumeFlash(): ?array
+    {
+        $flash = $this->session->getData(self::SESSION_FLASH, 'msg');
+        $this->session->deleteData(self::SESSION_FLASH, 'msg');
+        if (!is_array($flash) || !is_string($flash['type'] ?? null) || !is_string($flash['message'] ?? null)) {
+            return null;
+        }
+
+        return ['type' => $flash['type'], 'message' => $flash['message']];
+    }
+
+
+    private function wantsJson(Request $request): bool
+    {
+        return str_contains((string) $request->headers->get('Accept', ''), 'application/json')
+            || $request->headers->get('X-Requested-With') === 'XMLHttpRequest';
+    }
+}

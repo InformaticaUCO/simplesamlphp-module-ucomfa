@@ -1,0 +1,57 @@
+{% set pagetitle = 'MFA Audit Log'|trans %}
+{% set frontpage_section = 'main' %}
+{% extends "base.twig" %}
+
+{% block preload %}
+{% if useAdminMenu %}
+<link rel="stylesheet" href="{{ asset('css/admin.css', 'admin') }}">
+{% endif %}
+<link rel="stylesheet" href="{{ asset('css/ucomfa.css', 'ucomfa') }}">
+{% endblock %}
+
+{% block content %}
+    {% if useAdminMenu %}
+        {%- include "@admin/includes/menu.twig" %}
+    {% endif %}
+
+    <h2>{{ pagetitle }}</h2>
+
+    <div class="ucomfa-card">
+        <form method="get" action="{{ auditUrl }}" class="pure-form ucomfa-actions-inline">
+            <input type="text" name="target" value="{{ filterTarget }}" placeholder="{{ 'Target uid'|trans }}">
+            <input type="text" name="actor" value="{{ filterActor }}" placeholder="{{ 'Actor uid'|trans }}">
+            <input type="text" name="action" value="{{ filterAction }}" placeholder="{{ 'Action'|trans }}">
+            <button type="submit" class="pure-button pure-button-primary">{{ 'Filter'|trans }}</button>
+            <a href="{{ adminUrl }}" class="pure-button">{{ 'Back to search'|trans }}</a>
+        </form>
+    </div>
+
+    <table class="pure-table pure-table-bordered ucomfa-table">
+        <thead>
+            <tr>
+                <th>{{ 'Timestamp'|trans }}</th>
+                <th>{{ 'Actor'|trans }}</th>
+                <th>{{ 'Target'|trans }}</th>
+                <th>{{ 'Action'|trans }}</th>
+                <th>{{ 'Reason'|trans }}</th>
+                <th>{{ 'IP address'|trans }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for entry in entries %}
+                <tr>
+                    <td>{{ entry.createdAt }}</td>
+                    <td><code>{{ entry.actorUid }}</code></td>
+                    <td><code>{{ entry.targetUid }}</code></td>
+                    <td><code>{{ entry.action }}</code></td>
+                    <td>{{ entry.reason ?? '-' }}</td>
+                    <td><code>{{ entry.ipAddress ?? '-' }}</code></td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="6"><em>{{ 'No audit entries found.'|trans }}</em></td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

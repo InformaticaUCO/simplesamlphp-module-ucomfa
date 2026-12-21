@@ -1,0 +1,23 @@
+---
+
+services:
+  sandbox:
+    environment:
+      MFA_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      SSP_MODULES: ucomfa,multiauth
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: mfa
+      MARIADB_USER: mfa
+      MARIADB_PASSWORD: mfapass
+      MARIADB_ROOT_PASSWORD: rootpass
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 2s
+      timeout: 5s
+      retries: 30

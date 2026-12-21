@@ -1,0 +1,41 @@
+{% set pagetitle = 'Self-service MFA recovery'|trans %}
+{% extends "base.twig" %}
+
+{% block preload %}
+<link rel="stylesheet" href="{{ asset('css/ucomfa.css', 'ucomfa') }}">
+{% endblock %}
+
+{% block content %}
+<div class="ucomfa-container">
+    <h2>{{ pagetitle }}</h2>
+
+    {% if errorMessage is not null %}
+        <div class="message-box error">{{ errorMessage|trans }}</div>
+    {% endif %}
+
+    <div class="ucomfa-card">
+        <p>{{ 'Account to recover'|trans }}: <strong>{{ uid }}</strong></p>
+        <p>{{ 'To revoke your lost MFA devices online, verify your identity using one of the authorized electronic ID providers below.'|trans }}</p>
+
+        {% if not eidVerified %}
+            <div class="ucomfa-actions-inline">
+                {% for source in eidSources %}
+                    <a href="{{ selfRecoveryUrl }}?StateId={{ stateId|url_encode }}&amp;eid={{ source|url_encode }}" class="pure-button pure-button-primary">
+                        {{ 'Verify with %source%'|trans({'%source%': eidLabels[source]|default(source)}) }}
+                    </a>
+                {% endfor %}
+            </div>
+        {% elseif matchSucceeded %}
+            <div class="message-box success">{{ 'Electronic identity verified and matched to your account.'|trans }}</div>
+            <form method="post" action="{{ selfRecoveryUrl }}">
+                <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+                <input type="hidden" name="StateId" value="{{ stateId }}">
+                <input type="hidden" name="eid" value="{{ selectedEid }}">
+                <button type="submit" class="pure-button pure-button-red">{{ 'Revoke my MFA'|trans }}</button>
+            </form>
+        {% endif %}
+    </div>
+
+    <p><a href="{{ backUrl }}" class="pure-button">{{ 'Back'|trans }}</a></p>
+</div>
+{% endblock %}

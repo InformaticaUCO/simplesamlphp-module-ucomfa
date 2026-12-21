@@ -1,0 +1,73 @@
+{% set pagetitle = 'Recovery Codes'|trans %}
+{% extends "base.twig" %}
+
+{% block preload %}
+<link rel="stylesheet" href="{{ asset('css/ucomfa.css', 'ucomfa') }}">
+{% endblock %}
+
+{% block content %}
+<div class="ucomfa-container">
+    <h2>{{ pagetitle }}</h2>
+
+    {% if errorMessage is not null %}
+        <div class="message-box error">{{ errorMessage|trans }}</div>
+    {% endif %}
+
+    <div class="ucomfa-card">
+        {% if freshCodes is not null %}
+            {% if isInitial %}
+                <div class="message-box success">{{ 'MFA activated! Save these 10 single-use recovery codes in a safe place.'|trans }}</div>
+            {% else %}
+                <div class="message-box success">{{ 'New recovery codes generated. Previous codes are no longer valid.'|trans }}</div>
+            {% endif %}
+            <p>{{ 'Each code can only be used once if you lose access to your Passkey or authenticator app. They will not be shown again.'|trans }}</p>
+            <div class="ucomfa-codes-grid" id="ucomfa-recovery-codes-list" data-codes="{{ freshCodes|join('\n') }}">
+                {% for code in freshCodes %}
+                    <div class="ucomfa-code-item">{{ code }}</div>
+                {% endfor %}
+            </div>
+            <div class="ucomfa-actions-inline" style="margin-bottom: 1rem;">
+                <button type="button"
+                        id="ucomfa-copy-codes"
+                        class="pure-button"
+                        data-copied-label="{{ 'Copied!'|trans }}">
+                    {{ 'Copy codes'|trans }}
+                </button>
+                <button type="button"
+                        id="ucomfa-download-codes"
+                        class="pure-button"
+                        data-uid="{{ uid }}"
+                        data-organization="{{ organization }}">
+                    {{ 'Download (.txt)'|trans }}
+                </button>
+                <button type="button"
+                        id="ucomfa-print-codes"
+                        class="pure-button">
+                    {{ 'Print'|trans }}
+                </button>
+            </div>
+            <p>
+                <a href="{{ portalUrl }}" class="pure-button pure-button-primary">{{ 'I have saved my recovery codes'|trans }}</a>
+            </p>
+        {% else %}
+            <p>{{ 'Unused single-use codes available'|trans }}: <strong>{{ unusedCount }}</strong></p>
+            {% if not reauthValid %}
+                <div class="message-box warning">
+                    {{ 'Recent MFA verification is required before regenerating recovery codes.'|trans }}
+                    <a href="{{ reauthUrl }}" class="pure-button">{{ 'Re-verify now'|trans }}</a>
+                </div>
+            {% else %}
+                <form method="post" action="{{ recoveryCodesUrl }}">
+                    <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+                    <button type="submit" class="pure-button pure-button-primary">{{ 'Generate 10 new recovery codes'|trans }}</button>
+                </form>
+            {% endif %}
+            <p class="mt-2"><a href="{{ portalUrl }}" class="pure-button">{{ 'Back to MFA portal'|trans }}</a></p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block postload %}
+<script src="{{ asset('js/webauthn.js', 'ucomfa') }}" defer></script>
+{% endblock %}
