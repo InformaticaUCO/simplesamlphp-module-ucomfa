@@ -189,7 +189,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
      * @param array<string, mixed> $eid
      */
     #[DataProvider('mismatchProvider')]
-    public function testMismatchingIdentityNeverRevokesNorAuditsNorNotifies(array $user, array $eid): void
+    public function testMismatchingIdentityNeverRevokesNorNotifiesButIsAudited(array $user, array $eid): void
     {
         $this->userAttrs = ['uid' => ['alice'], 'mail' => ['alice@example.org']] + $user;
         $this->eidAttrs = $eid;
@@ -207,9 +207,28 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         $this->assertSame(10, $services->repository->countUnusedRecoveryCodes('alice'));
         $this->assertCount(1, $services->repository->listActiveTrustedDevices('alice'));
         $this->assertTrue($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertSame([], $services->repository->queryAuditLog('alice'));
+        $audit = $services->repository->queryAuditLog('alice');
+        $this->assertSame(['self_recovery_rejected'], array_column($audit, 'action'));
+        $this->assertSame('alice', $audit[0]->actorUid);
+        $this->assertStringStartsWith('eid-recovery:', (string) $audit[0]->reason);
+        $this->assertStringNotContainsString('11111111A', (string) $audit[0]->reason);
+        $this->assertStringNotContainsString('99999999Z', (string) $audit[0]->reason);
         $this->assertSame([], $this->notifier->sent);
         $this->assertSame([], $resp->headers->getCookies());
+    }
+
+
+    public function testRejectedIdentityIsAuditedWithTheReasonButNoIdentifier(): void
+    {
+        $this->eidAttrs = ['schacPersonalUniqueID' => ['99999999Z']];
+        $services = $this->services();
+        $services->repository->saveTotp('alice', 'enc');
+
+        $this->controller($services)->index(new Request(query: ['StateId' => 'st1', 'eid' => 'eid-recovery']));
+
+        $audit = $services->repository->queryAuditLog('alice');
+        $this->assertSame(['self_recovery_rejected'], array_column($audit, 'action'));
+        $this->assertSame('eid-recovery: value_mismatch', $audit[0]->reason);
     }
 
 

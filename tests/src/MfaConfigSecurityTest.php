@@ -72,6 +72,31 @@ final class MfaConfigSecurityTest extends MfaTestCase
     }
 
 
+    public function testPurgeSettingsHaveDefaultsAndCanBeOverridden(): void
+    {
+        foreach ([new MfaConfig(), MfaConfig::fromConfiguration(Configuration::loadFromArray([], '[ARRAY]'))] as $c) {
+            $this->assertSame('daily', $c->cronTag);
+            $this->assertSame(365, $c->auditRetentionDays);
+        }
+
+        $c = MfaConfig::fromConfiguration(Configuration::loadFromArray(
+            ['cron_tag' => 'hourly', 'audit_retention_days' => 90],
+            '[ARRAY]',
+        ));
+        $this->assertSame('hourly', $c->cronTag);
+        $this->assertSame(90, $c->auditRetentionDays);
+    }
+
+
+    public function testNullOrZeroAuditRetentionDisablesTheAuditPurge(): void
+    {
+        foreach ([null, 0] as $days) {
+            $raw = Configuration::loadFromArray(['audit_retention_days' => $days], '[ARRAY]');
+            $this->assertSame(0, MfaConfig::fromConfiguration($raw)->auditRetentionDays);
+        }
+    }
+
+
     public function testNonBooleanOrNonIntegerSettingsFallBackToTheSecureDefault(): void
     {
         $c = MfaConfig::fromConfiguration(Configuration::loadFromArray([

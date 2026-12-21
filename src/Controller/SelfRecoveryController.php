@@ -129,6 +129,13 @@ final class SelfRecoveryController
                     . ' eid_attr=' . $matchSpec['eid']
                     . ' reason=' . $reason,
                 );
+                $this->services->audit->log(
+                    $uid,
+                    $uid,
+                    'self_recovery_rejected',
+                    $selectedEid . ': ' . $reason,
+                    $request->getClientIp(),
+                );
                 $errorMessage = Translate::noop(
                     'The verified electronic identity does not match the account being recovered.',
                 );
