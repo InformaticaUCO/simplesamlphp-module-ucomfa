@@ -125,4 +125,4 @@ vendor/bin/sandbox down
 
 ## License
 
-[MIT](LICENSE)
+Copyright (c) 2026 Universidad de Córdoba (InformaticaUCO). Licensed under the [EUPL-1.2](LICENSE).

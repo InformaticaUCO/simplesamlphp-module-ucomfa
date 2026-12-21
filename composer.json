@@ -12,7 +12,7 @@
     "totp",
     "refeds-mfa"
   ],
-  "license": "MIT",
+  "license": "EUPL-1.2",
   "authors": [
     {
       "name": "Sergio Gómez",
