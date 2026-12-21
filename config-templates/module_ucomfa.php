@@ -70,6 +70,16 @@ $config = [
         // Optional display labels per AuthSource ID, e.g. ['eid-cert' => 'Digital Certificate / eID']
         'labels' => [],
         'match_attribute' => 'schacPersonalUniqueID',
+        // Optional per-AuthSource attribute matching overrides (supports string or user/eid/strip_prefix map):
+        // 'match_attributes' => [
+        //     'eid-cert' => 'uid',
+        //     'national-eid' => [
+        //         'user' => 'nationalId',
+        //         'eid' => 'http://eidas.europa.eu/attributes/naturalperson/PersonIdentifier',
+        //         'strip_prefix' => true,
+        //     ],
+        // ],
+        'match_attributes' => [],
     ],
 
     // Admin / helpdesk panel (/module.php/ucomfa/admin)

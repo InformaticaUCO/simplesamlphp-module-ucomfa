@@ -46,6 +46,7 @@ final readonly class MfaConfig
      * @param list<string> $adminAllowedUids
      * @param list<string> $adminAllowedEntitlements
      * @param array<string, string> $selfRecoveryLabels
+     * @param array<string, array{user: string, eid: string, strip_prefix: bool}> $selfRecoveryMatchAttributes
      */
     public function __construct(
         public string $organization = 'SimpleSAMLphp IdP',
@@ -79,6 +80,7 @@ final readonly class MfaConfig
         public string $notificationsFromName = '',
         public array $selfRecoveryLabels = [],
         public string $totpIssuer = '',
+        public array $selfRecoveryMatchAttributes = [],
     ) {
         if (
             !in_array(
@@ -118,6 +120,11 @@ final readonly class MfaConfig
 
         $mode = self::stringValue($enforcement['mode'] ?? null, self::MODE_OPT_IN);
 
+        $selfRecoveryMatchAttribute = self::stringValue(
+            $selfRecovery['match_attribute'] ?? null,
+            'schacPersonalUniqueID',
+        );
+
         return new self(
             organization: $cfg->getOptionalString('organization', 'SimpleSAMLphp IdP'),
             rpId: trim($cfg->getOptionalString('rp_id', '')),
@@ -140,10 +147,7 @@ final readonly class MfaConfig
             rateLimitWindowSec: self::intValue($rateLimit['window_sec'] ?? null, 900),
             selfRecoveryEnabled: self::boolValue($selfRecovery['enabled'] ?? null, false),
             selfRecoveryAuthSources: self::stringList($selfRecovery['auth_sources'] ?? []),
-            selfRecoveryMatchAttribute: self::stringValue(
-                $selfRecovery['match_attribute'] ?? null,
-                'schacPersonalUniqueID',
-            ),
+            selfRecoveryMatchAttribute: $selfRecoveryMatchAttribute,
             adminAuthSource: self::stringValue($admin['auth_source'] ?? null, 'admin'),
             adminAllowedUids: self::stringList($admin['allowed_uids'] ?? []),
             adminAllowedEntitlements: self::stringList($admin['allowed_entitlements'] ?? []),
@@ -156,6 +160,10 @@ final readonly class MfaConfig
             notificationsFromName: self::stringValue($notifications['from_name'] ?? null, ''),
             selfRecoveryLabels: self::stringMap($selfRecovery['labels'] ?? []),
             totpIssuer: trim(self::stringValue($totp['issuer'] ?? null, '')),
+            selfRecoveryMatchAttributes: self::parseSelfRecoveryMatchAttributes(
+                $selfRecovery['match_attributes'] ?? [],
+                $selfRecoveryMatchAttribute,
+            ),
         );
     }
 
@@ -238,6 +246,21 @@ final readonly class MfaConfig
         }
 
         return false;
+    }
+
+
+    /**
+     * Resolves the attribute matching specification for a given self-recovery eID AuthSource.
+     *
+     * @return array{user: string, eid: string, strip_prefix: bool}
+     */
+    public function resolveSelfRecoveryMatch(string $eidSource): array
+    {
+        return $this->selfRecoveryMatchAttributes[$eidSource] ?? [
+            'user' => $this->selfRecoveryMatchAttribute,
+            'eid' => $this->selfRecoveryMatchAttribute,
+            'strip_prefix' => false,
+        ];
     }
 
 
@@ -336,6 +359,50 @@ final readonly class MfaConfig
             if ($trimmed !== '') {
                 $out[$key] = $trimmed;
             }
+        }
+
+        return $out;
+    }
+
+
+    /**
+     * @return array<string, array{user: string, eid: string, strip_prefix: bool}>
+     */
+    private static function parseSelfRecoveryMatchAttributes(mixed $raw, string $defaultAttr): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $source => $spec) {
+            if (!is_string($source) || $source === '') {
+                continue;
+            }
+            if (is_string($spec)) {
+                $trimmed = trim($spec);
+                if ($trimmed !== '') {
+                    $out[$source] = [
+                        'user' => $trimmed,
+                        'eid' => $trimmed,
+                        'strip_prefix' => false,
+                    ];
+                }
+                continue;
+            }
+            if (!is_array($spec)) {
+                continue;
+            }
+            $userAttr = trim(self::stringValue($spec['user'] ?? null, $defaultAttr));
+            $eidAttr = trim(self::stringValue($spec['eid'] ?? null, $defaultAttr));
+            if ($userAttr === '' || $eidAttr === '') {
+                continue;
+            }
+            $out[$source] = [
+                'user' => $userAttr,
+                'eid' => $eidAttr,
+                'strip_prefix' => self::boolValue($spec['strip_prefix'] ?? null, false),
+            ];
         }
 
         return $out;

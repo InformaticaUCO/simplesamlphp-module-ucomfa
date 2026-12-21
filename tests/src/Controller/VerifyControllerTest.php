@@ -170,7 +170,10 @@ final class VerifyControllerTest extends MfaTestCase
             sspConfig: $sspConfig,
             services: $services,
             session: $session,
-            stateLoader: static fn (string $id): array => ['Attributes' => ['uid' => ['bob']]],
+            stateLoader: static fn (string $id): array => [
+                'Attributes' => ['uid' => ['bob']],
+                'saml:RequestedAuthnContext' => ['AuthnContextClassRef' => [MfaConfig::REFEDS_MFA_CONTEXT]],
+            ],
             resumeHandler: static fn (array $s): Response => new Response('OK'),
         );
 
@@ -198,5 +201,33 @@ final class VerifyControllerTest extends MfaTestCase
         $this->assertStringNotContainsString('class="ucomfa-tabs"', $singleHtml);
         $this->assertStringContainsString('Use a recovery code', $singleHtml);
         $this->assertStringContainsString('data-totp-autosubmit="1"', $singleHtml);
+    }
+
+
+    public function testResumesWithoutRefedsMfaWhenAllMethodsRevokedInOptInMode(): void
+    {
+        $sspConfig = $this->loadSspConfig();
+        $services = $this->createServices(sspConfig: $sspConfig);
+        $session = Session::getSessionFromRequest();
+
+        /** @var array<string, mixed>|null $resumedState */
+        $resumedState = null;
+        $controller = new VerifyController(
+            sspConfig: $sspConfig,
+            services: $services,
+            session: $session,
+            stateLoader: static fn (string $id): array => ['Attributes' => ['uid' => ['bob']]],
+            resumeHandler: static function (array $s) use (&$resumedState): Response {
+                $resumedState = $s;
+
+                return new Response('RESUMED');
+            },
+        );
+
+        $resp = $controller->index(new Request(query: ['StateId' => 'st6']));
+        $this->assertSame('RESUMED', $resp->getContent());
+        $this->assertIsArray($resumedState);
+        $this->assertTrue($resumedState[MfaFilter::STATE_COMPLETED] ?? null);
+        $this->assertNotSame(MfaConfig::REFEDS_MFA_CONTEXT, $resumedState['saml:AuthnContextClassRef'] ?? null);
     }
 }

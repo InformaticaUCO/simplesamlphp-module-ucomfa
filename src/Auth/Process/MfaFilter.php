@@ -103,7 +103,7 @@ class MfaFilter extends ProcessingFilter
         }
 
         $hasEnrolled = $services->repository->hasAnyMethod($uid);
-        $policyRequiresMfa = $this->policyRequiresMfa($state, $attributes, $config);
+        $policyRequiresMfa = self::policyRequiresMfa($state, $attributes, $config);
 
         if (!$hasEnrolled && !$policyRequiresMfa) {
             return;
@@ -167,7 +167,7 @@ class MfaFilter extends ProcessingFilter
      * @param array<string, mixed> $state
      * @param array<string, mixed> $attributes
      */
-    private function policyRequiresMfa(array $state, array $attributes, MfaConfig $config): bool
+    public static function policyRequiresMfa(array $state, array $attributes, MfaConfig $config): bool
     {
         if ($config->enforcementMode === MfaConfig::MODE_REQUIRED) {
             return true;
@@ -177,7 +177,7 @@ class MfaFilter extends ProcessingFilter
             return true;
         }
 
-        if ($config->honorRefedsMfa && $this->isRefedsMfaRequested($state)) {
+        if ($config->honorRefedsMfa && self::isRefedsMfaRequested($state)) {
             return true;
         }
 
@@ -188,7 +188,7 @@ class MfaFilter extends ProcessingFilter
     /**
      * @param array<string, mixed> $state
      */
-    private function isRefedsMfaRequested(array $state): bool
+    public static function isRefedsMfaRequested(array $state): bool
     {
         $requested = $state['saml:RequestedAuthnContext'] ?? null;
         if (!is_array($requested)) {

@@ -90,7 +90,14 @@ final class VerifyController
         $passkeys = $this->services->repository->listWebAuthnCredentials($uid);
         $totp = $this->services->repository->getTotp($uid);
         $unusedCodes = $this->services->repository->countUnusedRecoveryCodes($uid);
-        $enrollmentRequired = ($passkeys === [] && $totp === null);
+        $hasNoMethods = ($passkeys === [] && $totp === null);
+        if ($hasNoMethods && !MfaFilter::policyRequiresMfa($state, $attributes, $config)) {
+            $this->session->deleteData(PortalController::SESSION_RETURN_STATE_ID, $uid);
+            $state[MfaFilter::STATE_COMPLETED] = true;
+
+            return ($this->resumeHandler)($state);
+        }
+        $enrollmentRequired = $hasNoMethods;
 
         if (!$enrollmentRequired && $this->session->getData(MfaFilter::SESSION_MFA_TYPE, $uid) === true) {
             $this->session->deleteData(PortalController::SESSION_RETURN_STATE_ID, $uid);

@@ -9,6 +9,7 @@ use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\Locale\Translate;
+use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Service\CsrfService;
@@ -24,6 +25,7 @@ use function in_array;
 use function is_array;
 use function is_string;
 use function mb_strtolower;
+use function preg_replace;
 use function trim;
 
 /**
@@ -81,7 +83,7 @@ final class SelfRecoveryController
         $stateId = $request->query->get('StateId') ?? ($request->request->all()['StateId'] ?? '');
         $stateId = is_string($stateId) ? $stateId : '';
 
-        [$uid, $expectedMatch, $mail] = $this->resolveTargetIdentity($stateId);
+        [$uid, $targetAttrs, $mail] = $this->resolveTargetIdentity($stateId);
 
         $selectedEid = $request->query->get('eid') ?? ($request->request->all()['eid'] ?? '');
         $selectedEid = is_string($selectedEid) ? $selectedEid : '';
@@ -108,16 +110,25 @@ final class SelfRecoveryController
             $eidAuth->requireAuth();
 
             $eidAttrs = $eidAuth->getAttributes();
-            $eidMatch = $config->extractFirstAttribute($eidAttrs, $config->selfRecoveryMatchAttribute);
+            $matchSpec = $config->resolveSelfRecoveryMatch($selectedEid);
+            $expectedMatch = $config->extractFirstAttribute($targetAttrs, $matchSpec['user']);
+            $eidMatch = $config->extractFirstAttribute($eidAttrs, $matchSpec['eid']);
             $eidVerified = true;
 
-            if (
-                $expectedMatch !== null
-                && $eidMatch !== null
-                && mb_strtolower(trim($expectedMatch)) === mb_strtolower(trim($eidMatch))
-            ) {
+            if ($this->valuesMatch($expectedMatch, $eidMatch, $matchSpec['strip_prefix'])) {
                 $matchSucceeded = true;
             } else {
+                $reason = match (true) {
+                    $expectedMatch === null || trim($expectedMatch) === '' => 'missing_user_attribute',
+                    $eidMatch === null || trim($eidMatch) === '' => 'missing_eid_attribute',
+                    default => 'value_mismatch',
+                };
+                Logger::warning(
+                    'ucomfa: self-recovery match failed for source=' . $selectedEid
+                    . ' user_attr=' . $matchSpec['user']
+                    . ' eid_attr=' . $matchSpec['eid']
+                    . ' reason=' . $reason,
+                );
                 $errorMessage = Translate::noop(
                     'The verified electronic identity does not match the account being recovered.',
                 );
@@ -167,13 +178,14 @@ final class SelfRecoveryController
 
 
     /**
-     * @return array{0: string, 1: string|null, 2: string}
+     * @return array{0: string, 1: array<string, mixed>, 2: string}
      */
     private function resolveTargetIdentity(string $stateId): array
     {
         $config = $this->services->config;
         if ($stateId !== '') {
             $state = ($this->stateLoader)($stateId);
+            /** @var array<string, mixed> $attrs */
             $attrs = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         } else {
             $auth = ($this->authFactory)($config->authSource);
@@ -186,10 +198,33 @@ final class SelfRecoveryController
             throw new Error\BadRequest('Missing user identifier.');
         }
 
-        $expectedMatch = $config->extractFirstAttribute($attrs, $config->selfRecoveryMatchAttribute);
         $mail = $config->extractFirstAttribute($attrs, $config->mailAttribute) ?? '';
 
-        return [$uid, $expectedMatch, $mail];
+        return [$uid, $attrs, $mail];
+    }
+
+
+    private function valuesMatch(?string $expected, ?string $actual, bool $stripPrefix): bool
+    {
+        if ($expected === null || $actual === null) {
+            return false;
+        }
+        $expectedNorm = mb_strtolower(trim($expected));
+        $actualNorm = mb_strtolower(trim($actual));
+        if ($expectedNorm === '' || $actualNorm === '') {
+            return false;
+        }
+        if ($expectedNorm === $actualNorm) {
+            return true;
+        }
+        if (!$stripPrefix) {
+            return false;
+        }
+
+        $expectedSuffix = preg_replace('/^.*[\/:]/', '', $expectedNorm) ?? '';
+        $actualSuffix = preg_replace('/^.*[\/:]/', '', $actualNorm) ?? '';
+
+        return $expectedSuffix !== '' && $expectedSuffix === $actualSuffix;
     }
 
 
