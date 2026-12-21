@@ -52,7 +52,50 @@ Add the AuthProc filter to `authproc.idp` in `config/config.php`:
 ],
 ```
 
-Optionally configure the passwordless `ucomfa:Passkey` AuthSource in `config/authsources.php` (for use standalone or inside `multiauth:MultiAuth`).
+### Passwordless Passkey AuthSource (`ucomfa:Passkey`)
+
+Only needed for **passwordless** Passkey login (not required if Passkeys are only used as 2FA). It resolves user attributes from LDAP (or `static_users` for dev/testing) and emits `REFEDS MFA` directly:
+
+```php
+$config['passkey'] = [
+    'ucomfa:Passkey',
+    'connection_string' => 'ldaps://ldap.example.org:636',
+    'encryption' => 'ssl',
+    'version' => 3,
+    'search.base' => ['ou=people,dc=example,dc=org'],
+    'search.scope' => 'sub',
+    'search.attributes' => ['uid'],
+    'search.filter' => '(objectClass=person)',
+    'search.username' => null,
+    'search.password' => null,
+];
+```
+
+### Using REFEDS MFA with `multiauth:MultiAuth`
+
+`multiauth:MultiAuth` filters its configured `sources` by `AuthnContextClassRef` **before** `ucomfa:MfaFilter` runs. When an SP requests `https://refeds.org/profile/mfa`, any source inside `MultiAuth` that omits it will be filtered out (or trigger a `NoAuthnContextException` if none match).
+
+Declare `'AuthnContextClassRef'` on each source that should handle REFEDS MFA requests:
+
+```php
+'sources' => [
+    'userpass' => [
+        'text' => ['en' => 'Username and password'],
+        'AuthnContextClassRef' => [
+            'urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport',
+            'https://refeds.org/profile/mfa',
+        ],
+    ],
+    'passkey' => [
+        'text' => ['en' => 'Sign in with Passkey'],
+        'AuthnContextClassRef' => [
+            'https://refeds.org/profile/mfa',
+        ],
+    ],
+],
+```
+
+This only allows `MultiAuth` to select the source; `ucomfa:MfaFilter` (for password logins) and `ucomfa:Passkey` still enforce MFA and only assert `https://refeds.org/profile/mfa` after strong authentication completes.
 
 ### Theme Integration: Inline Passkey Login & Conditional UI
 
