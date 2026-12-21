@@ -132,9 +132,9 @@ final class VerifyControllerTest extends MfaTestCase
 
         $session = Session::getSessionFromRequest();
         $session->setData(PortalController::SESSION_RETURN_STATE_ID, 'alice', 'st3');
-        $session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', true);
-
-        $state = ['Attributes' => ['uid' => ['alice']]];
+        $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH]];
+        $this->loginSession($session);
+        $services->sessionMark($session)->record($state, 'alice');
         /** @var array<string, mixed>|null $resumedState */
         $resumedState = null;
 

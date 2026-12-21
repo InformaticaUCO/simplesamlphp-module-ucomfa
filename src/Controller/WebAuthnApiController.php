@@ -136,13 +136,13 @@ final class WebAuthnApiController
             $this->session->setData(PortalController::SESSION_FRESH_CODES, $uid, $newCodes, 600);
         }
         $this->services->reauth($this->session)->markVerified($uid);
-        $this->session->setData(MfaFilter::SESSION_MFA_TYPE, $uid, true, Session::DATA_TIMEOUT_SESSION_END);
+        $storedReturnStateId = $this->session->getData(PortalController::SESSION_RETURN_STATE_ID, $uid);
+        $this->services->sessionMark($this->session)->recordEnrollment($uid, $storedReturnStateId);
         $this->services->audit->log($uid, $uid, 'passkey_added', $label, $request->getClientIp());
 
         $mail = $config->extractFirstAttribute($attributes, $config->mailAttribute) ?? '';
         $this->services->notifier->notify($mail, $uid, 'passkey_added', $label);
 
-        $storedReturnStateId = $this->session->getData(PortalController::SESSION_RETURN_STATE_ID, $uid);
         $returnToVerifyUrl = is_string($storedReturnStateId) && $storedReturnStateId !== ''
             ? Module::getModuleURL('ucomfa/verify', ['StateId' => $storedReturnStateId])
             : null;
@@ -226,8 +226,10 @@ final class WebAuthnApiController
             return $errorResponse;
         }
 
+        $marks = $this->services->sessionMark($this->session);
         $this->services->reauth($this->session)->markVerified($uid);
-        $this->session->setData(MfaFilter::SESSION_MFA_TYPE, $uid, true, Session::DATA_TIMEOUT_SESSION_END);
+        $marks->record($state, $uid);
+        $marks->bindState($state);
         $this->services->audit->log($uid, $uid, 'mfa_verified', 'passkey', $request->getClientIp());
 
         $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;

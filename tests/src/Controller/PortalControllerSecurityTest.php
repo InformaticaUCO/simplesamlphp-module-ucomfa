@@ -431,7 +431,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->assertSame($secret, $this->services->totp->decryptSecret($stored->secretEncrypted));
         $this->assertNotNull($stored->lastTimestep);
         $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('alice'));
-        $this->assertTrue($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
         $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
         $this->assertSame(['totp_enabled'], $this->actions());
         $this->assertSame([['alice@example.org', 'alice', 'totp_enabled', '']], $this->notifications);

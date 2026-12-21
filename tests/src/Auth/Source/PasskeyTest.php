@@ -90,7 +90,7 @@ final class PasskeyTest extends MfaTestCase
         $this->assertIsArray($capturedState);
         $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $capturedState['saml:AuthnContextClassRef']);
         $this->assertTrue($capturedState[MfaFilter::STATE_COMPLETED]);
-        $this->assertTrue($session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertSame('alice', $capturedState[MfaFilter::STATE_PASSKEY_UID] ?? null);
         $this->assertSame('passkey', $session->getData(MultiAuth::SESSION_SOURCE, 'multi'));
         $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice'));
     }

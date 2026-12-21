@@ -9,7 +9,6 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\Locale\Translate;
 use SimpleSAML\Module;
-use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Service\CsrfService;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
@@ -71,7 +70,7 @@ final class PortalController
         if ($request->query->get('logout') === '1') {
             if ($auth->isAuthenticated()) {
                 [$uid] = $this->resolveUserIdentity($auth);
-                $this->session->deleteData(MfaFilter::SESSION_MFA_TYPE, $uid);
+                $this->services->sessionMark($this->session)->clear($uid);
                 $this->services->reauth($this->session)->clear($uid);
             }
             $auth->logout(Module::getModuleURL('ucomfa/'));
@@ -226,7 +225,10 @@ final class PortalController
 
         $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod($uid);
         $this->services->reauth($this->session)->markVerified($uid);
-        $this->session->setData(MfaFilter::SESSION_MFA_TYPE, $uid, true, Session::DATA_TIMEOUT_SESSION_END);
+        $this->services->sessionMark($this->session)->recordEnrollment(
+            $uid,
+            $this->session->getData(self::SESSION_RETURN_STATE_ID, $uid),
+        );
         $this->services->audit->log($uid, $uid, 'totp_enabled', null, $request->getClientIp());
         $this->services->notifier->notify($mail, $uid, 'totp_enabled');
 
@@ -380,7 +382,7 @@ final class PortalController
 
             case 'all':
                 $this->services->repository->revokeAllForUser($uid);
-                $this->session->deleteData(MfaFilter::SESSION_MFA_TYPE, $uid);
+                $this->services->sessionMark($this->session)->clear($uid);
                 $this->services->reauth($this->session)->clear($uid);
                 $this->services->audit->log($uid, $uid, 'user_revoke_all', null, $ip);
                 $this->services->notifier->notify($mail, $uid, 'user_revoke_all');

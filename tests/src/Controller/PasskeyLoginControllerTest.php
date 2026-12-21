@@ -102,7 +102,7 @@ final class PasskeyLoginControllerTest extends MfaTestCase
         $this->assertArrayNotHasKey(PasskeyLoginController::STATE_VERIFIED_UID, $capturedState);
         $this->assertArrayNotHasKey(PasskeyLoginController::STATE_VERIFIED_ATTRS, $capturedState);
         $this->assertArrayNotHasKey(Passkey::AUTHID_KEY, $capturedState);
-        $this->assertTrue($session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
+        $this->assertSame('alice', $capturedState[MfaFilter::STATE_PASSKEY_UID] ?? null);
         $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice'));
     }
 }

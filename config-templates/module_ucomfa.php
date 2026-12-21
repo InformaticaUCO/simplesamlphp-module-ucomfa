@@ -61,6 +61,9 @@ $config = [
     // Seconds since last MFA verification during which destructive portal actions are allowed without re-auth
     'reauth_window_sec' => 600,
 
+    // Maximum seconds a completed MFA is reused for SSO within the same login; logout or a new login always ends it
+    'session_mfa_lifetime' => 28800,
+
     // Brute-force protection for TOTP and recovery codes
     'rate_limit' => [
         'max_attempts' => 5,

@@ -34,6 +34,12 @@ class MfaFilter extends ProcessingFilter
 
     public const string STATE_ENROLLMENT_REQUIRED = 'ucomfa:enrollment_required';
 
+    /** Uid of a passwordless login, marked here because the session only holds its AuthnInstant after doLogin. */
+    public const string STATE_PASSKEY_UID = 'ucomfa:passkey_uid';
+
+    /** The authentication (AuthSource and AuthnInstant) a state saved for /verify belongs to. */
+    public const string STATE_AUTHENTICATION = 'ucomfa:authentication';
+
 
     public int $priority = 80;
 
@@ -80,12 +86,14 @@ class MfaFilter extends ProcessingFilter
     public function process(array &$state): void
     {
         if (!empty($state[self::STATE_COMPLETED])) {
+            $this->recordPasskeyLogin($state);
             return;
         }
 
         $services = $this->servicesOverride ?? new MfaServiceFactory();
         $config = $services->config;
         $session = $this->sessionOverride ?? Session::getSessionFromRequest();
+        $marks = $services->sessionMark($session);
         $request = $this->requestOverride ?? Request::createFromGlobals();
 
         if ($this->shouldSkipAuthSource($state, $session, $config)) {
@@ -107,18 +115,17 @@ class MfaFilter extends ProcessingFilter
             return;
         }
 
-        $forceAuthn = !empty($state['ForceAuthn']);
-        if (!$forceAuthn && $session->getData(self::SESSION_MFA_TYPE, $uid) === true) {
+        if ($marks->isSatisfiedBy($state, $uid)) {
             $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
             $state[self::STATE_COMPLETED] = true;
             return;
         }
 
-        if (!$forceAuthn && $hasEnrolled) {
+        if (empty($state['ForceAuthn']) && $hasEnrolled) {
             $rotatedCookie = $services->trustedDevices->validateAndRotate($uid, $request);
             if ($rotatedCookie !== null) {
                 $this->applyCookie($rotatedCookie);
-                $session->setData(self::SESSION_MFA_TYPE, $uid, true, Session::DATA_TIMEOUT_SESSION_END);
+                $marks->record($state, $uid);
                 $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
                 $state[self::STATE_COMPLETED] = true;
                 return;
@@ -126,10 +133,25 @@ class MfaFilter extends ProcessingFilter
         }
 
         $state[self::STATE_ENROLLMENT_REQUIRED] = !$hasEnrolled;
+        $marks->bindState($state);
         $stateId = State::saveState($state, self::STAGE_VERIFY);
         $url = Module::getModuleURL('ucomfa/verify', ['StateId' => $stateId]);
 
         $this->redirect($url);
+    }
+
+
+    /**
+     * @param array<mixed> $state
+     */
+    private function recordPasskeyLogin(array &$state): void
+    {
+        $uid = $state[self::STATE_PASSKEY_UID] ?? null;
+        unset($state[self::STATE_PASSKEY_UID]);
+        if (is_string($uid)) {
+            $services = $this->servicesOverride ?? new MfaServiceFactory();
+            $services->sessionMark($this->sessionOverride ?? Session::getSessionFromRequest())->record($state, $uid);
+        }
     }
 
 

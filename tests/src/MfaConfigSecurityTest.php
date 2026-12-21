@@ -36,6 +36,7 @@ final class MfaConfigSecurityTest extends MfaTestCase
             $this->assertSame([], $c->adminAllowedUids);
             $this->assertSame([], $c->adminAllowedEntitlements);
             $this->assertSame('eduPersonEntitlement', $c->adminEntitlementAttribute);
+            $this->assertSame(28800, $c->sessionMfaLifetime);
         }
     }
 
@@ -44,6 +45,7 @@ final class MfaConfigSecurityTest extends MfaTestCase
     {
         $c = MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'reauth_window_sec' => 300,
+            'session_mfa_lifetime' => 3600,
             'skip_auth_sources' => ['eid', ' passkey ', ''],
             'enforcement' => ['mode' => 'required', 'honor_refeds_mfa' => false],
             'trusted_device' => ['enabled' => false, 'cookie_name' => 'TRUST', 'lifetime_days' => 7],
@@ -59,6 +61,7 @@ final class MfaConfigSecurityTest extends MfaTestCase
         $this->assertSame('TRUST', $c->trustedDeviceCookieName);
         $this->assertSame(7, $c->trustedDeviceLifetimeDays);
         $this->assertSame(300, $c->reauthWindowSec);
+        $this->assertSame(3600, $c->sessionMfaLifetime);
         $this->assertSame(3, $c->rateLimitMaxAttempts);
         $this->assertSame(60, $c->rateLimitWindowSec);
         $this->assertTrue($c->selfRecoveryEnabled);
@@ -127,11 +130,27 @@ final class MfaConfigSecurityTest extends MfaTestCase
             reauthWindowSec: 1,
             rateLimitMaxAttempts: 1,
             rateLimitWindowSec: 1,
+            sessionMfaLifetime: 1,
         );
 
+        $this->assertSame(1, $c->sessionMfaLifetime);
         $this->assertSame(1, $c->rateLimitMaxAttempts);
         $this->assertSame(1, $c->rateLimitWindowSec);
         $this->assertSame(1, $c->trustedDeviceLifetimeDays);
+    }
+
+
+    public function testNonPositiveSessionMfaLifetimeIsRejected(): void
+    {
+        foreach ([0, -1] as $lifetime) {
+            try {
+                $raw = Configuration::loadFromArray(['session_mfa_lifetime' => $lifetime], '[ARRAY]');
+                MfaConfig::fromConfiguration($raw);
+                self::fail('Expected session_mfa_lifetime ' . $lifetime . ' to be rejected');
+            } catch (InvalidArgumentException $e) {
+                $this->assertSame('session_mfa_lifetime must be at least 1', $e->getMessage());
+            }
+        }
     }
 
 

@@ -191,7 +191,7 @@ class Passkey extends Source
 
 
     /**
-     * Finalizes passwordless authentication and marks REFEDS MFA in state & session.
+     * Finalizes passwordless authentication and marks REFEDS MFA in state; MfaFilter marks the session.
      *
      * @param array<mixed> $state
      * @param array<string, list<mixed>> $attributes
@@ -209,8 +209,8 @@ class Passkey extends Source
         $state['Attributes'] = $attributes;
         $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
         $state[MfaFilter::STATE_COMPLETED] = true;
+        $state[MfaFilter::STATE_PASSKEY_UID] = $uid;
 
-        $activeSession->setData(MfaFilter::SESSION_MFA_TYPE, $uid, true, Session::DATA_TIMEOUT_SESSION_END);
         $multiAuthId = $state[MultiAuth::AUTHID] ?? null;
         if (is_string($multiAuthId) && $multiAuthId !== '') {
             $activeSession->setData(

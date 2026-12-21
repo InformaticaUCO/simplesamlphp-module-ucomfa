@@ -55,6 +55,8 @@ Add the AuthProc filter to `authproc.idp` in `config/config.php`:
 ],
 ```
 
+Once a user passes MFA, SSO to other SPs reuses it only within the same IdP authentication (AuthSource and `AuthnInstant`) and for at most `session_mfa_lifetime` seconds (default 28800, 8 h). Logging out, logging in again or a `ForceAuthn` request asks for the second factor again.
+
 ### Passwordless Passkey AuthSource (`ucomfa:Passkey`)
 
 Only needed for **passwordless** Passkey login (not required if Passkeys are only used as 2FA). It resolves user attributes from LDAP (or `static_users` for dev/testing) and emits `REFEDS MFA` directly:

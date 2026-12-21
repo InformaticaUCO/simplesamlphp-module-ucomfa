@@ -63,4 +63,10 @@ final class MfaServiceFactory
     {
         return new ReauthService($this->config, $session);
     }
+
+
+    public function sessionMark(Session $session): SessionMarkService
+    {
+        return new SessionMarkService($this->config, $session);
+    }
 }
