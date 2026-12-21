@@ -11,6 +11,7 @@ use SimpleSAML\Auth\Simple;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
+use SimpleSAML\Logger;
 use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
@@ -31,8 +32,10 @@ use Webauthn\TrustPath\EmptyTrustPath;
 
 use function array_fill;
 use function array_map;
+use function implode;
 use function json_decode;
 use function json_encode;
+use function preg_match_all;
 
 final class WebAuthnApiControllerSecurityTest extends MfaTestCase
 {
@@ -409,6 +412,48 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
         }
         $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
         $this->assertSame([], $this->services->repository->queryAuditLog());
+    }
+
+
+    public function testInternalPasskeyErrorsAreLoggedAndNotDisclosed(): void
+    {
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+            'passkey' => ['ucomfa:Passkey', 'static_users' => []],
+        ]), 'authsources.php');
+        $this->storeCredential('alice', 'cred-a');
+        $this->services->reauth($this->session)->markVerified('alice');
+        $authState = [Passkey::AUTHID_KEY => 'passkey'];
+        $authStateId = State::saveState($authState, Passkey::STAGE_LOGIN);
+        Logger::setCaptureLog();
+        Logger::clearCapturedLog();
+        try {
+            $this->controller->registerOptions($this->request('portal'));
+            $registration = $this->controller->registerVerify(
+                $this->request('portal', ['credential' => ['id' => 'x']]),
+            );
+            $this->controller->reauthOptions($this->request('portal'));
+            $reauth = $this->controller->reauthVerify(
+                $this->request('portal', ['credential' => $this->assertionFor('cred-a')]),
+            );
+            $this->storeChallenge('pwdless:' . $authStateId, $this->controller);
+            $passwordless = $this->controller->passwordlessVerify($this->request(
+                PasskeyLoginController::CSRF_SCOPE,
+                ['authStateId' => $authStateId, 'credential' => $this->assertionFor('cred-a')],
+            ));
+            $log = implode("\n", Logger::getCapturedLog());
+        } finally {
+            Logger::setCaptureLog(false);
+            Logger::clearCapturedLog();
+        }
+
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $registration->getStatusCode());
+        $this->assertSame(['error' => 'Passkey registration failed'], $this->data($registration));
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $reauth->getStatusCode());
+        $this->assertSame(['error' => 'Passkey verification failed'], $this->data($reauth));
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $passwordless->getStatusCode());
+        $this->assertSame(['error' => 'Passkey verification failed'], $this->data($passwordless));
+        $this->assertMatchesRegularExpression('/ucomfa: Passkey registration failed: \S/', $log);
+        $this->assertSame(2, preg_match_all('/ucomfa: Passkey verification failed: \S/', $log));
     }
 
 

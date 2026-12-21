@@ -9,6 +9,7 @@ use SimpleSAML\Auth\Simple;
 use SimpleSAML\Auth\Source;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Error;
+use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
@@ -110,7 +111,7 @@ final class WebAuthnApiController
             $responseJson = (string) json_encode($credentialData, JSON_THROW_ON_ERROR);
             $record = $this->services->webAuthn->verifyRegistration($responseJson, $optionsJson, $request);
         } catch (Throwable $e) {
-            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+            return $this->internalError('Passkey registration failed', $e, Response::HTTP_BAD_REQUEST);
         }
 
         $credIdEncoded = Base64UrlSafe::encodeUnpadded($record->publicKeyCredentialId);
@@ -142,21 +143,16 @@ final class WebAuthnApiController
         }
 
         $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod($uid);
-        if ($newCodes !== null) {
-            $this->session->setData(PortalController::SESSION_FRESH_CODES, $uid, $newCodes, 600);
-        }
         if (!$registrant['hadMethods']) {
             $this->services->reauth($this->session)->markVerified($uid);
         }
 
-        return new JsonResponse([
+        return (new JsonResponse([
             'status' => 'ok',
             'recoveryCodesGenerated' => $newCodes !== null,
-            'redirectUrl' => $newCodes !== null
-                ? Module::getModuleURL('ucomfa/recovery-codes', ['initial' => '1'])
-                : Module::getModuleURL('ucomfa/'),
+            'redirectUrl' => Module::getModuleURL('ucomfa/'),
             'recoveryCodes' => $newCodes,
-        ]);
+        ]))->setCache(['no_store' => true]);
     }
 
 
@@ -318,7 +314,7 @@ final class WebAuthnApiController
                 $stored->uid,
             );
         } catch (Throwable $e) {
-            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_UNAUTHORIZED);
+            return $this->internalError('Passkey verification failed', $e, Response::HTTP_UNAUTHORIZED);
         }
 
         if ($source === null) {
@@ -630,7 +626,7 @@ final class WebAuthnApiController
                 $uid,
             );
         } catch (Throwable $e) {
-            return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_UNAUTHORIZED);
+            return $this->internalError('Passkey verification failed', $e, Response::HTTP_UNAUTHORIZED);
         }
 
         $this->services->repository->updateWebAuthnUsage(
@@ -641,6 +637,14 @@ final class WebAuthnApiController
         );
 
         return null;
+    }
+
+
+    private function internalError(string $error, Throwable $e, int $status): JsonResponse
+    {
+        Logger::warning('ucomfa: ' . $error . ': ' . $e->getMessage());
+
+        return new JsonResponse(['error' => $error], $status);
     }
 
 

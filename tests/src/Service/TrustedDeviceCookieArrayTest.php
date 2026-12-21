@@ -7,7 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Service;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\Request;
 
-/** A non-scalar trust cookie must be treated as absent; must fail against the current src. */
+/** A non-scalar trust cookie is treated as absent instead of aborting the login. */
 final class TrustedDeviceCookieArrayTest extends MfaTestCase
 {
     public function testArrayCookieIsTreatedAsAbsent(): void

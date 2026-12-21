@@ -54,6 +54,12 @@ ucomfa-portal:
     _controller: 'SimpleSAML\Module\ucomfa\Controller\PortalController::index'
   methods: [GET]
 
+ucomfa-portal-logout:
+  path: /logout
+  defaults:
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\PortalController::logout'
+  methods: [POST]
+
 ucomfa-api-register-options:
   path: /api/webauthn/register-options
   defaults:

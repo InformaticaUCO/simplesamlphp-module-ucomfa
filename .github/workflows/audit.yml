@@ -1,0 +1,33 @@
+---
+
+name: Audit
+
+on:  # yamllint disable-line rule:truthy
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
+        with:
+          php-version: '8.3'
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, sodium, xml
+          tools: composer:2.11.4
+          coverage: none
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Security check for installed dependencies
+        run: composer audit
