@@ -205,7 +205,7 @@ final class AdminController
         $auth->requireAuth();
 
         $attributes = $auth->getAttributes();
-        $uid = $config->extractFirstAttribute($attributes, $config->uidAttribute) ?? '';
+        $uid = $config->extractUid($attributes) ?? '';
         if (!$config->isAdminAuthorized($uid, $attributes)) {
             throw new Error\Error('UNAUTHORIZED');
         }

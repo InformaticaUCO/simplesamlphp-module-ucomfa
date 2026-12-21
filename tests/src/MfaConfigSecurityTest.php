@@ -10,6 +10,7 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 
 use function array_keys;
+use function base64_decode;
 use function base64_encode;
 use function bin2hex;
 use function restore_error_handler;
@@ -238,6 +239,12 @@ final class MfaConfigSecurityTest extends MfaTestCase
         $this->assertSame($raw, (new MfaConfig(encryptionKey: '  ' . base64_encode($raw) . "\n"))->decodeEncryptionKey());
         $this->assertSame($raw, (new MfaConfig(encryptionKey: 'base64:' . base64_encode($raw)))->decodeEncryptionKey());
         $this->assertSame($raw, (new MfaConfig(encryptionKey: ' ' . bin2hex($raw) . ' '))->decodeEncryptionKey());
+        // Unpadded base64 made only of hex digits is still base64
+        $unpadded = str_repeat('a', 42) . '0';
+        $this->assertSame(
+            base64_decode($unpadded, true),
+            (new MfaConfig(encryptionKey: $unpadded))->decodeEncryptionKey(),
+        );
     }
 
 
@@ -254,6 +261,9 @@ final class MfaConfigSecurityTest extends MfaTestCase
             'hex-length but not hex' => [str_repeat('z', 64) . '!'],
             'too short' => ['short'],
             'too long raw' => [str_repeat('k', 33)],
+            'raw 32 characters' => [str_repeat('k', 32)],
+            'raw 32 characters that are base64 of 24 bytes' => ['0123456789abcdef0123456789abcdef'],
+            'base64 of 31 bytes' => [base64_encode(str_repeat('k', 31))],
         ];
     }
 
@@ -444,5 +454,21 @@ final class MfaConfigSecurityTest extends MfaTestCase
         $this->assertNull($c->extractFirstAttribute(['uid' => 12], 'uid'));
         $this->assertNull($c->extractFirstAttribute([], 'uid'));
         $this->assertSame(['a', 'b'], MfaConfig::extractStringValues([' a ', null, 'b']));
+    }
+
+
+    public function testUidIsTheFirstValueOfTheUidAttributeOrNothing(): void
+    {
+        $c = new MfaConfig(uidAttribute: 'employeeNumber');
+
+        $this->assertSame('Álice', $c->extractUid(['employeeNumber' => ['  Álice ', 'bob']]));
+        $this->assertSame('alice', $c->extractUid(['employeeNumber' => ' alice ']));
+        $this->assertNull($c->extractUid(['employeeNumber' => ['', 'bob']]));
+        $this->assertNull($c->extractUid(['employeeNumber' => [5, 'bob']]));
+        $this->assertNull($c->extractUid(['employeeNumber' => ['   ']]));
+        $this->assertNull($c->extractUid(['employeeNumber' => 12]));
+        $this->assertNull($c->extractUid(['employeeNumber' => []]));
+        $this->assertNull($c->extractUid(['uid' => ['alice']]));
+        $this->assertSame('alice', $c->extractUid(['employeeNumber' => [3 => 'alice', 0 => 'bob']]));
     }
 }

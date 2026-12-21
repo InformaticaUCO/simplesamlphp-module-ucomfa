@@ -78,6 +78,24 @@ final class RateLimitService
     }
 
 
+    /**
+     * @param array{dsn: string, username: ?string, password: ?string, options: array<mixed>} $connection
+     */
+    public static function cacheAdapter(array $connection, string $table): PdoAdapter
+    {
+        return new PdoAdapter($connection['dsn'], '', 0, ['db_table' => $table] + self::credentials($connection));
+    }
+
+
+    /**
+     * @param array{dsn: string, username: ?string, password: ?string, options: array<mixed>} $connection
+     */
+    public static function lockStore(array $connection, string $table): PdoStore
+    {
+        return new PdoStore($connection['dsn'], ['db_table' => $table] + self::credentials($connection));
+    }
+
+
     private function limiter(string $uid): LimiterInterface
     {
         $key = hash('sha256', $uid);
@@ -90,22 +108,27 @@ final class RateLimitService
 
 
     /**
+     * @param array{dsn: string, username: ?string, password: ?string, options: array<mixed>} $connection
+     * @return array{db_username: ?string, db_password: ?string, db_connection_options: array<mixed>}
+     */
+    private static function credentials(array $connection): array
+    {
+        return [
+            'db_username' => $connection['username'],
+            'db_password' => $connection['password'],
+            'db_connection_options' => $connection['options'],
+        ];
+    }
+
+
+    /**
      * @return list<\Symfony\Component\RateLimiter\RateLimiterFactory>
      */
     private function createFactories(): array
     {
-        $credentials = [
-            'db_username' => $this->connection['username'],
-            'db_password' => $this->connection['password'],
-            'db_connection_options' => $this->connection['options'],
-        ];
-        $storage = new CacheStorage(
-            new PdoAdapter($this->connection['dsn'], '', 0, ['db_table' => $this->cacheTable] + $credentials),
-        );
+        $storage = new CacheStorage(self::cacheAdapter($this->connection, $this->cacheTable));
         // Without the lock, parallel requests would read the same count and verify more codes than allowed
-        $locks = new LockFactory(
-            new PdoStore($this->connection['dsn'], ['db_table' => $this->lockTable] + $credentials),
-        );
+        $locks = new LockFactory(self::lockStore($this->connection, $this->lockTable));
 
         return array_map(
             static fn (array $window): RateLimiterFactory => new RateLimiterFactory([

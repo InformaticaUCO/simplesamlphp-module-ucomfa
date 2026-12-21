@@ -103,7 +103,7 @@ class MfaFilter extends ProcessingFilter
         }
 
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
-        $uid = $config->extractFirstAttribute($attributes, $config->uidAttribute);
+        $uid = $config->extractUid($attributes);
         if ($uid === null || $uid === '') {
             throw new Error\Exception('ucomfa: missing uid attribute "' . $config->uidAttribute . '" in state');
         }

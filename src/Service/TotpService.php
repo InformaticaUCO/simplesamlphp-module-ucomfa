@@ -18,25 +18,19 @@ use function base64_decode;
 use function base64_encode;
 use function floor;
 use function hash_equals;
-use function openssl_decrypt;
-use function openssl_encrypt;
 use function preg_match;
 use function preg_replace;
 use function random_bytes;
+use function sodium_crypto_secretbox;
+use function sodium_crypto_secretbox_open;
 use function strlen;
 use function substr;
 
 /**
- * TOTP provisioning, QR generation, AES-256-GCM secret encryption, and anti-replay verification.
+ * TOTP provisioning, QR generation, secret encryption with sodium secretbox, and anti-replay verification.
  */
 final class TotpService
 {
-    private const string CIPHER = 'aes-256-gcm';
-
-    private const int IV_LENGTH = 12;
-
-    private const int TAG_LENGTH = 16;
-
     private const int PERIOD = 30;
 
 
@@ -95,24 +89,9 @@ final class TotpService
 
     public function encryptSecret(string $secret): string
     {
-        $key = $this->config->decodeEncryptionKey();
-        $iv = random_bytes(self::IV_LENGTH);
-        $tag = '';
-        $ciphertext = openssl_encrypt(
-            $secret,
-            self::CIPHER,
-            $key,
-            OPENSSL_RAW_DATA,
-            $iv,
-            $tag,
-            '',
-            self::TAG_LENGTH,
-        );
-        if ($ciphertext === false || strlen($tag) !== self::TAG_LENGTH) {
-            throw new RuntimeException('Failed to encrypt TOTP secret');
-        }
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
 
-        return base64_encode($iv . $tag . $ciphertext);
+        return base64_encode($nonce . sodium_crypto_secretbox($secret, $nonce, $this->config->decodeEncryptionKey()));
     }
 
 
@@ -120,21 +99,14 @@ final class TotpService
     {
         $key = $this->config->decodeEncryptionKey();
         $raw = base64_decode($encrypted, true);
-        if ($raw === false || strlen($raw) <= self::IV_LENGTH + self::TAG_LENGTH) {
+        if ($raw === false || strlen($raw) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
             throw new RuntimeException('Invalid encrypted TOTP secret payload');
         }
 
-        $iv = substr($raw, 0, self::IV_LENGTH);
-        $tag = substr($raw, self::IV_LENGTH, self::TAG_LENGTH);
-        $ciphertext = substr($raw, self::IV_LENGTH + self::TAG_LENGTH);
-
-        $plaintext = openssl_decrypt(
-            $ciphertext,
-            self::CIPHER,
+        $plaintext = sodium_crypto_secretbox_open(
+            substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
+            substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
             $key,
-            OPENSSL_RAW_DATA,
-            $iv,
-            $tag,
         );
         if ($plaintext === false) {
             throw new RuntimeException('Failed to decrypt TOTP secret (invalid key or tampered ciphertext)');

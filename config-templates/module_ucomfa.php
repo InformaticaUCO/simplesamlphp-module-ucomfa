@@ -42,7 +42,7 @@ $config = [
         'honor_refeds_mfa' => true,
     ],
 
-    // 32-byte key (base64-encoded, optional 'base64:' prefix, or 64 hex chars) for AES-256-GCM TOTP encryption.
+    // 32-byte key (base64-encoded, optional 'base64:' prefix, or 64 hex chars) that encrypts the TOTP secrets.
     // Recommended: set via MFA_ENCRYPTION_KEY environment variable.
     'encryption_key' => (string) (getenv('MFA_ENCRYPTION_KEY') ?: ''),
 

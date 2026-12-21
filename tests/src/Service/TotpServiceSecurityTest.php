@@ -12,7 +12,11 @@ use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\TotpService;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
+use function base64_decode;
 use function base64_encode;
+use function random_bytes;
+use function sodium_crypto_secretbox;
+use function sodium_crypto_secretbox_open;
 use function str_repeat;
 use function substr;
 
@@ -159,9 +163,15 @@ final class TotpServiceSecurityTest extends MfaTestCase
     public function testMalformedEncryptedPayloadsAreRejectedBeforeDecryption(): void
     {
         [$service] = $this->fixture();
-        $headerOnly = base64_encode(str_repeat('a', 28));
+        $payloads = [
+            'not base64 !!',
+            '',
+            base64_encode('abc'),
+            base64_encode(str_repeat('a', 28)),
+            base64_encode(str_repeat('a', SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES)),
+        ];
 
-        foreach (['not base64 !!', '', base64_encode('abc'), $headerOnly] as $payload) {
+        foreach ($payloads as $payload) {
             try {
                 $service->decryptSecret($payload);
                 $this->fail('Expected RuntimeException');
@@ -189,6 +199,23 @@ final class TotpServiceSecurityTest extends MfaTestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Failed to decrypt');
         (new TotpService($config))->decryptSecret($encrypted);
+    }
+
+
+    public function testSecretIsASecretboxWithItsRandomNonceInFront(): void
+    {
+        [$service, $secret] = $this->fixture();
+        $key = $this->defaultMfaConfig()->decodeEncryptionKey();
+
+        $raw = base64_decode($service->encryptSecret($secret), true);
+        $this->assertIsString($raw);
+        $nonce = substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $box = substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $this->assertSame($secret, sodium_crypto_secretbox_open($box, $nonce, $key));
+
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $encrypted = base64_encode($nonce . sodium_crypto_secretbox($secret, $nonce, $key));
+        $this->assertSame($secret, $service->decryptSecret($encrypted));
     }
 
 

@@ -12,6 +12,7 @@ use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Metadata\MetaDataStorageHandler;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
+use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Session;
 
 use function is_string;
@@ -53,7 +54,8 @@ final class MfaServiceFactory
         $this->config = $config ?? MfaConfig::fromConfiguration();
         $sspConfig ??= Configuration::getInstance();
         $db = $database ?? Database::getInstance($sspConfig);
-        $this->repository = new MfaRepository($db);
+        $connection = self::connection($sspConfig);
+        $this->repository = new MfaRepository($db, new SchemaMigrator($connection));
         $this->totp = new TotpService($this->config);
         $this->webAuthn = new WebAuthnService($this->config);
         $this->recoveryCodes = new RecoveryCodeService($this->repository);
@@ -64,17 +66,28 @@ final class MfaServiceFactory
             : new NullNotifier());
         $this->rateLimits = new RateLimitService(
             $this->config,
-            [
-                'dsn' => $sspConfig->getString('database.dsn'),
-                'username' => $sspConfig->getOptionalString('database.username', null),
-                'password' => $sspConfig->getOptionalString('database.password', null),
-                'options' => $sspConfig->getOptionalArray('database.driver_options', []),
-            ],
+            $connection,
             $db->applyPrefix('mfa_rate_limit_cache'),
             $db->applyPrefix('mfa_rate_limit_locks'),
             $this->audit,
             $this->notifier,
         );
+    }
+
+
+    /**
+     * The primary database of SimpleSAMLphp, for the libraries that open their own connection to it.
+     *
+     * @return array{dsn: string, username: ?string, password: ?string, options: array<mixed>}
+     */
+    public static function connection(Configuration $sspConfig): array
+    {
+        return [
+            'dsn' => $sspConfig->getString('database.dsn'),
+            'username' => $sspConfig->getOptionalString('database.username', null),
+            'password' => $sspConfig->getOptionalString('database.password', null),
+            'options' => $sspConfig->getOptionalArray('database.driver_options', []),
+        ];
     }
 
 

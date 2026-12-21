@@ -4,6 +4,7 @@
     <config name="ignore_warnings_on_exit" value="1"/>
     <arg value="sp"/>
 
+    <file>bin</file>
     <file>config-templates</file>
     <file>hooks</file>
     <file>sandbox</file>

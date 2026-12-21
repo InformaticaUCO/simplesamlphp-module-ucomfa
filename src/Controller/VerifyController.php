@@ -89,7 +89,7 @@ final class VerifyController
 
         $config = $this->services->config;
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
-        $uid = $config->extractFirstAttribute($attributes, $config->uidAttribute);
+        $uid = $config->extractUid($attributes);
         if ($uid === null) {
             throw new Error\BadRequest('Missing user identifier in authentication state.');
         }

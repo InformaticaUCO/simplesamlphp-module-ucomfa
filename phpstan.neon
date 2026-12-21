@@ -1,6 +1,7 @@
 parameters:
     level: 9
     paths:
+        - bin
         - config-templates
         - hooks
         - src
