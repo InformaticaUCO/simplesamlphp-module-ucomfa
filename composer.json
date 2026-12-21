@@ -58,6 +58,9 @@
     "simplesamlphp/simplesamlphp-test-framework": "^1.11",
     "symfony/phpunit-bridge": "^7.4 || ^8.0"
   },
+  "conflict": {
+    "simplesamlphp/saml2-legacy": "<4.21.7"
+  },
   "config": {
     "allow-plugins": {
       "simplesamlphp/composer-module-installer": true,
@@ -66,6 +69,11 @@
       "dealerdirect/phpcodesniffer-composer-installer": true,
       "infection/extension-installer": true
     },
-    "sort-packages": true
+    "sort-packages": true,
+    "audit": {
+      "ignore": {
+        "PKSA-39dn-m1mk-x55w": "Fixed by saml2-legacy 4.21.7 (see conflict); remove once SimpleSAMLphp 2.5.7 is out"
+      }
+    }
   }
 }
