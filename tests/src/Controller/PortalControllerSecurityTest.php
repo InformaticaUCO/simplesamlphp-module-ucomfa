@@ -456,15 +456,14 @@ final class PortalControllerSecurityTest extends MfaTestCase
     }
 
 
-    public function testTotpSetupReturnsToPendingLoginStateAndKeepsItUntilCodesAreSeen(): void
+    public function testTotpSetupReturnsToThePortalEvenWithALeftoverReturnState(): void
     {
-        $this->session->setData(PortalController::SESSION_RETURN_STATE_ID, 'alice', 'st-1');
+        $this->session->setData('ucomfa:return_state_id', 'alice', 'st-1');
         $secret = $this->startSetup();
         $first = $this->json($this->controller->totpSetup($this->jsonPost(TOTP::createFromSecret($secret)->now())));
 
         $this->assertIsString($first['redirectUrl']);
-        $this->assertStringContainsString('StateId=st-1', $first['redirectUrl']);
-        $this->assertSame('st-1', $this->session->getData(PortalController::SESSION_RETURN_STATE_ID, 'alice'));
+        $this->assertStringNotContainsString('st-1', $first['redirectUrl']);
     }
 
 
@@ -525,16 +524,14 @@ final class PortalControllerSecurityTest extends MfaTestCase
     }
 
 
-    public function testIndexOnlyRemembersNonEmptyReturnStateId(): void
+    public function testIndexIgnoresReturnStateId(): void
     {
-        $this->controller->index(new Request(query: ['returnStateId' => '']));
-        $this->assertNull($this->session->getData(PortalController::SESSION_RETURN_STATE_ID, 'alice'));
-
         $page = $this->controller->index(new Request(query: ['returnStateId' => 'st-9']));
-        $this->assertSame('st-9', $this->session->getData(PortalController::SESSION_RETURN_STATE_ID, 'alice'));
-        $returnToVerifyUrl = $this->data($page)['returnToVerifyUrl'];
-        $this->assertIsString($returnToVerifyUrl);
-        $this->assertStringContainsString('StateId=st-9', $returnToVerifyUrl);
+
+        $this->assertInstanceOf(Template::class, $page);
+        $this->assertSame([], $this->session->getDataOfType('ucomfa:return_state_id'));
+        $this->assertArrayNotHasKey('returnToVerifyUrl', $this->data($page));
+        $this->assertStringNotContainsString('st-9', $page->getContents());
     }
 
 

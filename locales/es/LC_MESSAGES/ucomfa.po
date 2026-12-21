@@ -52,6 +52,9 @@ msgstr "Aplicación autenticadora (TOTP) desactivada."
 msgid "Authenticator app (TOTP) enabled successfully."
 msgstr "Aplicación autenticadora (TOTP) activada correctamente."
 
+msgid "Authenticator app (TOTP) replaced successfully."
+msgstr "Aplicación autenticadora (TOTP) sustituida correctamente."
+
 msgid "Back"
 msgstr "Volver"
 
@@ -136,8 +139,8 @@ msgstr "Caduca"
 msgid "Filter"
 msgstr "Filtrar"
 
-msgid "For your security, removing MFA methods or regenerating recovery codes requires a recent MFA verification."
-msgstr "Por tu seguridad, eliminar métodos MFA o regenerar códigos de recuperación requiere una verificación MFA reciente."
+msgid "For your security, adding, replacing or removing MFA methods and regenerating recovery codes requires a recent MFA verification."
+msgstr "Por tu seguridad, añadir, sustituir o eliminar métodos MFA y regenerar códigos de recuperación requiere una verificación MFA reciente."
 
 msgid "Full audit log"
 msgstr "Registro completo de auditoría"
@@ -190,9 +193,6 @@ msgstr "Estado MFA de %uid%"
 msgid "Manage recovery codes"
 msgstr "Gestionar códigos de recuperación"
 
-msgid "Multi-factor authentication is ready."
-msgstr "La autenticación multifactor está lista."
-
 msgid "Multi-factor authentication required"
 msgstr "Autenticación multifactor obligatoria"
 
@@ -228,12 +228,6 @@ msgstr "Correo de aviso (opcional)"
 
 msgid "Once you register a Passkey or authenticator app, reload this page or sign in again."
 msgstr "Cuando registres una Passkey o una aplicación autenticadora, recarga esta página o inicia sesión de nuevo."
-
-msgid "Once you register a Passkey or authenticator app, you will automatically return to the service."
-msgstr "Tras registrar una Passkey o aplicación autenticadora, volverás automáticamente al servicio."
-
-msgid "Open MFA self-service portal"
-msgstr "Abrir portal de autoservicio MFA"
 
 msgid "Or enter this secret key manually"
 msgstr "O introduce esta clave secreta manualmente"
@@ -325,11 +319,20 @@ msgstr "Buscar"
 msgid "Self-service MFA recovery"
 msgstr "Autorrevocación de MFA"
 
+msgid "Set up a Passkey or an authenticator app now to continue."
+msgstr "Configura ahora una Passkey o una aplicación autenticadora para continuar."
+
 msgid "Set up Authenticator App (TOTP)"
 msgstr "Configurar aplicación autenticadora (TOTP)"
 
 msgid "Set up authenticator app"
 msgstr "Configurar aplicación autenticadora"
+
+msgid "Sign in again"
+msgstr "Volver a iniciar sesión"
+
+msgid "Sign in again to set up multi-factor authentication."
+msgstr "Vuelve a iniciar sesión para configurar la autenticación multifactor."
 
 msgid "Sign in with Passkey"
 msgstr "Iniciar sesión con Passkey"

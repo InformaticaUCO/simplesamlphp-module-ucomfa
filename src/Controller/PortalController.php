@@ -37,8 +37,6 @@ final class PortalController
 
     public const string SESSION_FRESH_CODES = 'ucomfa:fresh_recovery_codes';
 
-    public const string SESSION_RETURN_STATE_ID = 'ucomfa:return_state_id';
-
     private const string SESSION_FLASH = 'ucomfa:portal_flash';
 
 
@@ -82,11 +80,6 @@ final class PortalController
 
         [$uid, $displayName] = $this->resolveUserIdentity($auth);
 
-        $rawReturnStateId = $request->query->get('returnStateId');
-        if (is_string($rawReturnStateId) && $rawReturnStateId !== '') {
-            $this->session->setData(self::SESSION_RETURN_STATE_ID, $uid, $rawReturnStateId, 900);
-        }
-
         if ($request->query->get('reauth') === '1') {
             $portalBaseUrl = Module::getModuleURL('ucomfa/');
             $rawReturnTo = $request->query->get('returnTo');
@@ -102,10 +95,6 @@ final class PortalController
         $trustedDevices = $this->services->repository->listActiveTrustedDevices($uid);
         $hasMfa = $passkeys !== [] || $totp !== null;
         $reauthValid = !$hasMfa || $this->services->reauth($this->session)->isRecentlyVerified($uid);
-        $storedReturnStateId = $this->session->getData(self::SESSION_RETURN_STATE_ID, $uid);
-        $returnToVerifyUrl = is_string($storedReturnStateId) && $storedReturnStateId !== ''
-            ? Module::getModuleURL('ucomfa/verify', ['StateId' => $storedReturnStateId])
-            : null;
 
         $flash = $this->consumeFlash();
 
@@ -131,7 +120,6 @@ final class PortalController
         $t->data['reauthWebAuthnOptionsUrl'] = Module::getModuleURL('ucomfa/api/reauth/webauthn-options');
         $t->data['reauthWebAuthnVerifyUrl'] = Module::getModuleURL('ucomfa/api/reauth/webauthn-verify');
         $t->data['reauthTotpVerifyUrl'] = Module::getModuleURL('ucomfa/api/reauth/totp-verify');
-        $t->data['returnToVerifyUrl'] = $returnToVerifyUrl;
         $t->data['revokeBaseUrl'] = Module::getModuleURL('ucomfa/revoke');
         $t->data['reauthUrl'] = Module::getModuleURL('ucomfa/', ['reauth' => '1']);
         $t->data['logoutUrl'] = Module::getModuleURL('ucomfa/', ['logout' => '1']);
@@ -149,6 +137,17 @@ final class PortalController
         $accountLabel = $mail !== '' ? $mail : $uid;
         $csrf = $this->services->csrf($this->session);
         $isJson = $this->wantsJson($request);
+
+        $hadMethods = $this->services->repository->hasAnyMethod($uid);
+        if ($hadMethods && !$this->services->reauth($this->session)->isRecentlyVerified($uid)) {
+            $errorMessage = Translate::noop('Please re-verify your MFA before making changes.');
+            if ($isJson) {
+                return new JsonResponse(['error' => $errorMessage], Response::HTTP_FORBIDDEN);
+            }
+            $this->setFlash('error', $errorMessage);
+
+            return $this->index(new Request())->setStatusCode(Response::HTTP_FORBIDDEN);
+        }
 
         if (!$request->isMethod('POST')) {
             $pendingSecret = $this->services->totp->generateSecret();
@@ -218,36 +217,25 @@ final class PortalController
                 ->setStatusCode(Response::HTTP_BAD_REQUEST);
         }
 
+        $event = $this->services->repository->getTotp($uid) !== null ? 'totp_replaced' : 'totp_enabled';
         $encrypted = $this->services->totp->encryptSecret($pendingSecret);
         $this->services->repository->saveTotp($uid, $encrypted);
         $this->services->repository->updateTotpTimestep($uid, $matchedStep);
         $this->session->deleteData(self::SESSION_PENDING_TOTP, $uid);
 
         $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod($uid);
-        $this->services->reauth($this->session)->markVerified($uid);
-        $this->services->sessionMark($this->session)->recordEnrollment(
-            $uid,
-            $this->session->getData(self::SESSION_RETURN_STATE_ID, $uid),
-        );
-        $this->services->audit->log($uid, $uid, 'totp_enabled', null, $request->getClientIp());
-        $this->services->notifier->notify($mail, $uid, 'totp_enabled');
+        if (!$hadMethods) {
+            $this->services->reauth($this->session)->markVerified($uid);
+        }
+        $this->services->audit->log($uid, $uid, $event, null, $request->getClientIp());
+        $this->services->notifier->notify($mail, $uid, $event);
 
         if ($isJson) {
-            $storedReturnStateId = $this->session->getData(self::SESSION_RETURN_STATE_ID, $uid);
-            if (is_string($storedReturnStateId) && $storedReturnStateId !== '') {
-                $returnUrl = Module::getModuleURL('ucomfa/verify', ['StateId' => $storedReturnStateId]);
-                if ($newCodes === null) {
-                    $this->session->deleteData(self::SESSION_RETURN_STATE_ID, $uid);
-                }
-            } else {
-                $returnUrl = Module::getModuleURL('ucomfa/');
-            }
-
             return new JsonResponse([
                 'status' => 'ok',
                 'recoveryCodes' => $newCodes,
                 'isInitial' => $newCodes !== null,
-                'redirectUrl' => $returnUrl,
+                'redirectUrl' => Module::getModuleURL('ucomfa/'),
             ]);
         }
 
@@ -256,7 +244,9 @@ final class PortalController
             return new RedirectResponse(Module::getModuleURL('ucomfa/recovery-codes', ['initial' => '1']));
         }
 
-        $this->setFlash('success', Translate::noop('Authenticator app (TOTP) enabled successfully.'));
+        $this->setFlash('success', $event === 'totp_replaced'
+            ? Translate::noop('Authenticator app (TOTP) replaced successfully.')
+            : Translate::noop('Authenticator app (TOTP) enabled successfully.'));
         return new RedirectResponse(Module::getModuleURL('ucomfa/'));
     }
 
@@ -447,7 +437,7 @@ final class PortalController
 
     private function userAuth(): Simple
     {
-        return $this->authOverride ?? new Simple($this->services->config->authSource, null, $this->session);
+        return $this->authOverride ?? $this->services->portalAuth($this->session);
     }
 
 

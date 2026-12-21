@@ -188,7 +188,7 @@ final class SelfRecoveryController
             /** @var array<string, mixed> $attrs */
             $attrs = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         } else {
-            $auth = ($this->authFactory)($config->authSource);
+            $auth = ($this->authFactory)($this->services->portalAuthSource());
             $auth->requireAuth();
             $attrs = $auth->getAttributes();
         }

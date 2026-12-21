@@ -14,7 +14,7 @@ Unified, institution- and theme-agnostic Multi-Factor Authentication module for 
 - **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` (emitting `REFEDS MFA` upon completion).
 - **Self-Service Portal & Inline Step-up UX**: Users manage multiple Passkeys, TOTP, recovery codes, and trusted devices from a single portal using native `<dialog>` modals (QR setup, recovery code generation/copy/download/print, and destructive action confirmation), 6-digit TOTP auto-submit, and inline MFA step-up verification (`/api/reauth/webauthn-options`, `/api/reauth/webauthn-verify`, `/api/reauth/totp-verify`) instead of forcing a full password re-login when the re-auth window expires.
 - **Online Self-Recovery (optional)**: Configurable external eID AuthSources (e.g., X.509 certificate or national eID) with optional human-readable button labels (`self_recovery.labels`), automatic redirect when a single provider is configured, and matching against `match_attribute`.
-- **Mandatory Enrollment Auto-Return**: When an SP or policy requires MFA and the user has no method configured, the portal opens in the same tab (`returnStateId`) and resumes the SP login automatically once enrollment finishes.
+- **Enrollment Within the Login**: When an SP or policy requires MFA and the user has no method configured, `/verify` lets them register a Passkey or TOTP inside that login (authenticated by its `StateId`), shows the recovery codes and resumes the SP login.
 - **Helpdesk / Admin Panel (`/admin`)**: Delegable to helpdesk/support staff via `allowed_uids` or `allowed_entitlements`, with mandatory reset reasons, audit log (`/admin/audit`), and optional email security alerts.
 - **Portable SQL & Themes**: Supports MySQL/MariaDB, PostgreSQL, and SQLite with automatic DDL migration respecting `database.prefix`. Templates extend standard `base.twig` with `en`/`es` translations.
 
@@ -54,6 +54,8 @@ Add the AuthProc filter to `authproc.idp` in `config/config.php`:
     80 => ['class' => 'ucomfa:MfaFilter'],
 ],
 ```
+
+The self-service portal, its API and self-recovery without a pending login sign in with `auth_source`, which must be a `saml:SP` AuthSource whose `idp` is the entityID of this SimpleSAMLphp's hosted IdP (`saml20-idp-hosted`), so that `ucomfa:MfaFilter` runs in front of the portal. An SP with another `idp`, or without one (discovery), is refused as well. Any other AuthSource (for example the IdP's own `ldap:Ldap` or `exampleauth:UserPass`) is refused with a configuration error: it would let the password alone manage the MFA methods. In the portal, adding, replacing or removing a method next to an existing one needs an MFA verification within `reauth_window_sec`; only the first method of an account starts that window. With `notifications.enabled`, users get an email when a Passkey is added or a TOTP is enabled (`totp_enabled`) or replaced (`totp_replaced`), in the portal or during the login.
 
 Once a user passes MFA, SSO to other SPs reuses it only within the same IdP authentication (AuthSource and `AuthnInstant`) and for at most `session_mfa_lifetime` seconds (default 28800, 8 h). Logging out, logging in again or a `ForceAuthn` request asks for the second factor again.
 

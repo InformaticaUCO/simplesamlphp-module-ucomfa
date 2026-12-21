@@ -14,12 +14,15 @@ use SimpleSAML\Module;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\CsrfService;
+use SimpleSAML\Module\ucomfa\Service\LoginEnrollmentService;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\XHTML\Template;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function base64_encode;
 use function is_array;
 use function is_string;
 use function trim;
@@ -30,6 +33,8 @@ use function trim;
 final class VerifyController
 {
     private const string CSRF_SCOPE = 'verify';
+
+    private const string SESSION_PENDING_TOTP = 'ucomfa:verify_pending_totp';
 
 
     private Configuration $sspConfig;
@@ -81,15 +86,16 @@ final class VerifyController
             State::deleteState($state);
             throw new Error\NoState();
         }
-        if ($completed) {
-            return $this->resume($state);
-        }
 
         $config = $this->services->config;
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         $uid = $config->extractFirstAttribute($attributes, $config->uidAttribute);
-        if ($uid === null || $uid === '') {
+        if ($uid === null) {
             throw new Error\BadRequest('Missing user identifier in authentication state.');
+        }
+
+        if ($completed) {
+            return $this->resumeAfterCodes($stateId, $state, $uid);
         }
 
         $mail = $config->extractFirstAttribute($attributes, $config->mailAttribute) ?? '';
@@ -98,32 +104,19 @@ final class VerifyController
         $unusedCodes = $this->services->repository->countUnusedRecoveryCodes($uid);
         $hasNoMethods = ($passkeys === [] && $totp === null);
         if ($hasNoMethods && !MfaFilter::policyRequiresMfa($state, $attributes, $config)) {
-            $this->session->deleteData(PortalController::SESSION_RETURN_STATE_ID, $uid);
             $state[MfaFilter::STATE_COMPLETED] = true;
 
             return $this->resume($state);
         }
-        $enrollmentRequired = $hasNoMethods;
+        if ($hasNoMethods) {
+            return $this->enroll($request, $stateId, $state, $uid, $mail);
+        }
 
-        if (!$enrollmentRequired && $marks->isSatisfiedBy($state, $uid)) {
-            $this->session->deleteData(PortalController::SESSION_RETURN_STATE_ID, $uid);
+        if ($marks->isSatisfiedBy($state, $uid)) {
             $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
             $state[MfaFilter::STATE_COMPLETED] = true;
 
             return $this->resume($state);
-        }
-
-        if ($enrollmentRequired) {
-            return $this->renderTemplate(
-                stateId: $stateId,
-                uid: $uid,
-                hasPasskey: false,
-                hasTotp: false,
-                hasRecoveryCodes: false,
-                enrollmentRequired: true,
-                activeTab: 'passkey',
-                errorMessage: null,
-            );
         }
 
         $defaultTab = $passkeys !== [] ? 'passkey' : 'totp';
@@ -238,6 +231,115 @@ final class VerifyController
 
 
     /**
+     * First method of a user without any, enrolled inside this login; the uid comes from the state only.
+     *
+     * @param array<string, mixed> $state
+     */
+    private function enroll(Request $request, string $stateId, array $state, string $uid, string $mail): Response
+    {
+        $enrollment = $this->services->loginEnrollment($this->session);
+        $isPost = $request->isMethod('POST');
+        if ($enrollment->enrollingUid($state) === null) {
+            $t = $this->renderEnrollment($stateId, $uid);
+            $t->data['restartUrl'] = is_string($state[State::RESTART] ?? null) ? $state[State::RESTART] : null;
+
+            return $t->setStatusCode($isPost ? Response::HTTP_FORBIDDEN : Response::HTTP_OK);
+        }
+
+        $secret = $this->session->getData(self::SESSION_PENDING_TOTP, $stateId);
+        if (!is_string($secret) || $secret === '') {
+            $secret = $this->services->totp->generateSecret();
+            $this->session->setData(self::SESSION_PENDING_TOTP, $stateId, $secret, 600);
+        }
+        $accountLabel = $mail !== '' ? $mail : $uid;
+        $post = $request->request->all();
+        if (!$isPost || ($post['method'] ?? null) !== 'enroll_totp') {
+            return $this->renderEnrollment($stateId, $uid, $secret, $accountLabel);
+        }
+
+        if (!$this->services->csrf($this->session)->isValidRequest($request, self::CSRF_SCOPE)) {
+            return $this->renderEnrollment(
+                $stateId,
+                $uid,
+                $secret,
+                $accountLabel,
+                Translate::noop('The page has expired. Please try again.'),
+            )->setStatusCode(Response::HTTP_FORBIDDEN);
+        }
+
+        $code = is_string($post['code'] ?? null) ? $post['code'] : '';
+        $matchedStep = $this->services->totp->verifyCode($secret, $code);
+        if ($matchedStep === null) {
+            return $this->renderEnrollment(
+                $stateId,
+                $uid,
+                $secret,
+                $accountLabel,
+                Translate::noop('Invalid verification code. Please check your authenticator app.'),
+            )->setStatusCode(Response::HTTP_BAD_REQUEST);
+        }
+
+        $this->services->repository->saveTotp($uid, $this->services->totp->encryptSecret($secret));
+        $this->services->repository->updateTotpTimestep($uid, $matchedStep);
+        $this->session->deleteData(self::SESSION_PENDING_TOTP, $stateId);
+        $this->services->audit->log($uid, $uid, 'totp_enabled', null, $request->getClientIp());
+        $this->services->notifier->notify($mail, $uid, 'totp_enabled');
+
+        return new RedirectResponse(Module::getModuleURL('ucomfa/verify', [
+            'StateId' => $enrollment->complete($state, $uid),
+        ]));
+    }
+
+
+    /**
+     * Shows the recovery codes of an enrollment once, then resumes the login on the next request.
+     *
+     * @param array<string, mixed> $state
+     */
+    private function resumeAfterCodes(string $stateId, array $state, string $uid): Response
+    {
+        $codes = $state[LoginEnrollmentService::STATE_FRESH_CODES] ?? null;
+        if (!is_array($codes)) {
+            return $this->resume($state);
+        }
+        unset($state[LoginEnrollmentService::STATE_FRESH_CODES]);
+        State::saveState($state, MfaFilter::STAGE_VERIFY);
+
+        $t = $this->renderTemplate($stateId, $uid);
+        $t->data['enrolledCodes'] = $codes;
+        $t->data['organization'] = $this->services->config->organization;
+        $t->data['continueUrl'] = Module::getModuleURL('ucomfa/verify', ['StateId' => $stateId]);
+
+        return $t;
+    }
+
+
+    private function renderEnrollment(
+        string $stateId,
+        string $uid,
+        ?string $secret = null,
+        string $accountLabel = '',
+        ?string $errorMessage = null,
+    ): Template {
+        $t = $this->renderTemplate($stateId, $uid, enrollmentRequired: true, errorMessage: $errorMessage);
+        if ($secret === null) {
+            return $t;
+        }
+
+        $qrSvg = $this->services->totp->renderQrCodeSvg(
+            $this->services->totp->getProvisioningUri($secret, $accountLabel),
+        );
+        $t->data['enrollmentAllowed'] = true;
+        $t->data['totpSecret'] = $secret;
+        $t->data['totpQrDataUri'] = 'data:image/svg+xml;base64,' . base64_encode($qrSvg);
+        $t->data['registerOptionsUrl'] = Module::getModuleURL('ucomfa/api/webauthn/register-options');
+        $t->data['registerVerifyUrl'] = Module::getModuleURL('ucomfa/api/webauthn/register-verify');
+
+        return $t;
+    }
+
+
+    /**
      * @param array<string, mixed> $state
      */
     private function resume(array $state): Response
@@ -262,12 +364,12 @@ final class VerifyController
     private function renderTemplate(
         string $stateId,
         string $uid,
-        bool $hasPasskey,
-        bool $hasTotp,
-        bool $hasRecoveryCodes,
-        bool $enrollmentRequired,
-        string $activeTab,
-        ?string $errorMessage,
+        bool $hasPasskey = false,
+        bool $hasTotp = false,
+        bool $hasRecoveryCodes = false,
+        bool $enrollmentRequired = false,
+        string $activeTab = 'passkey',
+        ?string $errorMessage = null,
     ): Template {
         $config = $this->services->config;
         $t = new Template($this->sspConfig, 'ucomfa:verify.twig');
@@ -283,9 +385,9 @@ final class VerifyController
         $t->data['trustedDeviceDays'] = $config->trustedDeviceLifetimeDays;
         $t->data['selfRecoveryEnabled'] = $config->selfRecoveryEnabled && $config->selfRecoveryAuthSources !== [];
         $t->data['selfRecoveryUrl'] = Module::getModuleURL('ucomfa/self-recovery', ['StateId' => $stateId]);
-        $t->data['portalUrl'] = $enrollmentRequired
-            ? Module::getModuleURL('ucomfa/', ['returnStateId' => $stateId])
-            : Module::getModuleURL('ucomfa/');
+        $t->data['enrollmentAllowed'] = false;
+        $t->data['enrolledCodes'] = null;
+        $t->data['restartUrl'] = null;
         $t->data['verifyUrl'] = Module::getModuleURL('ucomfa/verify');
         $t->data['authOptionsUrl'] = Module::getModuleURL('ucomfa/api/webauthn/auth-options');
         $t->data['authVerifyUrl'] = Module::getModuleURL('ucomfa/api/webauthn/auth-verify');

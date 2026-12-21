@@ -60,6 +60,7 @@ final class MailNotifier implements NotifierInterface
             'passkey_added' => 'A new Passkey was added',
             'passkey_removed' => 'A Passkey was removed',
             'totp_enabled' => 'Authenticator app (TOTP) was enabled',
+            'totp_replaced' => 'Authenticator app (TOTP) was replaced',
             'totp_disabled' => 'Authenticator app (TOTP) was disabled',
             'recovery_codes_generated' => 'Recovery codes were regenerated',
             'recovery_code_used' => 'A single-use recovery code was used to sign in',

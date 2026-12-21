@@ -13,17 +13,78 @@
         <div class="message-box error">{{ errorMessage|trans }}</div>
     {% endif %}
 
-    {% if enrollmentRequired %}
+    {% if enrolledCodes is not null %}
+        <div class="ucomfa-card">
+            <div class="message-box success">{{ 'MFA activated! Save these 10 single-use recovery codes in a safe place.'|trans }}</div>
+            <p>{{ 'Each code can only be used once if you lose access to your Passkey or authenticator app. They will not be shown again.'|trans }}</p>
+            <div class="ucomfa-codes-grid" id="ucomfa-recovery-codes-list" data-codes="{{ enrolledCodes|join('\n') }}">
+                {% for code in enrolledCodes %}
+                    <div class="ucomfa-code-item">{{ code }}</div>
+                {% endfor %}
+            </div>
+            <div class="ucomfa-actions-inline">
+                <button type="button" id="ucomfa-copy-codes" class="pure-button" data-copied-label="{{ 'Copied!'|trans }}">
+                    {{ 'Copy codes'|trans }}
+                </button>
+                <button type="button" id="ucomfa-download-codes" class="pure-button" data-uid="{{ uid }}" data-organization="{{ organization }}">
+                    {{ 'Download (.txt)'|trans }}
+                </button>
+                <button type="button" id="ucomfa-print-codes" class="pure-button">{{ 'Print'|trans }}</button>
+            </div>
+            <p><a href="{{ continueUrl }}" class="pure-button pure-button-primary">{{ 'Continue to service'|trans }}</a></p>
+        </div>
+    {% elseif enrollmentRequired %}
         <div class="ucomfa-card">
             <h3>{{ 'Multi-factor authentication required'|trans }}</h3>
             <p>{{ 'Your account or the requested service requires multi-factor authentication, but no MFA method is configured yet.'|trans }}</p>
-            <p>
-                <a class="pure-button pure-button-primary" href="{{ portalUrl }}">
-                    {{ 'Open MFA self-service portal'|trans }}
-                </a>
-            </p>
-            <p class="ucomfa-muted">{{ 'Once you register a Passkey or authenticator app, you will automatically return to the service.'|trans }}</p>
+            {% if enrollmentAllowed %}
+                <p>{{ 'Set up a Passkey or an authenticator app now to continue.'|trans }}</p>
+            {% else %}
+                <p>{{ 'Sign in again to set up multi-factor authentication.'|trans }}</p>
+                {% if restartUrl is not null %}
+                    <p><a class="pure-button pure-button-primary" href="{{ restartUrl }}">{{ 'Sign in again'|trans }}</a></p>
+                {% endif %}
+            {% endif %}
         </div>
+        {% if enrollmentAllowed %}
+            <div class="ucomfa-card">
+                <h3>{{ 'Passkey / Security Key'|trans }}</h3>
+                <div id="ucomfa-register-status" hidden></div>
+                <div class="pure-form ucomfa-actions-inline">
+                    <input type="text" id="ucomfa-passkey-label" placeholder="{{ 'Device name (e.g. Work laptop)'|trans }}" maxlength="100">
+                    <button type="button"
+                            id="ucomfa-register-passkey"
+                            class="pure-button pure-button-primary"
+                            data-options-url="{{ registerOptionsUrl }}"
+                            data-verify-url="{{ registerVerifyUrl }}"
+                            data-csrf-token="{{ csrfToken }}"
+                            data-state-id="{{ stateId }}">
+                        {{ 'Add Passkey'|trans }}
+                    </button>
+                </div>
+            </div>
+            <div class="ucomfa-card">
+                <h3>{{ 'Authenticator app (TOTP)'|trans }}</h3>
+                <p>{{ 'Scan this QR code with your authenticator app (FreeOTP, Aegis, Google Authenticator, Microsoft Authenticator, etc.):'|trans }}</p>
+                <div class="ucomfa-qr"><img src="{{ totpQrDataUri }}" alt="{{ 'Authenticator app (TOTP)'|trans }}"></div>
+                <p class="ucomfa-muted">{{ 'Or enter this secret key manually'|trans }}: <code class="ucomfa-secret">{{ totpSecret }}</code></p>
+                <form method="post" action="{{ verifyUrl }}" class="pure-form pure-form-stacked">
+                    <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+                    <input type="hidden" name="StateId" value="{{ stateId }}">
+                    <input type="hidden" name="method" value="enroll_totp">
+                    <label for="ucomfa-enroll-totp-code">{{ 'Enter the 6-digit code shown in your app to activate'|trans }}</label>
+                    <input type="text"
+                           id="ucomfa-enroll-totp-code"
+                           name="code"
+                           inputmode="numeric"
+                           autocomplete="one-time-code"
+                           maxlength="10"
+                           data-totp-autosubmit="1"
+                           required>
+                    <button type="submit" class="pure-button pure-button-primary">{{ 'Activate TOTP'|trans }}</button>
+                </form>
+            </div>
+        {% endif %}
     {% else %}
         {% set singleMethod = (hasPasskey and not hasTotp) or (hasTotp and not hasPasskey) %}
         <div class="ucomfa-card">

@@ -208,7 +208,7 @@ final class PortalControllerTest extends MfaTestCase
     }
 
 
-    public function testReturnStateIdStoredInSessionAndUsedInTotpJsonRedirect(): void
+    public function testReturnStateIdIsIgnoredAndTotpJsonRedirectsToThePortal(): void
     {
         $sspConfig = $this->loadSspConfig();
         $services = $this->createServices(sspConfig: $sspConfig);
@@ -223,7 +223,8 @@ final class PortalControllerTest extends MfaTestCase
         $controller = new PortalController($sspConfig, $services, $session, $auth);
         $indexResp = $controller->index(new Request(query: ['returnStateId' => 'st99']));
         $this->assertInstanceOf(Template::class, $indexResp);
-        $this->assertSame('st99', $session->getData(PortalController::SESSION_RETURN_STATE_ID, 'alice'));
+        $this->assertSame([], $session->getDataOfType('ucomfa:return_state_id'));
+        $this->assertStringNotContainsString('st99', $indexResp->getContents());
 
         $getResp = $controller->totpSetup(Request::create(
             '/totp/setup',
@@ -253,7 +254,8 @@ final class PortalControllerTest extends MfaTestCase
         $this->assertSame(Response::HTTP_OK, $postResp->getStatusCode());
         $postData = $this->decodeJsonResponse($postResp);
         $this->assertIsString($postData['redirectUrl'] ?? null);
-        $this->assertStringContainsString('/ucomfa/verify?StateId=st99', $postData['redirectUrl']);
+        $this->assertStringNotContainsString('verify', $postData['redirectUrl']);
+        $this->assertStringEndsWith('/ucomfa/', $postData['redirectUrl']);
     }
 
 

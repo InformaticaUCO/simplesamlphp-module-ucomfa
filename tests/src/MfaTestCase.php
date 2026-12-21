@@ -17,6 +17,7 @@ use SimpleSAML\Test\Module\ucomfa\Support\NullLoggingHandler;
 use SimpleSAML\TestUtils\ClearStateTestCase;
 
 use function base64_encode;
+use function dirname;
 use function sys_get_temp_dir;
 use function tempnam;
 use function time;
@@ -28,6 +29,8 @@ use function unlink;
 abstract class MfaTestCase extends ClearStateTestCase
 {
     protected const string IDP_AUTH = 'idp-userpass';
+
+    protected const string HOSTED_IDP = 'http://localhost/simplesaml/idp';
 
 
     private string $defaultLocale = 'en';
@@ -101,10 +104,27 @@ abstract class MfaTestCase extends ClearStateTestCase
             'database.dsn' => 'sqlite:' . $dbFile,
             'database.persistent' => false,
             'database.prefix' => $prefix,
+            'metadata.sources' => [['type' => 'flatfile', 'directory' => dirname(__DIR__) . '/fixtures/metadata']],
         ], '[ARRAY]', 'simplesaml');
         Configuration::setPreLoadedConfig($config, 'config.php');
 
         return $config;
+    }
+
+
+    /**
+     * AuthSources with the portal's default-sp signing in through the hosted IdP (or through $idp).
+     */
+    protected function configurePortalAuthSource(?string $idp = self::HOSTED_IDP): void
+    {
+        $sp = ['saml:SP', 'entityID' => 'http://localhost/sp'];
+        if ($idp !== null) {
+            $sp['idp'] = $idp;
+        }
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+            'default-sp' => $sp,
+            self::IDP_AUTH => ['exampleauth:UserPass', 'alice:secret' => ['uid' => ['alice']]],
+        ]), 'authsources.php');
     }
 
 
