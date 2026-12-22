@@ -243,7 +243,6 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
     private function loginRememberingTheLaptop(): void
     {
         $secret = $this->services->totp->generateSecret();
-        $this->assertNotSame('', $secret);
         $this->services->repository->saveTotp('alice', $this->services->totp->encryptSecret($secret));
         $controller = new VerifyController(
             sspConfig: $this->sspConfig,

@@ -192,7 +192,6 @@ final class VerifyController
 
         $this->services->rateLimits->reset($uid);
         $this->services->reauth($this->session)->markVerified($uid);
-        $marks->record($state, $uid);
 
         if ($usedRecovery) {
             $this->services->repository->audit($uid, $uid, 'recovery_code_used', null, $request->getClientIp());
@@ -204,12 +203,11 @@ final class VerifyController
         $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
         $state[MfaFilter::STATE_COMPLETED] = true;
 
+        $cookie = $rememberDevice ? $this->services->trustedDevices->issueDeviceCookie($uid, $request) : null;
+        $marks->record($state, $uid);
         $response = $this->resume($state);
-        if ($rememberDevice) {
-            $cookie = $this->services->trustedDevices->issueDeviceCookie($uid, $request);
-            if ($cookie !== null) {
-                $response->headers->setCookie($cookie);
-            }
+        if ($cookie !== null) {
+            $response->headers->setCookie($cookie);
         }
 
         return $response;

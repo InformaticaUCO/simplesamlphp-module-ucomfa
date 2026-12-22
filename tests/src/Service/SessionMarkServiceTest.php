@@ -83,6 +83,7 @@ final class SessionMarkServiceTest extends MfaTestCase
             'authnInstant' => self::NOW,
             'expires' => self::NOW + 60,
             'methods' => [],
+            'devices' => [],
         ];
 
         foreach (
@@ -95,10 +96,13 @@ final class SessionMarkServiceTest extends MfaTestCase
                 ['methods' => null] + $valid,
                 ['methods' => ['totp:gone']] + $valid,
                 ['methods' => [[]]] + $valid,
+                ['devices' => null] + $valid,
+                ['devices' => [1]] + $valid,
                 \array_diff_key($valid, ['expires' => 0]),
                 \array_diff_key($valid, ['authority' => 0]),
                 \array_diff_key($valid, ['authnInstant' => 0]),
                 \array_diff_key($valid, ['methods' => 0]),
+                \array_diff_key($valid, ['devices' => 0]),
             ] as $mark
         ) {
             $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', $mark);

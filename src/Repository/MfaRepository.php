@@ -11,6 +11,7 @@ use SimpleSAML\Module\ucomfa\Model\TotpRecord;
 use SimpleSAML\Module\ucomfa\Model\TrustedDevice;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 
+use function array_map;
 use function gmdate;
 use function hash;
 use function implode;
@@ -68,15 +69,44 @@ final class MfaRepository
 
 
     /**
+     * @return list<int>
+     */
+    public function trustedDeviceIds(string $uid, ?int $now = null): array
+    {
+        return array_map(
+            static fn (TrustedDevice $device): int => $device->id,
+            $this->listActiveTrustedDevices($uid, $now),
+        );
+    }
+
+
+    /**
      * Whether $uid still has every method in $methodIds, a list from methodIds() kept in the session.
      */
     public function stillHasMethods(string $uid, mixed $methodIds): bool
     {
-        if (!is_array($methodIds)) {
+        return self::containsAll($this->methodIds($uid), $methodIds);
+    }
+
+
+    /**
+     * Whether every device in $deviceIds, a list from trustedDeviceIds() kept in the session, is still trusted.
+     */
+    public function stillTrustsDevices(string $uid, mixed $deviceIds, ?int $now = null): bool
+    {
+        return self::containsAll($this->trustedDeviceIds($uid, $now), $deviceIds);
+    }
+
+
+    /**
+     * @param list<int|string> $current
+     */
+    private static function containsAll(array $current, mixed $stored): bool
+    {
+        if (!is_array($stored)) {
             return false;
         }
-        $current = $this->methodIds($uid);
-        foreach ($methodIds as $id) {
+        foreach ($stored as $id) {
             if (!in_array($id, $current, true)) {
                 return false;
             }
