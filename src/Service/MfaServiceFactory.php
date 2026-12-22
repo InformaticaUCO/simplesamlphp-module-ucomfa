@@ -58,9 +58,7 @@ final class MfaServiceFactory
         $this->webAuthn = new WebAuthnService($this->config);
         $this->recoveryCodes = new RecoveryCodeService($this->repository);
         $this->trustedDevices = new TrustedDeviceService($this->config, $this->repository);
-        $this->notifier = $notifier ?? ($this->config->notificationsEnabled
-            ? new MailNotifier($this->config)
-            : new NullNotifier());
+        $this->notifier = $notifier ?? new MailNotifier($this->config);
         $this->rateLimits = new RateLimitService(
             $this->config,
             $connection,

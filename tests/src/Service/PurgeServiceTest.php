@@ -9,7 +9,6 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
-use SimpleSAML\Module\ucomfa\Service\NullNotifier;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
 use function array_column;
@@ -131,8 +130,7 @@ final class PurgeServiceTest extends MfaTestCase
                 auditRetentionDays: $auditRetentionDays,
             ),
             Database::getInstance($this->sspConfig),
-            new NullNotifier(),
-            $this->sspConfig,
+            sspConfig: $this->sspConfig,
         );
     }
 

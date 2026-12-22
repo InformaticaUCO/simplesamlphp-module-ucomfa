@@ -5,24 +5,34 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
 use SimpleSAML\Database;
+use SimpleSAML\Logger;
 use SimpleSAML\Module\ucomfa\MfaConfig;
-use SimpleSAML\Module\ucomfa\Service\MailNotifier;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\NotifierInterface;
-use SimpleSAML\Module\ucomfa\Service\NullNotifier;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+
+use function count;
+use function preg_grep;
 
 final class MfaServiceFactorySecurityTest extends MfaTestCase
 {
-    public function testNotifierFollowsTheNotificationsSetting(): void
+    public function testNothingIsMailedWithNotificationsDisabled(): void
     {
         $db = Database::getInstance($this->loadSspConfig());
+        Logger::setCaptureLog();
+        $attempts = [];
 
-        $off = new MfaServiceFactory(new MfaConfig(notificationsEnabled: false), $db);
-        $on = new MfaServiceFactory(new MfaConfig(notificationsEnabled: true), $db);
+        foreach (['off' => false, 'on' => true] as $key => $enabled) {
+            // The invalid sender makes any attempt fail and be logged before a message can leave.
+            $config = new MfaConfig(notificationsEnabled: $enabled, notificationsFrom: 'invalid');
+            Logger::clearCapturedLog();
+            (new MfaServiceFactory($config, $db))->notifier->notify('alice@example.org', 'alice', 'totp_enabled');
+            $attempts[$key] = count(preg_grep('/failed to send notification email/', Logger::getCapturedLog()) ?: []);
+        }
+        Logger::setCaptureLog(false);
+        Logger::clearCapturedLog();
 
-        $this->assertInstanceOf(NullNotifier::class, $off->notifier);
-        $this->assertInstanceOf(MailNotifier::class, $on->notifier);
+        $this->assertSame(['off' => 0, 'on' => 1], $attempts);
     }
 
 
