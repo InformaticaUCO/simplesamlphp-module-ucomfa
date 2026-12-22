@@ -11,7 +11,6 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\AdminController;
-use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\SelfRecoveryController;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;

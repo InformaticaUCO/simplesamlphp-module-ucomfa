@@ -116,10 +116,11 @@ final class ConcurrencyTest extends MfaTestCase
     private function inParallel(string $task, string ...$arguments): array
     {
         $start = (string) (microtime(true) + 0.7);
+        $worker = dirname(__DIR__) . '/Support/concurrent-worker.php';
         $processes = [];
         for ($i = 0; $i < self::REQUESTS; $i++) {
             $process = new Process(
-                [PHP_BINARY, dirname(__DIR__) . '/Support/concurrent-worker.php', $start, $task, $this->prefix, ...$arguments],
+                [PHP_BINARY, $worker, $start, $task, $this->prefix, ...$arguments],
                 env: ['UCOMFA_TEST_DSN' => $this->dsn],
             );
             $process->start();

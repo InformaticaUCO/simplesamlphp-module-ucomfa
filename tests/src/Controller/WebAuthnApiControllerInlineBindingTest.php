@@ -332,6 +332,8 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
         $_SERVER['REMOTE_ADDR'] = '198.51.100.1';
         try {
             UserPassBase::handleLogin($authStateId, 'alice', 'secret');
+
+            return 'returned';
         } catch (Throwable $e) {
             return $e->getMessage();
         }
