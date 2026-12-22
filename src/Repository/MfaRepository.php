@@ -130,20 +130,24 @@ final class MfaRepository
     public function deleteWebAuthnCredential(int $id, string $uid): bool
     {
         $table = $this->table('mfa_webauthn_credentials');
-        return $this->db->write(
+        $deleted = (int) $this->db->write(
             "DELETE FROM {$table} WHERE id = :id AND uid = :uid",
             [
                 'id' => [$id, PDO::PARAM_INT],
                 'uid' => $uid,
             ],
-        ) > 0;
+        );
+
+        return $this->afterMethodRemoval($uid, $deleted) > 0;
     }
 
 
     public function deleteAllWebAuthnCredentials(string $uid): int
     {
         $table = $this->table('mfa_webauthn_credentials');
-        return (int) $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
+        $deleted = (int) $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
+
+        return $this->afterMethodRemoval($uid, $deleted);
     }
 
 
@@ -177,6 +181,7 @@ final class MfaRepository
         $ts = gmdate('Y-m-d H:i:s', $now ?? time());
 
         if ($this->getTotp($uid) !== null) {
+            $this->deleteAllTrustedDevices($uid);
             $this->db->write(
                 "UPDATE {$table}
                  SET secret_encrypted = :secret_encrypted,
@@ -230,7 +235,9 @@ final class MfaRepository
     public function deleteTotp(string $uid): bool
     {
         $table = $this->table('mfa_totp');
-        return $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]) > 0;
+        $deleted = (int) $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
+
+        return $this->afterMethodRemoval($uid, $deleted) > 0;
     }
 
 
@@ -542,10 +549,14 @@ final class MfaRepository
     /**
      * Trusted devices are not tied to a method: any of them may come from the removed one.
      */
-    public function cleanUpAfterMethodRemoval(string $uid): void
+    private function afterMethodRemoval(string $uid, int $deleted): int
     {
-        $this->deleteAllTrustedDevices($uid);
-        $this->deleteLeftoversIfNoMethod($uid);
+        if ($deleted > 0) {
+            $this->deleteAllTrustedDevices($uid);
+            $this->deleteLeftoversIfNoMethod($uid);
+        }
+
+        return $deleted;
     }
 
 

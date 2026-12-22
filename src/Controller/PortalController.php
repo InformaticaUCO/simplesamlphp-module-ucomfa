@@ -358,7 +358,6 @@ final class PortalController
             case 'passkey':
                 $credId = (int) $id;
                 if ($credId > 0 && $this->services->repository->deleteWebAuthnCredential($credId, $uid)) {
-                    $this->services->repository->cleanUpAfterMethodRemoval($uid);
                     $this->services->repository->audit($uid, $uid, 'passkey_removed', (string) $credId, $ip);
                     $this->services->notifier->notify($mail, $uid, 'passkey_removed');
                     $this->setFlash('success', Translate::noop('Passkey removed.'));
@@ -367,7 +366,6 @@ final class PortalController
 
             case 'totp':
                 if ($this->services->repository->deleteTotp($uid)) {
-                    $this->services->repository->cleanUpAfterMethodRemoval($uid);
                     $this->services->repository->audit($uid, $uid, 'totp_disabled', null, $ip);
                     $this->services->notifier->notify($mail, $uid, 'totp_disabled');
                     $this->setFlash('success', Translate::noop('Authenticator app (TOTP) disabled.'));

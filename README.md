@@ -73,7 +73,7 @@ TOTP and recovery codes are limited per user, whatever the source IP, and the lo
 
 Once a user passes MFA, SSO to other SPs reuses it only within the same IdP authentication (AuthSource and `AuthnInstant`) and for at most `session_mfa_lifetime` seconds (default 28800, 8 h). Logging out, logging in again or a `ForceAuthn` request asks for the second factor again.
 
-Removing any Passkey or TOTP of an account, in the portal or from `/admin`, also deletes its trusted devices; removing the last one deletes its recovery codes too. Recovery codes cannot be generated without a method, and enrolling the first one discards any codes or trusted devices left from before. The admin reset is written to the audit log before anything is deleted: if the audit fails, nothing is deleted.
+Removing any Passkey or TOTP of an account, in the portal or from `/admin`, or replacing its TOTP key, also deletes its trusted devices; removing the last one deletes its recovery codes too. Recovery codes cannot be generated without a method, and enrolling the first one discards any codes or trusted devices left from before. The admin reset is written to the audit log before anything is deleted: if the audit fails, nothing is deleted.
 
 ### Purging Old Data (`cron`)
 

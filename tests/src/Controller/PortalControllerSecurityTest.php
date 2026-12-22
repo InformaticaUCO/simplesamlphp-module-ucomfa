@@ -517,6 +517,25 @@ final class PortalControllerSecurityTest extends MfaTestCase
     }
 
 
+    public function testReplacingTheTotpKeyDeletesTheTrustedDevicesAndKeepsTheRecoveryCodes(): void
+    {
+        $this->services->repository->saveTotp('alice', 'enc');
+        $this->services->repository->replaceRecoveryCodes('alice', ['h1', 'h2']);
+        $this->seedDevice('alice', 'da1');
+        $this->seedDevice('bob', 'db1');
+        $this->verified();
+        $secret = $this->startSetup();
+
+        $response = $this->controller->totpSetup($this->jsonPost(TOTP::createFromSecret($secret)->now()));
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertSame(['totp_replaced'], $this->actions());
+        $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
+        $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('bob', 1700000000));
+        $this->assertSame(2, $this->services->repository->countRecoveryCodes('alice'));
+    }
+
+
     public function testTotpAsASecondMethodKeepsTheRecoveryCodesAndTrustedDevices(): void
     {
         $this->seedPasskey('alice', 'cred-a');
