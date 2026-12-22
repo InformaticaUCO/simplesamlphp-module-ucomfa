@@ -432,12 +432,12 @@ final class MfaRepository
     }
 
 
-    public function insertAuditLog(
+    public function audit(
         string $actorUid,
         string $targetUid,
         string $action,
-        ?string $reason,
-        ?string $ipAddress,
+        ?string $reason = null,
+        ?string $ipAddress = null,
         ?int $now = null,
     ): void {
         $table = $this->table('mfa_audit_log');

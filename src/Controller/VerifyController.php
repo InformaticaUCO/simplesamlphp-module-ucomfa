@@ -195,10 +195,10 @@ final class VerifyController
         $marks->record($state, $uid);
 
         if ($usedRecovery) {
-            $this->services->audit->log($uid, $uid, 'recovery_code_used', null, $request->getClientIp());
+            $this->services->repository->audit($uid, $uid, 'recovery_code_used', null, $request->getClientIp());
             $this->services->notifier->notify($mail, $uid, 'recovery_code_used');
         } else {
-            $this->services->audit->log($uid, $uid, 'mfa_verified', 'totp', $request->getClientIp());
+            $this->services->repository->audit($uid, $uid, 'mfa_verified', 'totp', $request->getClientIp());
         }
 
         $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
@@ -268,7 +268,7 @@ final class VerifyController
         $this->services->repository->saveTotp($uid, $this->services->totp->encryptSecret($secret));
         $this->services->repository->updateTotpTimestep($uid, $matchedStep);
         $this->session->deleteData(self::SESSION_PENDING_TOTP, $stateId);
-        $this->services->audit->log($uid, $uid, 'totp_enabled', null, $request->getClientIp());
+        $this->services->repository->audit($uid, $uid, 'totp_enabled', null, $request->getClientIp());
         $this->services->notifier->notify($mail, $uid, 'totp_enabled');
 
         return new RedirectResponse(Module::getModuleURL('ucomfa/verify', [

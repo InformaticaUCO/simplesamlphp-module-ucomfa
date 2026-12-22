@@ -89,7 +89,7 @@ final class PurgeServiceTest extends MfaTestCase
     public function testOneDayRetentionStillPurgesTheAudit(): void
     {
         $services = $this->services(auditRetentionDays: 1);
-        $services->repository->insertAuditLog('alice', 'alice', 'old', null, null, self::NOW - 2 * self::DAY);
+        $services->repository->audit('alice', 'alice', 'old', null, null, self::NOW - 2 * self::DAY);
 
         $services->purge()->runCron('daily', self::NOW);
 
@@ -144,9 +144,9 @@ final class PurgeServiceTest extends MfaTestCase
         $repo->insertTrustedDevice('alice', 'at-now', null, null, self::NOW, self::NOW - 30 * self::DAY);
         $repo->insertTrustedDevice('bob', 'valid', null, null, self::NOW + 1, self::NOW - 29 * self::DAY);
 
-        $repo->insertAuditLog('alice', 'alice', 'old', null, null, self::NOW - 30 * self::DAY - 1);
-        $repo->insertAuditLog('alice', 'alice', 'at-cutoff', null, null, self::NOW - 30 * self::DAY);
-        $repo->insertAuditLog('bob', 'bob', 'recent', null, null, self::NOW - self::DAY);
+        $repo->audit('alice', 'alice', 'old', null, null, self::NOW - 30 * self::DAY - 1);
+        $repo->audit('alice', 'alice', 'at-cutoff', null, null, self::NOW - 30 * self::DAY);
+        $repo->audit('bob', 'bob', 'recent', null, null, self::NOW - self::DAY);
 
         $db = Database::getInstance($this->sspConfig);
         $cache = $db->applyPrefix('mfa_rate_limit_cache');

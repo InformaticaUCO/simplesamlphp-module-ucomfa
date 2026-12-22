@@ -128,7 +128,7 @@ final class SelfRecoveryController
                     . ' eid_attr=' . $matchSpec['eid']
                     . ' reason=' . $reason,
                 );
-                $this->services->audit->log(
+                $this->services->repository->audit(
                     $uid,
                     $uid,
                     'self_recovery_rejected',
@@ -167,7 +167,7 @@ final class SelfRecoveryController
             $this->services->repository->revokeAllForUser($uid);
             $this->services->sessionMark($this->session)->clear($uid);
             $this->services->reauth($this->session)->clear($uid);
-            $this->services->audit->log($uid, $uid, 'self_recovery', $selectedEid, $request->getClientIp());
+            $this->services->repository->audit($uid, $uid, 'self_recovery', $selectedEid, $request->getClientIp());
             $this->services->notifier->notify($mail, $uid, 'self_recovery', $selectedEid);
 
             $redirectTarget = $stateId !== ''

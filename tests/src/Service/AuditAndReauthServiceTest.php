@@ -23,7 +23,7 @@ final class AuditAndReauthServiceTest extends MfaTestCase
         $reauth->clear('alice');
         $this->assertFalse($reauth->isRecentlyVerified('alice', 1700000010));
 
-        $services->audit->log('admin1', 'alice', 'admin_reset_all', 'Lost phone', '127.0.0.1', 1700000000);
+        $services->repository->audit('admin1', 'alice', 'admin_reset_all', 'Lost phone', '127.0.0.1', 1700000000);
         $entries = $services->repository->queryAuditLog(targetUid: 'alice', actorUid: 'admin1');
         $this->assertCount(1, $entries);
         $this->assertSame('admin_reset_all', $entries[0]->action);

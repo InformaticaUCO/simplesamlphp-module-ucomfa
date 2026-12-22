@@ -230,7 +230,7 @@ final class PortalController
         if (!$hadMethods) {
             $this->services->reauth($this->session)->markVerified($uid);
         }
-        $this->services->audit->log($uid, $uid, $event, null, $request->getClientIp());
+        $this->services->repository->audit($uid, $uid, $event, null, $request->getClientIp());
         $this->services->notifier->notify($mail, $uid, $event);
 
         if ($isJson) {
@@ -296,7 +296,7 @@ final class PortalController
             }
 
             $codesList = $this->services->recoveryCodes->generateForUser($uid);
-            $this->services->audit->log($uid, $uid, 'recovery_codes_generated', null, $request->getClientIp());
+            $this->services->repository->audit($uid, $uid, 'recovery_codes_generated', null, $request->getClientIp());
             $this->services->notifier->notify($mail, $uid, 'recovery_codes_generated');
 
             if ($isJson) {
@@ -347,7 +347,7 @@ final class PortalController
                 $credId = (int) $id;
                 if ($credId > 0 && $this->services->repository->deleteWebAuthnCredential($credId, $uid)) {
                     $this->services->repository->deleteRecoveryCodesIfNoMethod($uid);
-                    $this->services->audit->log($uid, $uid, 'passkey_removed', (string) $credId, $ip);
+                    $this->services->repository->audit($uid, $uid, 'passkey_removed', (string) $credId, $ip);
                     $this->services->notifier->notify($mail, $uid, 'passkey_removed');
                     $this->setFlash('success', Translate::noop('Passkey removed.'));
                 }
@@ -356,7 +356,7 @@ final class PortalController
             case 'totp':
                 if ($this->services->repository->deleteTotp($uid)) {
                     $this->services->repository->deleteRecoveryCodesIfNoMethod($uid);
-                    $this->services->audit->log($uid, $uid, 'totp_disabled', null, $ip);
+                    $this->services->repository->audit($uid, $uid, 'totp_disabled', null, $ip);
                     $this->services->notifier->notify($mail, $uid, 'totp_disabled');
                     $this->setFlash('success', Translate::noop('Authenticator app (TOTP) disabled.'));
                 }
@@ -368,7 +368,7 @@ final class PortalController
                 } else {
                     $this->services->repository->deleteAllTrustedDevices($uid);
                 }
-                $this->services->audit->log($uid, $uid, 'trusted_devices_revoked', null, $ip);
+                $this->services->repository->audit($uid, $uid, 'trusted_devices_revoked', null, $ip);
                 $this->services->notifier->notify($mail, $uid, 'trusted_devices_revoked');
                 $response->headers->setCookie($this->services->trustedDevices->clearCookie($request));
                 $this->setFlash('success', Translate::noop('Trusted devices revoked.'));
@@ -378,7 +378,7 @@ final class PortalController
                 $this->services->repository->revokeAllForUser($uid);
                 $this->services->sessionMark($this->session)->clear($uid);
                 $this->services->reauth($this->session)->clear($uid);
-                $this->services->audit->log($uid, $uid, 'user_revoke_all', null, $ip);
+                $this->services->repository->audit($uid, $uid, 'user_revoke_all', null, $ip);
                 $this->services->notifier->notify($mail, $uid, 'user_revoke_all');
                 $response->headers->setCookie($this->services->trustedDevices->clearCookie($request));
                 $this->setFlash('success', Translate::noop('All MFA methods have been disabled.'));

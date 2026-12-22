@@ -123,7 +123,7 @@ final class WebAuthnApiController
             publicKeyRecord: $serializedRecord,
             label: $label,
         );
-        $this->services->audit->log($uid, $uid, 'passkey_added', $label, $request->getClientIp());
+        $this->services->repository->audit($uid, $uid, 'passkey_added', $label, $request->getClientIp());
         $mail = $config->extractFirstAttribute($registrant['attributes'], $config->mailAttribute) ?? '';
         $this->services->notifier->notify($mail, $uid, 'passkey_added', $label);
 
@@ -220,7 +220,7 @@ final class WebAuthnApiController
         $this->services->reauth($this->session)->markVerified($uid);
         $marks->record($state, $uid);
         $marks->bindState($state);
-        $this->services->audit->log($uid, $uid, 'mfa_verified', 'passkey', $request->getClientIp());
+        $this->services->repository->audit($uid, $uid, 'mfa_verified', 'passkey', $request->getClientIp());
 
         $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
         $state[MfaFilter::STATE_COMPLETED] = true;
@@ -330,7 +330,7 @@ final class WebAuthnApiController
             id: $stored->id,
             publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($updatedRecord),
         );
-        $this->services->audit->log(
+        $this->services->repository->audit(
             $stored->uid,
             $stored->uid,
             'mfa_verified',
@@ -408,7 +408,7 @@ final class WebAuthnApiController
 
         $this->services->rateLimits->reset($uid);
         $this->services->reauth($this->session)->markVerified($uid);
-        $this->services->audit->log($uid, $uid, 'mfa_reauth', 'passkey', $request->getClientIp());
+        $this->services->repository->audit($uid, $uid, 'mfa_reauth', 'passkey', $request->getClientIp());
 
         return new JsonResponse(['status' => 'ok']);
     }
@@ -458,7 +458,7 @@ final class WebAuthnApiController
 
         $this->services->rateLimits->reset($uid);
         $this->services->reauth($this->session)->markVerified($uid);
-        $this->services->audit->log($uid, $uid, 'mfa_reauth', 'totp', $request->getClientIp());
+        $this->services->repository->audit($uid, $uid, 'mfa_reauth', 'totp', $request->getClientIp());
 
         return new JsonResponse(['status' => 'ok']);
     }

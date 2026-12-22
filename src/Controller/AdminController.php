@@ -140,7 +140,7 @@ final class AdminController
             default => 'admin_reset_all',
         };
 
-        $this->services->audit->log($actorUid, $targetUid, $action, $reason, $request->getClientIp());
+        $this->services->repository->audit($actorUid, $targetUid, $action, $reason, $request->getClientIp());
         switch ($scope) {
             case 'passkeys':
                 $this->services->repository->deleteAllWebAuthnCredentials($targetUid);
