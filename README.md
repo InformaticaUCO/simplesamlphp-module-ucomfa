@@ -41,7 +41,7 @@ MFA_ENCRYPTION_KEY=<paste-generated-key-here>
 > [!IMPORTANT]
 > **Do not regenerate `MFA_ENCRYPTION_KEY` on startup.** It must remain constant and securely backed up: if the key changes or is lost, existing encrypted TOTP secrets in the database can no longer be decrypted and users will have to re-enroll their authenticator app.
 
-Set also `rp_id` and `allowed_origins` to the domain and origins of the IdP. They are required: without them every login through the module fails with a configuration error. Do not change `rp_id` once users have registered passkeys, as none of them would work again.
+Set also `rp_id` and `allowed_origins` to the domain and origins of the IdP. They are required: without them every login through the module fails with a configuration error.
 
 ```php
 'rp_id' => 'idp.example.org',

@@ -27,7 +27,7 @@ corresponding property in section 5 does not hold either.
 
 | Assumption | Why it matters |
 | --- | --- |
-| `rp_id` and `allowed_origins` match the IdP, and `rp_id` does not change | The module refuses to run without them, but cannot tell whether they are right. Browser and authenticator bind each credential to the rpId, so a wrong value is not a bypass, but changing it invalidates every stored passkey at once and sends users to the recovery paths. |
+| `rp_id` and `allowed_origins` match the IdP | The module refuses to run without them, but cannot tell whether they are right. A wrong value is not a bypass: passkeys just do not work. |
 | Behind a reverse proxy, the web server restores `REMOTE_ADDR` and `HTTPS`, trusting only that proxy | SimpleSAMLphp has no setting for it. Otherwise audit records the proxy's address for everyone, or a forged one, and the trusted-device cookie may lack `Secure`. |
 | `uid_attribute` names a canonical directory identifier | The module takes the uid as the directory gives it, trimmed, and compares it with a binary collation: `alice`, `Alice` and `alicé` are different users. With `ldap:Ldap` the value comes from the directory, so this holds. Pointing it at a mail address, or deriving it from what the user typed, breaks it. A uid of more than 128 characters, or not valid UTF-8, is refused, since a database without strict mode would alter it, maybe into another user's. |
 | `MFA_ENCRYPTION_KEY` is constant and backed up | Losing it makes every stored TOTP secret undecryptable. There is no re-encryption command: rotating the key means re-enrolling every user. |
