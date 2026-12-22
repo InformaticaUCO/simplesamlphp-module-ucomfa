@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Repository;
 
+use Closure;
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\Model\TotpRecord;
@@ -103,14 +105,66 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $repo->insertTrustedDevice('alice', 't2', null, null, self::NOW + 100, self::NOW);
         $repo->insertTrustedDevice('bob', 't3', null, null, self::NOW + 100, self::NOW);
 
-        $this->assertSame(2, $repo->deleteAllWebAuthnCredentials('alice'));
         $this->assertSame(3, $repo->deleteAllRecoveryCodes('alice'));
         $this->assertSame(2, $repo->deleteAllTrustedDevices('alice'));
+        $this->assertSame(2, $repo->deleteAllWebAuthnCredentials('alice'));
 
         $this->assertCount(1, $repo->listWebAuthnCredentials('bob'));
         $this->assertSame(1, $repo->countRecoveryCodes('bob'));
         $this->assertCount(1, $repo->listActiveTrustedDevices('bob', self::NOW));
         $this->assertSame(0, $repo->deleteAllWebAuthnCredentials('alice'));
+    }
+
+
+    /**
+     * @return array<string, array{\Closure(\SimpleSAML\Module\ucomfa\Repository\MfaRepository): mixed}>
+     */
+    public static function methodRemovals(): array
+    {
+        return [
+            'one passkey' => [static fn (MfaRepository $repo) => $repo->deleteWebAuthnCredential(
+                $repo->listWebAuthnCredentials('alice')[0]->id,
+                'alice',
+            )],
+            'all passkeys' => [static fn (MfaRepository $repo) => $repo->deleteAllWebAuthnCredentials('alice')],
+            'totp' => [static fn (MfaRepository $repo) => $repo->deleteTotp('alice')],
+            'totp key replaced' => [static fn (MfaRepository $repo) => $repo->saveTotp('alice', 'new')],
+        ];
+    }
+
+
+    /**
+     * @param \Closure(\SimpleSAML\Module\ucomfa\Repository\MfaRepository): mixed $remove
+     */
+    #[DataProvider('methodRemovals')]
+    public function testRemovingAnyMethodDeletesTheTrustedDevicesOfItsUser(Closure $remove): void
+    {
+        $repo = $this->repo();
+        foreach (['alice', 'bob'] as $uid) {
+            $this->addCredential($repo, $uid, 'c-' . $uid);
+            $repo->saveTotp($uid, 'enc-' . $uid, self::NOW);
+            $repo->replaceRecoveryCodes($uid, ['h'], self::NOW);
+            $repo->insertTrustedDevice($uid, 't-' . $uid, null, null, self::NOW + 100, self::NOW);
+        }
+
+        $remove($repo);
+
+        $this->assertSame([], $repo->listActiveTrustedDevices('alice', self::NOW));
+        $this->assertSame(1, $repo->countRecoveryCodes('alice'));
+        $this->assertCount(1, $repo->listActiveTrustedDevices('bob', self::NOW));
+    }
+
+
+    public function testRemovingAMissingMethodKeepsTheTrustedDevices(): void
+    {
+        $repo = $this->repo();
+        $this->addCredential($repo, 'alice', 'c-alice');
+        $repo->insertTrustedDevice('alice', 't-alice', null, null, self::NOW + 100, self::NOW);
+
+        $repo->deleteWebAuthnCredential(999, 'alice');
+        $repo->deleteTotp('alice');
+
+        $this->assertCount(1, $repo->listActiveTrustedDevices('alice', self::NOW));
     }
 
 
