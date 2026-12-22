@@ -18,7 +18,7 @@ use function time;
 
 /**
  * Remembers in the session that a user passed MFA, bound to the IdP authentication (AuthSource and AuthnInstant)
- * and to the methods and trusted devices the user had. A password change after that authentication ends it.
+ * and to the methods and trusted devices the user had. A later password change ends it.
  */
 final class SessionMarkService
 {
@@ -43,8 +43,10 @@ final class SessionMarkService
             return;
         }
 
+        $verifiedAt = $now ?? time();
         $this->session->setData(MfaFilter::SESSION_MFA_TYPE, $uid, $binding + [
-            'expires' => ($now ?? time()) + $this->config->sessionMfaLifetime,
+            'verifiedAt' => $verifiedAt,
+            'expires' => $verifiedAt + $this->config->sessionMfaLifetime,
             'methods' => $this->repository->methodIds($uid),
             'devices' => $this->repository->trustedDeviceIds($uid, $now),
         ], $this->config->sessionMfaLifetime);
@@ -62,7 +64,12 @@ final class SessionMarkService
         }
         $binding = $this->binding($state);
         $mark = $this->session->getData(MfaFilter::SESSION_MFA_TYPE, $uid);
-        if ($binding === null || !is_array($mark) || !is_int($mark['expires'] ?? null)) {
+        if (
+            $binding === null
+            || !is_array($mark)
+            || !is_int($mark['expires'] ?? null)
+            || !is_int($mark['verifiedAt'] ?? null)
+        ) {
             return false;
         }
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
@@ -70,7 +77,7 @@ final class SessionMarkService
 
         return ($mark['authority'] ?? null) === $binding['authority']
             && ($mark['authnInstant'] ?? null) === $binding['authnInstant']
-            && ($passwordChangedAt === null || $passwordChangedAt <= $binding['authnInstant'])
+            && ($passwordChangedAt === null || $passwordChangedAt <= $mark['verifiedAt'])
             && ($now ?? time()) < $mark['expires']
             && $this->repository->stillHasMethods($uid, $mark['methods'] ?? null)
             && $this->repository->stillTrustsDevices($uid, $mark['devices'] ?? null, $now);

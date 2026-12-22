@@ -79,7 +79,7 @@ Removing any Passkey or TOTP of an account, in the portal or from `/admin`, or r
 
 ### Password Changes
 
-A password change does not reach the module by itself: a stolen trusted-device cookie, or a browser with SSO still active, keeps skipping the second factor. Set `password_changed_attribute` to an attribute with the Unix timestamp of the last change, and trusted devices remembered before it and MFA sessions of an earlier login stop being accepted. Passkeys, TOTP and recovery codes are never touched.
+A password change does not reach the module by itself: a stolen trusted-device cookie, or a browser with SSO still active, keeps skipping the second factor. Set `password_changed_attribute` to an attribute with the Unix timestamp of the last change, and trusted devices remembered and second factors verified before it stop being accepted. Passkeys, TOTP and recovery codes are never touched.
 
 - **Read the attribute on every request.** On SSO, SimpleSAMLphp reuses the attributes of the login, so a date released by the AuthSource never ends an open session. Fetch it with an AuthProc filter placed before `ucomfa:MfaFilter`.
 - The module does not convert formats. For the `pwdChangedTime` of OpenLDAP:
@@ -106,8 +106,8 @@ A password change does not reach the module by itself: a stolen trusted-device c
 ],
 ```
 
-- If the attribute is missing or is not a timestamp, nothing is invalidated and a warning is logged.
-- After the change, an open SSO session is asked for the second factor on every SP until the user logs in again.
+- If the attribute is missing, as in accounts that never changed their password, nothing is invalidated. If it is not a timestamp, no trusted device or earlier verification is accepted, so every SP asks for the second factor. Both log a warning.
+- After the change, an open SSO session is asked for the second factor once.
 - Routine changes count too: if passwords expire every 6 months, users remember their devices again every 6 months.
 - Without the attribute, reset the trusted devices from `/admin` when a password is changed because of a compromise.
 

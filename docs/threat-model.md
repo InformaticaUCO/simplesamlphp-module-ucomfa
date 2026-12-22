@@ -157,16 +157,19 @@ the directory and the module never learns of it. Two answers, in order of
 preference:
 
 1. If the deployment publishes the time of the last password change as an
-   attribute (`password_changed_attribute`), a cookie issued before it stops being accepted, and so does a session
-   mark from an earlier authentication — which also covers the browser that returns
-   to the IdP with SSO still active. The module expects a Unix timestamp and does
+   attribute (`password_changed_attribute`), a cookie issued before it stops being
+   accepted, and so does a session mark verified before it — which also covers the
+   browser that returns to the IdP with SSO still active. A second factor verified
+   after the change marks that session again: whoever passes it holds the factor,
+   and asking once more on every SP would prove nothing new. The module expects a Unix timestamp and does
    no format conversion: normalising `pwdChangedTime` or `pwdLastSet` is the job of
    the authproc filters SimpleSAMLphp already ships, ordered before this one. The
    attribute must be read again on each request: on SSO, SimpleSAMLphp reuses the
-   attributes of the login, and a date from then never ends the mark. If it is
-   missing or malformed, nothing is invalidated and a warning is logged. This is a
+   attributes of the login, and a date from then never ends the mark. A
+   malformed value refuses every shortcut. A missing one invalidates nothing, a
    deliberate exception to invariant 3: many directories leave it empty until the
-   first change, and those users would be left without shortcuts. The directory
+   first change, and those users would be left without shortcuts. Both log a
+   warning. The directory
    does not tell a routine change from a forced one, so an expiry policy also makes
    users remember their devices again; accepted.
 2. Otherwise this is a procedure, not a mechanism: the incident runbook must close

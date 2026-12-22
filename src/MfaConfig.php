@@ -16,18 +16,18 @@ use function base64_decode;
 use function getenv;
 use function hex2bin;
 use function in_array;
-use function intval;
 use function is_array;
 use function is_bool;
 use function is_int;
 use function is_string;
 use function max;
-use function preg_grep;
 use function preg_match;
 use function str_starts_with;
 use function strlen;
 use function substr;
 use function trim;
+
+use const PHP_INT_MAX;
 
 /**
  * Immutable configuration value object for the ucomfa module.
@@ -37,6 +37,8 @@ final readonly class MfaConfig
     public const string REFEDS_MFA_CONTEXT = 'https://refeds.org/profile/mfa';
 
     public const string REFEDS_PHR_CONTEXT = 'https://refeds.org/profile/mfa/phr';
+
+    public const int PASSWORD_CHANGE_UNKNOWN = PHP_INT_MAX;
 
     public const string MODE_OPT_IN = 'opt-in';
 
@@ -300,7 +302,8 @@ final readonly class MfaConfig
 
 
     /**
-     * The latest Unix timestamp in password_changed_attribute, or null without the setting or a usable value.
+     * The latest Unix timestamp in password_changed_attribute, or null without the setting or a value.
+     * A malformed value gives PASSWORD_CHANGE_UNKNOWN, later than any shortcut.
      *
      * @param array<string, mixed> $attributes
      */
@@ -309,12 +312,21 @@ final readonly class MfaConfig
         if ($this->passwordChangedAttribute === '') {
             return null;
         }
-        $timestamps = preg_grep(
-            '/^\d{1,18}$/D',
-            self::extractStringValues($attributes[$this->passwordChangedAttribute] ?? null),
-        );
 
-        return $timestamps ? max(array_map(intval(...), $timestamps)) : null;
+        $latest = null;
+        $raw = $attributes[$this->passwordChangedAttribute] ?? null;
+        foreach (is_array($raw) ? $raw : [$raw] as $value) {
+            $text = is_int($value) ? (string) $value : (is_string($value) ? trim($value) : $value);
+            if ($text === null || $text === '') {
+                continue;
+            }
+            if (!is_string($text) || preg_match('/^\d{1,18}$/D', $text) !== 1) {
+                return self::PASSWORD_CHANGE_UNKNOWN;
+            }
+            $latest = max($latest ?? 0, (int) $text);
+        }
+
+        return $latest;
     }
 
 

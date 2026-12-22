@@ -130,8 +130,13 @@ class MfaFilter extends ProcessingFilter
         $passwordChangedAt = $config->passwordChangedAt($attributes);
         if ($config->passwordChangedAttribute !== '' && $passwordChangedAt === null) {
             Logger::warning(sprintf(
-                'ucomfa: no Unix timestamp in "%s" for "%s": a password change ends neither the session MFA nor the '
-                    . 'trusted devices',
+                'ucomfa: no "%s" for "%s": a password change ends neither the session MFA nor the trusted devices',
+                $config->passwordChangedAttribute,
+                $uid,
+            ));
+        } elseif ($passwordChangedAt === MfaConfig::PASSWORD_CHANGE_UNKNOWN) {
+            Logger::warning(sprintf(
+                'ucomfa: "%s" of "%s" is not a Unix timestamp: session MFA and trusted devices are refused',
                 $config->passwordChangedAttribute,
                 $uid,
             ));
