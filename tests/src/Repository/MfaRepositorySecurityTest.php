@@ -44,7 +44,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->freshRepo()->replaceRecoveryCodes('alice', ['h'], self::NOW);
         $this->freshRepo()->insertTrustedDevice('alice', 'h', null, null, self::NOW + 10, self::NOW);
         $this->freshRepo()->rotateTrustedDeviceToken(1, 'h2', null, self::NOW);
-        $this->freshRepo()->insertAuditLog('a', 'b', 'x', null, null, self::NOW);
+        $this->freshRepo()->audit('a', 'b', 'x', null, null, self::NOW);
         $this->freshRepo()->insertWebAuthnCredential('a', 'c', 'r', 'l', self::NOW);
         $this->freshRepo()->updateWebAuthnUsage(1, 'r', self::NOW);
         $this->freshRepo()->revokeAllForUser('alice');
@@ -262,9 +262,9 @@ final class MfaRepositorySecurityTest extends MfaTestCase
     public function testAuditLogFiltersCombineAndDefaultLimitIsOneHundred(): void
     {
         $repo = $this->repo();
-        $repo->insertAuditLog('admin1', 'alice', 'admin_reset_all', 'why', '192.0.2.1', self::NOW);
-        $repo->insertAuditLog('admin2', 'alice', 'admin_reset_totp', null, null, self::NOW + 1);
-        $repo->insertAuditLog('admin1', 'bob', 'admin_reset_all', 'x', '192.0.2.1', self::NOW + 2);
+        $repo->audit('admin1', 'alice', 'admin_reset_all', 'why', '192.0.2.1', self::NOW);
+        $repo->audit('admin2', 'alice', 'admin_reset_totp', null, null, self::NOW + 1);
+        $repo->audit('admin1', 'bob', 'admin_reset_all', 'x', '192.0.2.1', self::NOW + 2);
 
         $this->assertCount(3, $repo->queryAuditLog());
         $this->assertCount(2, $repo->queryAuditLog(targetUid: 'alice'));
@@ -286,7 +286,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->assertSame('admin_reset_totp', $repo->queryAuditLog(targetUid: 'alice', limit: 1)[0]->action);
 
         for ($i = 0; $i < 105; $i++) {
-            $repo->insertAuditLog('a', 't', 'x', null, null, self::NOW + 10 + $i);
+            $repo->audit('a', 't', 'x', null, null, self::NOW + 10 + $i);
         }
         $this->assertCount(100, $repo->queryAuditLog());
         $this->assertCount(100, $repo->queryAuditLog(limit: 0));

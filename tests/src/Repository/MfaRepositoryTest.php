@@ -96,7 +96,7 @@ final class MfaRepositoryTest extends MfaTestCase
         $this->assertNotNull($repo->findValidTrustedDevice('alice', 'tokhash2', 1700000030));
 
         // Audit log
-        $repo->insertAuditLog('admin1', 'alice', 'admin_reset_totp', 'ID verified', '10.0.0.1', 1700000000);
+        $repo->audit('admin1', 'alice', 'admin_reset_totp', 'ID verified', '10.0.0.1', 1700000000);
         $audit = $repo->queryAuditLog(targetUid: 'alice');
         $this->assertCount(1, $audit);
         $this->assertSame('ID verified', $audit[0]->reason);

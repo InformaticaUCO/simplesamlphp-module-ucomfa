@@ -10,7 +10,6 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
-use SimpleSAML\Module\ucomfa\Service\NullNotifier;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\Support\NullLoggingHandler;
 use SimpleSAML\TestUtils\ClearStateTestCase;
@@ -135,7 +134,7 @@ abstract class MfaTestCase extends ClearStateTestCase
         $db = Database::getInstance($cfg);
         $mfa = $mfaConfig ?? $this->defaultMfaConfig();
 
-        return new MfaServiceFactory($mfa, $db, new NullNotifier(), $cfg);
+        return new MfaServiceFactory($mfa, $db, sspConfig: $cfg);
     }
 
 

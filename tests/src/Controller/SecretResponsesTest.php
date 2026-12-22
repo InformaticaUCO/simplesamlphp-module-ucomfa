@@ -12,7 +12,6 @@ use SimpleSAML\Module;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
-use SimpleSAML\Module\ucomfa\Service\NullNotifier;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
@@ -46,7 +45,6 @@ final class SecretResponsesTest extends MfaTestCase
         $this->services = new MfaServiceFactory(
             $this->defaultMfaConfig(),
             Database::getInstance($this->sspConfig),
-            new NullNotifier(),
         );
         $this->session = Session::getSessionFromRequest();
         $auth = $this->createStub(Simple::class);

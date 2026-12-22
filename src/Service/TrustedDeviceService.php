@@ -28,7 +28,6 @@ final class TrustedDeviceService
     public function __construct(
         private readonly MfaConfig $config,
         private readonly MfaRepository $repository,
-        private readonly AuditService $audit,
     ) {
     }
 
@@ -53,7 +52,7 @@ final class TrustedDeviceService
             expiresAtTimestamp: $expiresAt,
             now: $current,
         );
-        $this->audit->log($uid, $uid, 'trusted_device_added', $label, $request->getClientIp(), $current);
+        $this->repository->audit($uid, $uid, 'trusted_device_added', $label, $request->getClientIp(), $current);
 
         return $this->buildCookie($token, $expiresAt, $request->isSecure());
     }

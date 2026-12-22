@@ -306,7 +306,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
     public function testIndexSummarisesTargetAndRejectsNonExistingSearchGracefully(): void
     {
         $this->seed('alice');
-        $this->services->audit->log('admin1', 'alice', 'admin_reset_totp', 'r', null, 1700000000);
+        $this->services->repository->audit('admin1', 'alice', 'admin_reset_totp', 'r', null, 1700000000);
         $controller = $this->adminController();
 
         $found = $controller->index(new Request(query: ['uid' => ' alice ']));
@@ -331,9 +331,9 @@ final class AdminControllerSecurityTest extends MfaTestCase
 
     public function testAuditFiltersCombineAndFlashIsConsumedOnce(): void
     {
-        $this->services->audit->log('admin1', 'alice', 'admin_reset_all', 'r1', null, 1700000000);
-        $this->services->audit->log('admin2', 'alice', 'admin_reset_totp', 'r2', null, 1700000001);
-        $this->services->audit->log('admin1', 'bob', 'admin_reset_all', 'r3', null, 1700000002);
+        $this->services->repository->audit('admin1', 'alice', 'admin_reset_all', 'r1', null, 1700000000);
+        $this->services->repository->audit('admin2', 'alice', 'admin_reset_totp', 'r2', null, 1700000001);
+        $this->services->repository->audit('admin1', 'bob', 'admin_reset_all', 'r3', null, 1700000002);
         $controller = $this->adminController();
 
         $ids = function (Request $r) use ($controller): array {
@@ -352,7 +352,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
         $this->assertSame(['r2'], $ids(new Request(query: ['action' => 'admin_reset_totp'])));
         $this->assertSame([], $ids(new Request(query: ['target' => 'bob', 'actor' => 'admin2'])));
 
-        $this->services->audit->log('admin1', 'alice', 'admin_reset_all', 'r4', null, 1700000003);
+        $this->services->repository->audit('admin1', 'alice', 'admin_reset_all', 'r4', null, 1700000003);
         $this->adminController()->reset($this->resetRequest(['uid' => 'alice', 'scope' => 'totp', 'reason' => 'x']));
         $first = $controller->index(new Request());
         $second = $controller->index(new Request());
@@ -418,7 +418,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
     {
         $this->services->repository->insertWebAuthnCredential('alice', 'c', '{}', 'k');
         for ($i = 0; $i < 25; $i++) {
-            $this->services->audit->log('admin1', 'alice', 'a' . $i, null, null, 1700000000 + $i);
+            $this->services->repository->audit('admin1', 'alice', 'a' . $i, null, null, 1700000000 + $i);
         }
 
         $summary = $this->adminController()->index(new Request(query: ['uid' => 'alice']));
@@ -450,9 +450,9 @@ final class AdminControllerSecurityTest extends MfaTestCase
     public function testAuditListIsCappedAndFiltersAreTrimmed(): void
     {
         for ($i = 0; $i < 101; $i++) {
-            $this->services->audit->log('admin1', 'alice', 'x', null, null, 1700000000 + $i);
+            $this->services->repository->audit('admin1', 'alice', 'x', null, null, 1700000000 + $i);
         }
-        $this->services->audit->log('admin2', 'bob', 'y', null, null, 1600000000);
+        $this->services->repository->audit('admin2', 'bob', 'y', null, null, 1600000000);
         $controller = $this->adminController();
 
         $this->assertCount(100, $this->arr($this->data($controller->audit(new Request()))['entries']));

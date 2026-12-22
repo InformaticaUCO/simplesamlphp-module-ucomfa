@@ -12,7 +12,6 @@ use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
-use SimpleSAML\Module\ucomfa\Service\NullNotifier;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\XHTML\Template;
@@ -138,7 +137,6 @@ final class PortalAuthSourceTest extends MfaTestCase
                 encryptionKey: base64_encode('0123456789abcdef0123456789abcdef'),
             ),
             Database::getInstance($this->sspConfig),
-            new NullNotifier(),
         );
     }
 

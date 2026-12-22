@@ -37,8 +37,6 @@ final class MfaServiceFactory
 
     public readonly RateLimitService $rateLimits;
 
-    public readonly AuditService $audit;
-
     public readonly NotifierInterface $notifier;
 
 
@@ -59,17 +57,14 @@ final class MfaServiceFactory
         $this->totp = new TotpService($this->config);
         $this->webAuthn = new WebAuthnService($this->config);
         $this->recoveryCodes = new RecoveryCodeService($this->repository);
-        $this->audit = new AuditService($this->repository);
-        $this->trustedDevices = new TrustedDeviceService($this->config, $this->repository, $this->audit);
-        $this->notifier = $notifier ?? ($this->config->notificationsEnabled
-            ? new MailNotifier($this->config)
-            : new NullNotifier());
+        $this->trustedDevices = new TrustedDeviceService($this->config, $this->repository);
+        $this->notifier = $notifier ?? new MailNotifier($this->config);
         $this->rateLimits = new RateLimitService(
             $this->config,
             $connection,
             $db->applyPrefix('mfa_rate_limit_cache'),
             $db->applyPrefix('mfa_rate_limit_locks'),
-            $this->audit,
+            $this->repository,
             $this->notifier,
         );
     }

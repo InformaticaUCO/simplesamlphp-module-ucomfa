@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Module\ucomfa\Service;
 
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use Symfony\Component\Cache\Adapter\PdoAdapter;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\PdoStore;
@@ -35,7 +36,7 @@ final class RateLimitService
         private readonly array $connection,
         private readonly string $cacheTable,
         private readonly string $lockTable,
-        private readonly AuditService $audit,
+        private readonly MfaRepository $repository,
         private readonly NotifierInterface $notifier,
     ) {
     }
@@ -67,13 +68,13 @@ final class RateLimitService
 
     public function recordFailure(RateLimit $attempt, string $uid, string $mail, string $reason, ?string $ip): void
     {
-        $this->audit->log($uid, $uid, 'mfa_failed', $reason, $ip);
+        $this->repository->audit($uid, $uid, 'mfa_failed', $reason, $ip);
         if ($attempt->getRemainingTokens() > 0) {
             return;
         }
 
         $until = 'until ' . $attempt->getRetryAfter()->format('Y-m-d H:i:s') . ' UTC';
-        $this->audit->log($uid, $uid, 'mfa_locked', $until, $ip);
+        $this->repository->audit($uid, $uid, 'mfa_locked', $until, $ip);
         $this->notifier->notify($mail, $uid, 'mfa_locked');
     }
 
