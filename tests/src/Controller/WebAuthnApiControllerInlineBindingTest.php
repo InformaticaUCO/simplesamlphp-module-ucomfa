@@ -19,6 +19,7 @@ use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
+use SimpleSAML\Test\Module\ucomfa\Support\UserPassStub;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
@@ -62,12 +63,10 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->sspConfig = $this->loadSspConfig(extra: [
-            'module.enable' => ['admin' => true, 'ucomfa' => true, 'exampleauth' => true],
-        ]);
+        $this->sspConfig = $this->loadSspConfig();
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([
             'admin' => ['core:AdminPassword'],
-            'userpass' => ['exampleauth:UserPass', 'users' => ['alice:secret' => ['uid' => ['alice']]]],
+            'userpass' => [UserPassStub::class],
             'bound' => ['ucomfa:Passkey', 'static_users' => ['alice' => self::REAL_ATTRS]],
             'passkey' => ['ucomfa:Passkey', 'static_users' => ['alice' => self::FORGED_ATTRS]],
             'evil' => ['ucomfa:Passkey', 'static_users' => ['alice' => self::FORGED_ATTRS]],
