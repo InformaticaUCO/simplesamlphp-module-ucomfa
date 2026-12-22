@@ -140,6 +140,21 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
     }
 
 
+    public function testRevokingTheDeviceRememberedWithAPasskeyEndsTheMark(): void
+    {
+        $key = $this->storeCredential();
+        $response = $this->authVerify($this->saveIdpState(), $key, ['rememberDevice' => true]);
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $marks = $this->services->sessionMark($this->session);
+        $state = ['Source' => ['auth' => self::IDP_AUTH]];
+        $this->assertTrue($marks->isSatisfiedBy($state, 'alice'));
+
+        $this->assertSame(1, $this->services->repository->deleteAllTrustedDevices('alice'));
+
+        $this->assertFalse($marks->isSatisfiedBy($state, 'alice'));
+    }
+
+
     public function testRegisteringAPasskeyWithoutPendingLoginDoesNotMarkTheSession(): void
     {
         $response = $this->registerPasskey();
@@ -248,7 +263,10 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
     }
 
 
-    private function authVerify(string $stateId, Es256KeyPair $key): Response
+    /**
+     * @param array<string, mixed> $extra
+     */
+    private function authVerify(string $stateId, Es256KeyPair $key, array $extra = []): Response
     {
         $this->controller->authOptions($this->request('verify', ['stateId' => $stateId]));
         $options = $this->session->getData('ucomfa:webauthn_options', 'auth:' . $stateId);
@@ -257,7 +275,7 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
         return $this->controller->authVerify($this->request('verify', [
             'stateId' => $stateId,
             'credential' => $this->assertion($options, $key),
-        ]));
+        ] + $extra));
     }
 
 

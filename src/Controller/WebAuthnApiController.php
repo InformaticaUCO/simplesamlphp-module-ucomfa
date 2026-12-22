@@ -211,12 +211,15 @@ final class WebAuthnApiController
         $marks = $this->services->sessionMark($this->session);
         $this->services->rateLimits->reset($uid);
         $this->services->reauth($this->session)->markVerified($uid);
-        $marks->record($state, $uid);
         $marks->bindState($state);
         $this->services->repository->audit($uid, $uid, 'mfa_verified', 'passkey', $request->getClientIp());
 
         $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
         $state[MfaFilter::STATE_COMPLETED] = true;
+        $cookie = empty($payload['rememberDevice'])
+            ? null
+            : $this->services->trustedDevices->issueDeviceCookie($uid, $request);
+        $marks->record($state, $uid);
         State::saveState($state, MfaFilter::STAGE_VERIFY);
 
         $response = new JsonResponse([
@@ -224,11 +227,8 @@ final class WebAuthnApiController
             'redirectUrl' => Module::getModuleURL('ucomfa/verify', ['StateId' => $stateId]),
         ]);
 
-        if (!empty($payload['rememberDevice'])) {
-            $cookie = $this->services->trustedDevices->issueDeviceCookie($uid, $request);
-            if ($cookie !== null) {
-                $response->headers->setCookie($cookie);
-            }
+        if ($cookie !== null) {
+            $response->headers->setCookie($cookie);
         }
 
         return $response;

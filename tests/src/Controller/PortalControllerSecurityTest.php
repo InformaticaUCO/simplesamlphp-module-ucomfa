@@ -289,6 +289,10 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->seedDevice('alice', 'da2');
         $this->seedDevice('bob', 'db1');
         $this->controller->revoke($this->post(), 'totp');
+        $this->assertNotNull($this->services->repository->getTotp('alice'), 'The removal used up the verification');
+
+        $this->verified();
+        $this->controller->revoke($this->post(), 'totp');
         $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
         $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
         $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('bob', 1700000000));

@@ -150,7 +150,7 @@ final class FactorChangeReauthTest extends MfaTestCase
         $done = $this->json($this->portal->totpSetup($this->totpFinish($code)));
 
         $this->assertSame('ok', $done['status'] ?? null);
-        $this->assertSame($verifiedAt, $this->session->getData('ucomfa:reauth', 'alice'));
+        $this->assertSame($verifiedAt, $this->reauthTime());
         $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
         $this->assertSame(['totp_replaced'], array_column($this->notifier->sent, 'event'));
         $this->assertSame(['totp_replaced'], $this->auditActions());
@@ -167,7 +167,7 @@ final class FactorChangeReauthTest extends MfaTestCase
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
         $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('alice'));
-        $this->assertSame($verifiedAt, $this->session->getData('ucomfa:reauth', 'alice'));
+        $this->assertSame($verifiedAt, $this->reauthTime());
         $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
         $this->assertSame(['passkey_added'], array_column($this->notifier->sent, 'event'));
     }
@@ -197,6 +197,12 @@ final class FactorChangeReauthTest extends MfaTestCase
 
         $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
         $this->assertSame(['totp_enabled'], array_column($this->notifier->sent, 'event'));
+    }
+
+
+    private function reauthTime(): mixed
+    {
+        return $this->arr($this->session->getData('ucomfa:reauth', 'alice'))['verifiedAt'] ?? null;
     }
 
 

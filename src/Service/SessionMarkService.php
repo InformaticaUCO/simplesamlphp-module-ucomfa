@@ -6,6 +6,7 @@ namespace SimpleSAML\Module\ucomfa\Service;
 
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use SimpleSAML\Session;
 
 use function array_key_exists;
@@ -16,12 +17,14 @@ use function is_string;
 use function time;
 
 /**
- * Remembers in the session that a user passed MFA, bound to the IdP authentication (AuthSource and AuthnInstant).
+ * Remembers in the session that a user passed MFA, bound to the IdP authentication (AuthSource and AuthnInstant)
+ * and to the methods and trusted devices the user had.
  */
 final class SessionMarkService
 {
     public function __construct(
         private readonly MfaConfig $config,
+        private readonly MfaRepository $repository,
         private readonly Session $session,
     ) {
     }
@@ -29,6 +32,7 @@ final class SessionMarkService
 
     /**
      * Marks $uid as verified for the authentication behind $state; does nothing if $state cannot be bound to one.
+     * Call it after trusting the device, or revoking the device will not end the mark.
      *
      * @param array<mixed> $state An IdP authproc state.
      */
@@ -41,6 +45,8 @@ final class SessionMarkService
 
         $this->session->setData(MfaFilter::SESSION_MFA_TYPE, $uid, $binding + [
             'expires' => ($now ?? time()) + $this->config->sessionMfaLifetime,
+            'methods' => $this->repository->methodIds($uid),
+            'devices' => $this->repository->trustedDeviceIds($uid, $now),
         ], $this->config->sessionMfaLifetime);
         $this->session->registerLogoutHandler($binding['authority'], self::class, 'onLogout');
     }
@@ -62,7 +68,9 @@ final class SessionMarkService
 
         return ($mark['authority'] ?? null) === $binding['authority']
             && ($mark['authnInstant'] ?? null) === $binding['authnInstant']
-            && ($now ?? time()) < $mark['expires'];
+            && ($now ?? time()) < $mark['expires']
+            && $this->repository->stillHasMethods($uid, $mark['methods'] ?? null)
+            && $this->repository->stillTrustsDevices($uid, $mark['devices'] ?? null, $now);
     }
 
 

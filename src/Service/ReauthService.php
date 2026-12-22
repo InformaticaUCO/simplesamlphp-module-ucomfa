@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace SimpleSAML\Module\ucomfa\Service;
 
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use SimpleSAML\Session;
 
+use function is_array;
 use function is_int;
 use function time;
 
 /**
- * Tracks recent MFA verification timestamps in the user's session to guard destructive actions.
+ * Tracks recent MFA verifications in the user's session, with the methods the user had, to guard destructive actions.
  */
 final class ReauthService
 {
@@ -20,6 +22,7 @@ final class ReauthService
 
     public function __construct(
         private readonly MfaConfig $config,
+        private readonly MfaRepository $repository,
         private readonly Session $session,
     ) {
     }
@@ -30,7 +33,7 @@ final class ReauthService
         $this->session->setData(
             self::DATA_TYPE,
             $uid,
-            $now ?? time(),
+            ['verifiedAt' => $now ?? time(), 'methods' => $this->repository->methodIds($uid)],
             Session::DATA_TIMEOUT_SESSION_END,
         );
     }
@@ -42,14 +45,16 @@ final class ReauthService
             return true;
         }
 
-        $verifiedAt = $this->session->getData(self::DATA_TYPE, $uid);
-        if (!is_int($verifiedAt)) {
+        $mark = $this->session->getData(self::DATA_TYPE, $uid);
+        if (!is_array($mark) || !is_int($mark['verifiedAt'] ?? null)) {
             return false;
         }
 
-        $elapsed = ($now ?? time()) - $verifiedAt;
+        $elapsed = ($now ?? time()) - $mark['verifiedAt'];
 
-        return $elapsed >= 0 && $elapsed <= $this->config->reauthWindowSec;
+        return $elapsed >= 0
+            && $elapsed <= $this->config->reauthWindowSec
+            && $this->repository->stillHasMethods($uid, $mark['methods'] ?? null);
     }
 
 

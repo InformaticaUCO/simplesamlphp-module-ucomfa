@@ -100,13 +100,13 @@ final class MfaServiceFactory
 
     public function reauth(Session $session): ReauthService
     {
-        return new ReauthService($this->config, $session);
+        return new ReauthService($this->config, $this->repository, $session);
     }
 
 
     public function sessionMark(Session $session): SessionMarkService
     {
-        return new SessionMarkService($this->config, $session);
+        return new SessionMarkService($this->config, $this->repository, $session);
     }
 
 
