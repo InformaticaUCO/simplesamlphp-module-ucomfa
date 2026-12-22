@@ -50,8 +50,10 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
 
         $devices = $services->repository->listActiveTrustedDevices('alice', self::NOW);
         $this->assertCount(1, $devices);
-        $this->assertSame(hash('sha256', (string) $cookie->getValue()), $devices[0]->tokenHash);
-        $this->assertNotSame((string) $cookie->getValue(), $devices[0]->tokenHash);
+        $token = (string) $cookie->getValue();
+        $byHash = $services->repository->findValidTrustedDevice('alice', hash('sha256', $token), self::NOW);
+        $this->assertSame($devices[0]->id, $byHash?->id);
+        $this->assertNull($services->repository->findValidTrustedDevice('alice', $token, self::NOW));
         $this->assertSame('192.0.2.10', $devices[0]->ipAddress);
         $this->assertSame('Firefox on Linux', $devices[0]->deviceLabel);
         $this->assertCount(0, $services->repository->listActiveTrustedDevices('bob', self::NOW));

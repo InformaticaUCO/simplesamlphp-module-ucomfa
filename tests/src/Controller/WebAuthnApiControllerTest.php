@@ -79,11 +79,6 @@ final class WebAuthnApiControllerTest extends MfaTestCase
             uid: 'alice',
             credentialId: Base64UrlSafe::encodeUnpadded($rawCredId),
             publicKeyRecord: $services->webAuthn->serializeCredentialRecord($record),
-            signCount: 0,
-            aaguid: '00000000-0000-0000-0000-000000000000',
-            transports: 'internal',
-            backupEligible: true,
-            backupState: false,
             label: 'Test Passkey',
         );
 

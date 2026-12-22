@@ -128,11 +128,6 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
             uid: $uid,
             credentialId: Base64UrlSafe::encodeUnpadded($rawId),
             publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($record),
-            signCount: 0,
-            aaguid: null,
-            transports: 'internal',
-            backupEligible: false,
-            backupState: false,
             label: 'k',
         );
     }
@@ -248,7 +243,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
         $this->assertSame(Response::HTTP_BAD_REQUEST, $forged->getStatusCode());
         $this->assertNull($this->session->getData('ucomfa:webauthn_options', 'reg:alice'));
 
-        $this->assertSame(0, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(0, $this->services->repository->listWebAuthnCredentials('alice'));
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
         $this->assertSame([], $this->services->repository->queryAuditLog());
     }

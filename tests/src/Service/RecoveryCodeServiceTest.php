@@ -18,7 +18,7 @@ final class RecoveryCodeServiceTest extends MfaTestCase
 
         $this->assertNotNull($codes);
         $this->assertCount(10, $codes);
-        $this->assertSame(10, $services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $services->repository->countRecoveryCodes('alice'));
 
         // Calling ensureOnFirstMethod again does not overwrite existing codes
         $this->assertNull($services->recoveryCodes->ensureOnFirstMethod('alice'));
@@ -26,7 +26,7 @@ final class RecoveryCodeServiceTest extends MfaTestCase
         // Normalized case/hyphen tolerance
         $first = strtolower(str_replace('-', '', $codes[0]));
         $this->assertTrue($services->recoveryCodes->verifyAndConsume('alice', $first));
-        $this->assertSame(9, $services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(9, $services->repository->countRecoveryCodes('alice'));
 
         // Cannot reuse consumed code
         $this->assertFalse($services->recoveryCodes->verifyAndConsume('alice', $codes[0]));

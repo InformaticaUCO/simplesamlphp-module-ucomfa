@@ -23,7 +23,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-use function implode;
 use function is_array;
 use function is_string;
 use function json_decode;
@@ -117,17 +116,11 @@ final class WebAuthnApiController
 
         $credIdEncoded = Base64UrlSafe::encodeUnpadded($record->publicKeyCredentialId);
         $serializedRecord = $this->services->webAuthn->serializeCredentialRecord($record);
-        $transports = $record->transports !== [] ? implode(',', $record->transports) : null;
 
         $this->services->repository->insertWebAuthnCredential(
             uid: $uid,
             credentialId: $credIdEncoded,
             publicKeyRecord: $serializedRecord,
-            signCount: $record->counter,
-            aaguid: $record->aaguid->toRfc4122(),
-            transports: $transports,
-            backupEligible: $record->backupEligible === true,
-            backupState: $record->backupStatus === true,
             label: $label,
         );
         $this->services->audit->log($uid, $uid, 'passkey_added', $label, $request->getClientIp());
@@ -336,8 +329,6 @@ final class WebAuthnApiController
         $this->services->repository->updateWebAuthnUsage(
             id: $stored->id,
             publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($updatedRecord),
-            signCount: $updatedRecord->counter,
-            backupState: $updatedRecord->backupStatus === true,
         );
         $this->services->audit->log(
             $stored->uid,
@@ -632,8 +623,6 @@ final class WebAuthnApiController
         $this->services->repository->updateWebAuthnUsage(
             id: $stored->id,
             publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($updatedRecord),
-            signCount: $updatedRecord->counter,
-            backupState: $updatedRecord->backupStatus === true,
         );
 
         return null;

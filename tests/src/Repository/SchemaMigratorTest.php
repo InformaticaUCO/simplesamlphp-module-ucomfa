@@ -33,7 +33,7 @@ final class SchemaMigratorTest extends MfaTestCase
             // TIMESTAMP converts to and from the time zone of the session, and PHP writes UTC
             $this->assertDoesNotMatchRegularExpression('/\bTIMESTAMP\b/', $sql);
         }
-        $this->assertSame(11, preg_match_all('/_at DATETIME\b/', implode("\n", $tables)));
+        $this->assertSame(9, preg_match_all('/_at DATETIME\b/', implode("\n", $tables)));
     }
 
 
@@ -41,7 +41,7 @@ final class SchemaMigratorTest extends MfaTestCase
     {
         $joined = implode("\n", self::createTables('pgsql'));
 
-        $this->assertSame(11, preg_match_all('/_at TIMESTAMP NOT NULL|_at TIMESTAMP NULL/', $joined));
+        $this->assertSame(9, preg_match_all('/_at TIMESTAMP NOT NULL|_at TIMESTAMP NULL/', $joined));
         $this->assertStringNotContainsString('TIME ZONE', $joined);
         $this->assertStringNotContainsString('TIMESTAMPTZ', $joined);
     }
@@ -73,7 +73,7 @@ final class SchemaMigratorTest extends MfaTestCase
     public function testMigratesAnEmptyDatabaseIncludingTheRateLimiterTables(): void
     {
         $sspConfig = $this->loadSspConfig('en', 'uco_');
-        $this->createServices(sspConfig: $sspConfig)->repository->ensureSchema();
+        $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
 
         $db = Database::getInstance($sspConfig);
         $this->assertSame([
@@ -93,12 +93,11 @@ final class SchemaMigratorTest extends MfaTestCase
     public function testAnUpToDateSchemaIsOnlyReadInLaterRequests(): void
     {
         $sspConfig = $this->loadSspConfig();
-        $this->createServices(sspConfig: $sspConfig)->repository->ensureSchema();
+        $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
         $db = Database::getInstance($sspConfig);
         $db->write('DROP TABLE mfa_totp');
 
-        SchemaMigrator::resetCache();
-        $this->createServices(sspConfig: $sspConfig)->repository->ensureSchema();
+        $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
 
         $this->assertNotContains('mfa_totp', self::tables($db));
         $this->assertSame([1], self::versions($db));
@@ -108,7 +107,7 @@ final class SchemaMigratorTest extends MfaTestCase
     public function testAnOutdatedSchemaIsMigratedOnTheNextRequest(): void
     {
         $sspConfig = $this->loadSspConfig();
-        $this->createServices(sspConfig: $sspConfig)->repository->ensureSchema();
+        $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
         $db = Database::getInstance($sspConfig);
         $db->write('DROP TABLE mfa_totp');
         $db->write('DROP TABLE IF EXISTS mfa_rate_limit_locks');
@@ -116,7 +115,6 @@ final class SchemaMigratorTest extends MfaTestCase
         $db->write('DELETE FROM mfa_schema_version');
         $db->write('INSERT INTO mfa_schema_version (version) VALUES (0)');
 
-        SchemaMigrator::resetCache();
         $repository = $this->createServices(sspConfig: $sspConfig)->repository;
         $repository->saveTotp('alice', 'enc', 1700000000);
 
@@ -146,7 +144,7 @@ final class SchemaMigratorTest extends MfaTestCase
         $services = $this->createServices(sspConfig: $sspConfig);
         $services->rateLimits->attempt('alice');
 
-        $services->repository->ensureSchema();
+        $services->repository->queryAuditLog();
 
         $db = Database::getInstance($sspConfig);
         $this->assertSame([1], self::versions($db));

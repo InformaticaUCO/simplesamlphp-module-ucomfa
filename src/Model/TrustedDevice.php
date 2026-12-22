@@ -11,13 +11,9 @@ final readonly class TrustedDevice
 {
     public function __construct(
         public int $id,
-        public string $uid,
-        public string $tokenHash,
         public ?string $deviceLabel,
         public ?string $ipAddress,
         public string $expiresAt,
-        public ?string $lastUsedAt,
-        public string $createdAt,
     ) {
     }
 }

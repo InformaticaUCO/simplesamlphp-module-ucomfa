@@ -260,13 +260,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         return new WebAuthnCredential(
             id: 1,
             uid: 'alice',
-            credentialId: Base64UrlSafe::encodeUnpadded(self::RAW_ID),
             publicKeyRecord: $service->serializeCredentialRecord($record),
-            signCount: 0,
-            aaguid: null,
-            transports: null,
-            backupEligible: false,
-            backupState: false,
             label: 'key',
             lastUsedAt: null,
             createdAt: '2023-11-14 00:00:00',

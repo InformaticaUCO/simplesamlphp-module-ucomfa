@@ -73,9 +73,9 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         $resp = $controller->index($this->post($services));
 
         $this->assertSame(Response::HTTP_FOUND, $resp->getStatusCode());
-        $this->assertSame(0, $services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(0, $services->repository->listWebAuthnCredentials('alice'));
         $this->assertNull($services->repository->getTotp('alice'));
-        $this->assertSame(0, $services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(0, $services->repository->countRecoveryCodes('alice'));
         $this->assertSame([], $services->repository->listActiveTrustedDevices('alice'));
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
         $this->assertFalse($services->reauth($this->session)->isRecentlyVerified('alice'));
@@ -111,7 +111,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         $this->controller($services)->index($this->post($services));
 
         $this->assertNotNull($services->repository->getTotp('bob'));
-        $this->assertSame(10, $services->repository->countUnusedRecoveryCodes('bob'));
+        $this->assertSame(10, $services->repository->countRecoveryCodes('bob'));
     }
 
 
@@ -204,7 +204,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         $this->assertInstanceOf(Template::class, $resp);
         $this->assertStringNotContainsString('Revoke my MFA', $resp->getContents());
         $this->assertTrue($services->repository->hasAnyMethod('alice'));
-        $this->assertSame(10, $services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $services->repository->countRecoveryCodes('alice'));
         $this->assertCount(1, $services->repository->listActiveTrustedDevices('alice'));
         $this->assertTrue($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
         $audit = $services->repository->queryAuditLog('alice');
@@ -497,7 +497,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
     private function enrollAll(MfaServiceFactory $services): void
     {
         $services->repository->saveTotp('alice', 'enc');
-        $services->repository->insertWebAuthnCredential('alice', 'cred', '{}', 0, null, null, false, false, 'Key');
+        $services->repository->insertWebAuthnCredential('alice', 'cred', '{}', 'Key');
         $services->recoveryCodes->generateForUser('alice');
         $services->repository->insertTrustedDevice('alice', 'hash', null, null, 4102444800, 1700000000);
     }

@@ -90,7 +90,7 @@ final class FactorChangeReauthTest extends MfaTestCase
         ]));
 
         $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
-        $this->assertSame(0, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(0, $this->services->repository->listWebAuthnCredentials('alice'));
         $this->assertSame([], $this->notifier->sent);
     }
 
@@ -166,7 +166,7 @@ final class FactorChangeReauthTest extends MfaTestCase
         $response = $this->registerPasskey();
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
-        $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('alice'));
         $this->assertSame($verifiedAt, $this->session->getData('ucomfa:reauth', 'alice'));
         $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
         $this->assertSame(['passkey_added'], array_column($this->notifier->sent, 'event'));

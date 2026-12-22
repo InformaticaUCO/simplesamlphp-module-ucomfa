@@ -145,7 +145,7 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
         $response = $this->registerPasskey();
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
-        $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('alice'));
         $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
     }
 
@@ -340,11 +340,6 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
             uid: 'alice',
             credentialId: Base64UrlSafe::encodeUnpadded(self::RAW_ID),
             publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($record),
-            signCount: 0,
-            aaguid: null,
-            transports: 'internal',
-            backupEligible: false,
-            backupState: false,
             label: 'k',
         );
 
