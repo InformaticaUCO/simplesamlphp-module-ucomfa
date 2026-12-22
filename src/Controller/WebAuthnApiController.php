@@ -16,6 +16,7 @@ use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\Module\ucomfa\Service\TrustedDeviceService;
 use SimpleSAML\Session;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -103,7 +104,7 @@ final class WebAuthnApiController
 
         $label = trim(is_string($payload['label'] ?? null) ? $payload['label'] : '');
         if ($label === '') {
-            $label = 'Passkey';
+            $label = TrustedDeviceService::summarizeUserAgent($request->headers->get('User-Agent')) ?? 'Passkey';
         }
         $label = mb_substr($label, 0, 100);
 

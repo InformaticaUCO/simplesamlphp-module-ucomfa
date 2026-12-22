@@ -15,6 +15,8 @@ use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
+use SimpleSAML\Test\Module\ucomfa\Support\PasskeyAttestation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -203,6 +205,30 @@ final class WebAuthnApiControllerTest extends MfaTestCase
         ));
         $this->assertSame(Response::HTTP_TOO_MANY_REQUESTS, $lockedResp->getStatusCode());
         $this->assertFalse($services->reauth($session)->isRecentlyVerified('bob'));
+    }
+
+
+    public function testPasskeyWithoutLabelIsNamedAfterTheUserAgent(): void
+    {
+        $services = $this->createServices(sspConfig: $this->loadSspConfig());
+        $session = Session::getSessionFromRequest();
+        $auth = $this->createStub(Simple::class);
+        $auth->method('isAuthenticated')->willReturn(true);
+        $auth->method('getAttributes')->willReturn(['uid' => ['alice']]);
+        $controller = new WebAuthnApiController($services, $session, $auth);
+        $request = static fn (array $body): Request => Request::create('/api', 'POST', server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_CSRF_TOKEN' => $services->csrf($session)->token('portal'),
+            'HTTP_USER_AGENT' => 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0 Safari/537.36',
+        ], content: (string) json_encode($body));
+        $options = $this->decodeJsonResponse($controller->registerOptions($request([])));
+
+        $controller->registerVerify($request([
+            'label' => '',
+            'credential' => PasskeyAttestation::credential($options, 'cred-ua', Es256KeyPair::generate()),
+        ]));
+
+        $this->assertSame('Chrome on Linux', $services->repository->listWebAuthnCredentials('alice')[0]->label);
     }
 
 
