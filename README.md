@@ -254,7 +254,7 @@ tests/e2e/sandbox.sh
 vendor/bin/sandbox down
 ```
 
-The Playwright tests need Node 20+ and Google Chrome. They reset the MFA of the sandbox user `employee`, so they can be repeated on a running sandbox.
+The Playwright tests need Node 20+ and Google Chrome. They reset the MFA of the sandbox users `employee` and `hostile`, so they can be repeated on a running sandbox.
 
 A sandbox database left by an earlier version of the module is not converted: remove it with `vendor/bin/sandbox down -v` before `up`.
 
