@@ -206,6 +206,7 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
         $this->laptop->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', [
             'authority' => self::IDP_AUTH,
             'authnInstant' => self::NOW,
+            'verifiedAt' => time(),
             'expires' => time() + 60,
         ]);
         $this->laptop->setData('ucomfa:reauth', 'alice', time());

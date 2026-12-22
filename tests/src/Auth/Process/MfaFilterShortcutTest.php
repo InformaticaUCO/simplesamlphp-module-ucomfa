@@ -21,6 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 use function base64_encode;
 use function count;
 use function implode;
+use function time;
 
 /** What the trusted-device cookie and the session mark, which only skip the second factor, may not do. */
 final class MfaFilterShortcutTest extends MfaTestCase
@@ -117,15 +118,31 @@ final class MfaFilterShortcutTest extends MfaTestCase
     }
 
 
-    public function testPasswordChangeEndsTheSessionMark(): void
+    public function testPasswordChangeEndsTheSessionMarksVerifiedBefore(): void
+    {
+        $verified = self::LOGIN_TIME + 100;
+        $this->useConfig([
+            'password_changed_attribute' => 'pwdChanged',
+            'session_mfa_lifetime' => 100 * 365 * 86400,
+        ]);
+        $this->services->sessionMark($this->session)->record($this->state(), 'alice', $verified);
+
+        $this->assertAccepted($this->state(changed: [(string) $verified]));
+        $this->assertChallenged($this->state(changed: [(string) ($verified + 1)]));
+        // attribute.policy 'merge' of ldap:AttributeAddFromLDAP keeps the value of the login next to the fresh one
+        $this->assertChallenged($this->state(changed: ['1600000000', (string) ($verified + 1)]));
+    }
+
+
+    public function testASessionOpenSinceBeforeThePasswordChangeIsChallengedOnlyOnce(): void
     {
         $this->useConfig(['password_changed_attribute' => 'pwdChanged']);
-        $this->verifyWithTotp($this->state());
+        $state = $this->state(changed: [(string) (self::LOGIN_TIME + 1)]);
+        $this->assertChallenged($state);
 
-        $this->assertAccepted($this->state(changed: [(string) self::LOGIN_TIME]));
-        $this->assertChallenged($this->state(changed: [(string) (self::LOGIN_TIME + 1)]));
-        // attribute.policy 'merge' of ldap:AttributeAddFromLDAP keeps the value of the login next to the fresh one
-        $this->assertChallenged($this->state(changed: ['1600000000', (string) (self::LOGIN_TIME + 1)]));
+        $this->verifyWithTotp($state);
+
+        $this->assertAccepted($state);
     }
 
 
@@ -183,17 +200,17 @@ final class MfaFilterShortcutTest extends MfaTestCase
     /**
      * @return array<string, array{list<string>}>
      */
-    public static function unusableDates(): array
+    public static function missingDates(): array
     {
-        return ['missing' => [[]], 'GeneralizedTime' => [['20991231235959Z']], 'empty' => [['']]];
+        return ['missing' => [[]], 'empty' => [['']]];
     }
 
 
     /**
      * @param list<string> $changed
      */
-    #[DataProvider('unusableDates')]
-    public function testUnusableDateInvalidatesNothingButIsLogged(array $changed): void
+    #[DataProvider('missingDates')]
+    public function testMissingDateInvalidatesNothingButIsLogged(array $changed): void
     {
         $this->useConfig(['password_changed_attribute' => 'pwdChanged']);
         $this->verifyWithTotp($this->state());
@@ -205,6 +222,53 @@ final class MfaFilterShortcutTest extends MfaTestCase
         $request = $this->trustedDevice();
         $log = $this->captureLog(fn () => $this->assertAccepted($this->state(changed: $changed), $request));
         $this->assertStringContainsString('pwdChanged', $log);
+    }
+
+
+    /**
+     * @return array<string, array{list<mixed>}>
+     */
+    public static function malformedDates(): array
+    {
+        return [
+            'GeneralizedTime' => [['20200101000000Z']],
+            'negative' => [['-1']],
+            'too long for an integer' => [['99999999999999999999']],
+            'not a string' => [[1.5]],
+            'next to a valid one' => [['1600000000', '20200101000000Z']],
+        ];
+    }
+
+
+    /**
+     * @param list<mixed> $changed
+     */
+    #[DataProvider('malformedDates')]
+    public function testMalformedDateRefusesTheShortcutsAndIsLogged(array $changed): void
+    {
+        $this->useConfig(['password_changed_attribute' => 'pwdChanged']);
+        $this->verifyWithTotp($this->state());
+
+        $log = $this->captureLog(fn () => $this->assertChallenged($this->state(changed: $changed)));
+        $this->assertStringContainsString('pwdChanged', $log);
+
+        $this->session->deleteData(MfaFilter::SESSION_MFA_TYPE, 'alice');
+        $request = $this->trustedDevice();
+        $this->assertChallenged($this->state(changed: $changed), $request);
+        // The factors still work
+        $this->services->repository->saveTotp('alice', $this->services->totp->encryptSecret($this->secret));
+        $this->verifyWithTotp($this->state(changed: $changed));
+    }
+
+
+    public function testIntegerDateIsAccepted(): void
+    {
+        $this->useConfig(['password_changed_attribute' => 'pwdChanged']);
+        $this->verifyWithTotp($this->state());
+
+        $log = $this->captureLog(fn () => $this->assertAccepted($this->state(changed: [self::LOGIN_TIME])));
+        $this->assertStringNotContainsString('ucomfa', $log);
+        $this->assertChallenged($this->state(changed: [time() + 60]));
     }
 
 
@@ -243,7 +307,7 @@ final class MfaFilterShortcutTest extends MfaTestCase
 
     /**
      * @param list<string> $contexts
-     * @param list<string> $changed
+     * @param list<mixed> $changed
      * @return array<string, mixed>
      */
     private function state(array $contexts = [], array $changed = []): array

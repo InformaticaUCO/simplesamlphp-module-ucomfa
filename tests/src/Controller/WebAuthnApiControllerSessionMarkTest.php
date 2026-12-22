@@ -103,8 +103,9 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
             'Attributes' => ['uid' => ['alice'], 'pwdChanged' => ['1700000001']],
             'Source' => ['auth' => self::IDP_AUTH],
         ];
-        $this->services->sessionMark($this->session)->record($state, 'alice');
-        $this->assertFalse($this->services->sessionMark($this->session)->isSatisfiedBy($state, 'alice'));
+        $marks = $this->services->sessionMark($this->session);
+        $marks->record($state, 'alice', 1700000000);
+        $this->assertFalse($marks->isSatisfiedBy($state, 'alice', 1700000000));
 
         $this->loginSession($this->session, self::IDP_AUTH, 1700000002);
         $response = $this->authVerify(State::saveState($state, MfaFilter::STAGE_VERIFY), $key);
