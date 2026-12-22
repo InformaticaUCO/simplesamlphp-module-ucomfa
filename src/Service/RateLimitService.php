@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Service;
 
+use Psr\Log\AbstractLogger;
+use RuntimeException;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
+use Stringable;
 use Symfony\Component\Cache\Adapter\PdoAdapter;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\PdoStore;
@@ -14,6 +17,7 @@ use Symfony\Component\RateLimiter\LimiterInterface;
 use Symfony\Component\RateLimiter\RateLimit;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\CacheStorage;
+use Throwable;
 
 use function array_map;
 use function hash;
@@ -90,7 +94,23 @@ final class RateLimitService
      */
     public static function cacheAdapter(array $connection, string $table): PdoAdapter
     {
-        return new PdoAdapter($connection['dsn'], '', 0, ['db_table' => $table] + self::credentials($connection));
+        $cache = new PdoAdapter($connection['dsn'], '', 0, ['db_table' => $table] + self::credentials($connection));
+        // The cache only logs its errors, and an attempt that is not counted must not be accepted
+        $cache->setLogger(new class extends AbstractLogger {
+            /**
+             * @param array<mixed> $context
+             */
+            public function log(mixed $level, string|Stringable $message, array $context = []): never
+            {
+                $cause = $context['exception'] ?? null;
+                throw new RuntimeException(
+                    'ucomfa: the rate limiter cannot use its table',
+                    previous: $cause instanceof Throwable ? $cause : null,
+                );
+            }
+        });
+
+        return $cache;
     }
 
 

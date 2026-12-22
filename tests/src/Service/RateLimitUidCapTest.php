@@ -11,7 +11,9 @@ final class RateLimitUidCapTest extends MfaTestCase
 {
     public function testSameUserSharesTheBudgetAcrossSourceAddresses(): void
     {
-        $rl = $this->createServices()->rateLimits;
+        $services = $this->createServices();
+        $services->repository->hasAnyMethod('alice');
+        $rl = $services->rateLimits;
 
         for ($i = 0; $i < 5; $i++) {
             $this->assertNotNull($rl->attempt('alice'));

@@ -28,7 +28,9 @@ final class RateLimitServiceTest extends MfaTestCase
 
     public function testLocksAfterMaxAttemptsAndUnlocksAfterTheWindow(): void
     {
-        $rl = $this->createServices()->rateLimits;
+        $services = $this->createServices();
+        $services->repository->hasAnyMethod('alice');
+        $rl = $services->rateLimits;
 
         for ($i = 1; $i <= 4; $i++) {
             $this->assertSame(5 - $i, $rl->attempt('alice')?->getRemainingTokens(), 'attempt ' . $i);

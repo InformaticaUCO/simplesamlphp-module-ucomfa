@@ -200,6 +200,9 @@ final class RateLimitServiceSecurityTest extends MfaTestCase
         ], '[ARRAY]'));
         $sspConfig ??= $this->loadSspConfig();
 
-        return (new MfaServiceFactory($config, Database::getInstance($sspConfig)))->rateLimits;
+        $services = new MfaServiceFactory($config, Database::getInstance($sspConfig));
+        $services->repository->hasAnyMethod('alice');
+
+        return $services->rateLimits;
     }
 }

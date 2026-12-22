@@ -79,7 +79,9 @@ When two of these conflict, the earlier one wins.
 1. No path lets one person authenticate as another.
 2. No path reaches a service without MFA where policy or the SP requires it.
 3. Every failure — database down, decryption failure, missing attribute,
-   rate-limiter error — refuses the login. Never fail open.
+   rate-limiter error — refuses the login. Never fail open. An attempt that cannot
+   be counted is an error too: the counts live in a cache, which by itself would
+   ignore a failed read or write (`DatabaseFailureTest`).
 4. Factors are independent: adding, replacing or recovering a factor requires a
    factor, not just the password (REFEDS §3.2).
 5. A password change invalidates shortcuts, never factors. A remembered-device
