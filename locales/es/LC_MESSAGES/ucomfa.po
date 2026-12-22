@@ -379,6 +379,9 @@ msgstr "Códigos de recuperación"
 msgid "Recovery code"
 msgstr "Código de recuperación"
 
+msgid "Recovery codes are generated when you set up your first Passkey or authenticator app."
+msgstr "Los códigos de recuperación se generan al configurar tu primera Passkey o aplicación autenticadora."
+
 msgid "Recovery codes were regenerated"
 msgstr "Se han generado códigos de recuperación nuevos"
 

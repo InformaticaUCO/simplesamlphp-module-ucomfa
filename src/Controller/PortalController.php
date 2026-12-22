@@ -261,7 +261,7 @@ final class PortalController
         [$uid, , $mail] = $this->resolveUserIdentity($auth);
         $csrf = $this->services->csrf($this->session);
         $hasMfa = $this->services->repository->hasAnyMethod($uid);
-        $reauthValid = !$hasMfa || $this->services->reauth($this->session)->isRecentlyVerified($uid);
+        $reauthValid = $this->services->reauth($this->session)->isRecentlyVerified($uid);
 
         $freshCodes = $this->session->getData(self::SESSION_FRESH_CODES, $uid);
         $codesList = is_array($freshCodes) ? array_values($freshCodes) : null;
@@ -280,6 +280,18 @@ final class PortalController
                 }
 
                 return $this->renderRecoveryCodes($uid, $codesList, $reauthValid, $errorMessage)
+                    ->setStatusCode(Response::HTTP_FORBIDDEN);
+            }
+
+            if (!$hasMfa) {
+                $errorMessage = Translate::noop(
+                    'Recovery codes are generated when you set up your first Passkey or authenticator app.',
+                );
+                if ($isJson) {
+                    return new JsonResponse(['error' => $errorMessage], Response::HTTP_FORBIDDEN);
+                }
+
+                return $this->renderRecoveryCodes($uid, null, $reauthValid, null)
                     ->setStatusCode(Response::HTTP_FORBIDDEN);
             }
 
@@ -346,7 +358,7 @@ final class PortalController
             case 'passkey':
                 $credId = (int) $id;
                 if ($credId > 0 && $this->services->repository->deleteWebAuthnCredential($credId, $uid)) {
-                    $this->services->repository->deleteRecoveryCodesIfNoMethod($uid);
+                    $this->services->repository->cleanUpAfterMethodRemoval($uid);
                     $this->services->repository->audit($uid, $uid, 'passkey_removed', (string) $credId, $ip);
                     $this->services->notifier->notify($mail, $uid, 'passkey_removed');
                     $this->setFlash('success', Translate::noop('Passkey removed.'));
@@ -355,7 +367,7 @@ final class PortalController
 
             case 'totp':
                 if ($this->services->repository->deleteTotp($uid)) {
-                    $this->services->repository->deleteRecoveryCodesIfNoMethod($uid);
+                    $this->services->repository->cleanUpAfterMethodRemoval($uid);
                     $this->services->repository->audit($uid, $uid, 'totp_disabled', null, $ip);
                     $this->services->notifier->notify($mail, $uid, 'totp_disabled');
                     $this->setFlash('success', Translate::noop('Authenticator app (TOTP) disabled.'));
@@ -428,6 +440,7 @@ final class PortalController
         $t->data['organization'] = $this->services->config->organization;
         $t->data['freshCodes'] = $freshCodes;
         $t->data['unusedCount'] = $this->services->repository->countRecoveryCodes($uid);
+        $t->data['hasMfa'] = $this->services->repository->hasAnyMethod($uid);
         $t->data['reauthValid'] = $reauthValid;
         $t->data['isInitial'] = $isInitial;
         $t->data['errorMessage'] = $errorMessage;

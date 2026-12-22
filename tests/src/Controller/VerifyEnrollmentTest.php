@@ -283,6 +283,30 @@ final class VerifyEnrollmentTest extends MfaTestCase
     }
 
 
+    public function testTotpEnrollmentInvalidatesLeftoverCodesAndTrustedDevices(): void
+    {
+        [$oldCodes, $oldDevice] = $this->seedLeftovers();
+        $stateId = $this->pendingLogin();
+        $secret = $this->pendingSecret($stateId);
+
+        $this->verify()->index($this->enrollTotp($stateId, TOTP::createFromSecret($secret)->now()));
+
+        $this->assertLeftoversAreUseless($stateId, $oldCodes, $oldDevice);
+    }
+
+
+    public function testPasskeyEnrollmentInvalidatesLeftoverCodesAndTrustedDevices(): void
+    {
+        [$oldCodes, $oldDevice] = $this->seedLeftovers();
+        $stateId = $this->pendingLogin();
+
+        $response = $this->passkeyVerify($stateId, $this->grantedOptions($stateId));
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $this->assertLeftoversAreUseless($stateId, $oldCodes, $oldDevice);
+    }
+
+
     public function testPasskeyEnrollmentNeedsTheVerifyCsrfToken(): void
     {
         $stateId = $this->pendingLogin();
@@ -351,7 +375,37 @@ final class VerifyEnrollmentTest extends MfaTestCase
     }
 
 
-    private function pendingLogin(): string
+    /**
+     * @return array{list<string>, \Symfony\Component\HttpFoundation\Request} Codes and a request with the cookie
+     */
+    private function seedLeftovers(): array
+    {
+        $codes = $this->services->recoveryCodes->generateForUser('alice');
+        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
+        $this->assertNotNull($cookie);
+
+        return [$codes, new Request(cookies: [$cookie->getName() => $cookie->getValue()])];
+    }
+
+
+    /**
+     * @param list<string> $oldCodes
+     */
+    private function assertLeftoversAreUseless(string $stateId, array $oldCodes, Request $oldDevice): void
+    {
+        $page = $this->verify()->index($this->get($stateId));
+        $this->assertInstanceOf(Template::class, $page);
+        $this->assertCount(10, $this->arr($page->data['enrolledCodes'] ?? null));
+        $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
+        $this->assertFalse($this->services->recoveryCodes->verifyAndConsume('alice', $oldCodes[0]));
+
+        // A later login with the old cookie must be challenged
+        $this->loginSession($this->session, self::IDP_AUTH, 1700000500);
+        $this->pendingLogin($oldDevice);
+    }
+
+
+    private function pendingLogin(?Request $request = null): string
     {
         $redirects = [];
         $cfg = [];
@@ -359,7 +413,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
         $filter->setTestDoubles(
             services: $this->services,
             session: $this->session,
-            request: new Request(),
+            request: $request ?? new Request(),
             redirectHandler: static function (string $url) use (&$redirects): void {
                 $redirects[] = $url;
             },

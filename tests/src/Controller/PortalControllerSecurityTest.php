@@ -240,10 +240,12 @@ final class PortalControllerSecurityTest extends MfaTestCase
     }
 
 
-    public function testRevokingTheLastTotpDeletesTheRecoveryCodes(): void
+    public function testRevokingTheLastTotpDeletesTheRecoveryCodesAndTrustedDevices(): void
     {
         $this->services->repository->saveTotp('alice', 'enc');
         $this->services->recoveryCodes->generateForUser('alice');
+        $this->seedDevice('alice', 'da1');
+        $this->seedDevice('bob', 'db1');
         $this->services->recoveryCodes->generateForUser('bob');
         $this->verified();
 
@@ -252,34 +254,44 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->assertFalse($this->services->repository->hasAnyMethod('alice'));
         $this->assertSame(0, $this->services->repository->countRecoveryCodes('alice'));
         $this->assertSame(10, $this->services->repository->countRecoveryCodes('bob'));
+        $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
+        $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('bob', 1700000000));
     }
 
 
-    public function testRevokingTheLastPasskeyDeletesTheRecoveryCodes(): void
+    public function testRevokingTheLastPasskeyDeletesTheRecoveryCodesAndTrustedDevices(): void
     {
         $first = $this->seedPasskey('alice', 'cred-a');
         $this->services->recoveryCodes->generateForUser('alice');
+        $this->seedDevice('alice', 'da1');
         $this->verified();
 
         $this->controller->revoke($this->post(), 'passkey', (string) $first);
 
         $this->assertSame(0, $this->services->repository->countRecoveryCodes('alice'));
+        $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
     }
 
 
-    public function testRevokingAMethodWhileAnotherRemainsKeepsTheRecoveryCodes(): void
+    public function testRevokingAMethodWhileAnotherRemainsKeepsTheCodesButNotTheTrustedDevices(): void
     {
         $this->services->repository->saveTotp('alice', 'enc');
         $passkey = $this->seedPasskey('alice', 'cred-a');
         $this->services->recoveryCodes->generateForUser('alice');
+        $this->seedDevice('alice', 'da1');
         $this->verified();
 
         $this->controller->revoke($this->post(), 'passkey', (string) $passkey);
         $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
+        $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
 
         $this->seedPasskey('alice', 'cred-b');
+        $this->seedDevice('alice', 'da2');
+        $this->seedDevice('bob', 'db1');
         $this->controller->revoke($this->post(), 'totp');
         $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
+        $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
+        $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('bob', 1700000000));
     }
 
 
@@ -490,9 +502,26 @@ final class PortalControllerSecurityTest extends MfaTestCase
     }
 
 
-    public function testTotpSetupDoesNotRegenerateRecoveryCodesWhenAlreadyPresent(): void
+    public function testFirstTotpReplacesLeftoverRecoveryCodesAndTrustedDevices(): void
     {
+        $old = $this->services->recoveryCodes->generateForUser('alice');
+        $this->seedDevice('alice', 'da1');
+        $secret = $this->startSetup();
+
+        $data = $this->json($this->controller->totpSetup($this->jsonPost(TOTP::createFromSecret($secret)->now())));
+
+        $this->assertCount(10, $this->arr($data['recoveryCodes']));
+        $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
+        $this->assertFalse($this->services->recoveryCodes->verifyAndConsume('alice', $old[0]));
+        $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
+    }
+
+
+    public function testTotpAsASecondMethodKeepsTheRecoveryCodesAndTrustedDevices(): void
+    {
+        $this->seedPasskey('alice', 'cred-a');
         $this->services->repository->replaceRecoveryCodes('alice', ['h1', 'h2']);
+        $this->seedDevice('alice', 'da1');
         $this->verified();
         $secret = $this->startSetup();
 
@@ -500,6 +529,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
 
         $this->assertNull($data['recoveryCodes']);
         $this->assertSame(2, $this->services->repository->countRecoveryCodes('alice'));
+        $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
     }
 
 
@@ -537,6 +567,41 @@ final class PortalControllerSecurityTest extends MfaTestCase
         );
         $this->assertFalse($this->services->recoveryCodes->verifyAndConsume('alice', $old[0]));
         $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
+    }
+
+
+    public function testRecoveryCodesAreRefusedWithoutAnyMethod(): void
+    {
+        $page = $this->controller->recoveryCodes($this->post());
+        $json = $this->controller->recoveryCodes($this->jsonPost(''));
+
+        $this->assertSame(Response::HTTP_FORBIDDEN, $page->getStatusCode());
+        $this->assertNull($this->data($page)['freshCodes']);
+        $this->assertSame(Response::HTTP_FORBIDDEN, $json->getStatusCode());
+        $this->assertSame(['error'], \array_keys($this->json($json)));
+        $this->assertSame(0, $this->services->repository->countRecoveryCodes('alice'));
+        $this->assertSame([], $this->actions());
+        $this->assertSame([], $this->notifications);
+    }
+
+
+    public function testRecoveryCodesAreOnlyOfferedWithAMethod(): void
+    {
+        $portal = $this->controller->index(new Request());
+        $codes = $this->controller->recoveryCodes(new Request());
+        $this->assertInstanceOf(Template::class, $portal);
+        $this->assertInstanceOf(Template::class, $codes);
+        $this->assertStringNotContainsString('id="ucomfa-regenerate-codes-btn"', $portal->getContents());
+        $this->assertStringNotContainsString('Generate 10 new recovery codes', $codes->getContents());
+
+        $this->services->repository->saveTotp('alice', 'enc');
+        $this->verified();
+        $portal = $this->controller->index(new Request());
+        $codes = $this->controller->recoveryCodes(new Request());
+        $this->assertInstanceOf(Template::class, $portal);
+        $this->assertInstanceOf(Template::class, $codes);
+        $this->assertStringContainsString('id="ucomfa-regenerate-codes-btn"', $portal->getContents());
+        $this->assertStringContainsString('Generate 10 new recovery codes', $codes->getContents());
     }
 
 

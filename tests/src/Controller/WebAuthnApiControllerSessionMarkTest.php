@@ -150,6 +150,37 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
     }
 
 
+    public function testTheFirstPasskeyReplacesLeftoverRecoveryCodesAndTrustedDevices(): void
+    {
+        $old = $this->services->recoveryCodes->generateForUser('alice');
+        $this->services->repository->insertTrustedDevice('alice', 'da1', null, null, 4102444800);
+
+        $data = $this->json($this->registerPasskey());
+
+        $this->assertIsArray($data['recoveryCodes'] ?? null);
+        $this->assertCount(10, $data['recoveryCodes']);
+        $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
+        $this->assertFalse($this->services->recoveryCodes->verifyAndConsume('alice', $old[0]));
+        $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice'));
+    }
+
+
+    public function testAPasskeyAsASecondMethodKeepsTheRecoveryCodesAndTrustedDevices(): void
+    {
+        $this->services->repository->saveTotp('alice', 'enc');
+        $codes = $this->services->recoveryCodes->generateForUser('alice');
+        $this->services->repository->insertTrustedDevice('alice', 'da1', null, null, 4102444800);
+        $this->services->reauth($this->session)->markVerified('alice');
+
+        $data = $this->json($this->registerPasskey());
+
+        $this->assertSame('ok', $data['status'] ?? null);
+        $this->assertNull($data['recoveryCodes']);
+        $this->assertTrue($this->services->recoveryCodes->verifyAndConsume('alice', $codes[0]));
+        $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('alice'));
+    }
+
+
     public function testRegisteringAPasskeyInThePortalNeverCompletesAPendingLogin(): void
     {
         $stateId = $this->saveIdpState([MfaFilter::STATE_ENROLLMENT_REQUIRED => true]);
