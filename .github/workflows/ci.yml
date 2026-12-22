@@ -77,6 +77,63 @@ jobs:
       - name: Run PHPUnit
         run: vendor/bin/phpunit
 
+  databases:
+    name: Parallel requests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: MariaDB
+            image: mariadb:11
+            port: 3306
+            dsn: mysql:host=127.0.0.1;port=3306;dbname=mfa
+            health: healthcheck.sh --connect --innodb_initialized
+          - name: PostgreSQL
+            image: postgres:17-alpine
+            port: 5432
+            dsn: pgsql:host=127.0.0.1;port=5432;dbname=mfa
+            health: pg_isready -h 127.0.0.1
+    services:
+      database:
+        image: ${{ matrix.image }}
+        env:
+          MARIADB_DATABASE: mfa
+          MARIADB_USER: mfa
+          MARIADB_PASSWORD: mfapass
+          MARIADB_RANDOM_ROOT_PASSWORD: '1'
+          POSTGRES_DB: mfa
+          POSTGRES_USER: mfa
+          POSTGRES_PASSWORD: mfapass
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        options: >-
+          --health-cmd "${{ matrix.health }}"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+
+    steps:
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # v2.41.0
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, dom, intl, json, ldap, mbstring, openssl, pdo, pdo_mysql, pdo_pgsql, sodium, xml
+          tools: composer:2.11.4
+          coverage: none
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install Composer dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Run the concurrency tests
+        env:
+          UCOMFA_TEST_DSN: ${{ matrix.dsn }}
+          UCOMFA_TEST_USERNAME: mfa
+          UCOMFA_TEST_PASSWORD: mfapass
+        run: vendor/bin/phpunit --filter ConcurrencyTest
+
   e2e:
     name: Sandbox
     runs-on: ubuntu-latest
