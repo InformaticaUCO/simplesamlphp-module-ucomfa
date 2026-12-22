@@ -43,6 +43,8 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
     private const array FORGED_ATTRS = ['uid' => ['alice'], 'role' => ['forged']];
 
 
+    private Configuration $sspConfig;
+
     private MfaServiceFactory $services;
 
     private Session $session;
@@ -55,7 +57,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $sspConfig = $this->loadSspConfig();
+        $this->sspConfig = $this->loadSspConfig();
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([
             'admin' => ['core:AdminPassword'],
             'bound' => ['ucomfa:Passkey', 'static_users' => ['alice' => self::REAL_ATTRS]],
@@ -68,7 +70,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
             'allowed_origins' => ['http://localhost'],
             'inline_passkey_sources' => ['userpass' => 'bound', 'admin' => 'bound'],
         ]));
-        $this->services = $this->createServices($mfaConfig, $sspConfig);
+        $this->services = $this->createServices($mfaConfig, $this->sspConfig);
         $this->session = Session::getSessionFromRequest();
         $this->controller = new WebAuthnApiController($this->services, $this->session);
         $this->key = $this->storeCredential();
@@ -172,9 +174,45 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
     }
 
 
+    public function testPasswordlessRejectsStatesWithoutAUsableBinding(): void
+    {
+        $cases = [
+            'no UserPass AuthSource' => [['core:AuthSource' => 'admin'], ['admin' => 'bound']],
+            'no bindings' => [[UserPassBase::AUTHID => 'userpass'], []],
+            'bound to a non-Passkey source' => [[UserPassBase::AUTHID => 'userpass'], ['userpass' => 'admin']],
+            'bound to a missing source' => [[UserPassBase::AUTHID => 'userpass'], ['userpass' => 'missing']],
+        ];
+        foreach ($cases as $case => [$state, $inline]) {
+            $this->services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
+                'rp_id' => 'localhost',
+                'allowed_origins' => ['http://localhost'],
+                'inline_passkey_sources' => $inline,
+            ])), $this->sspConfig);
+            $this->controller = new WebAuthnApiController($this->services, $this->session);
+            $authStateId = State::saveState($state, UserPassBase::STAGEID);
+            $options = $this->services->webAuthn->createAuthenticationOptionsJson(Request::create('/api'));
+            $this->session->setData('ucomfa:webauthn_options', 'pwdless:' . $authStateId, $options, 300);
+
+            $responses = [
+                $this->controller->passwordlessOptions($this->request(['authStateId' => $authStateId])),
+                $this->controller->passwordlessVerify($this->request([
+                    'authStateId' => $authStateId,
+                    'credential' => $this->assertion($options, 1),
+                ])),
+            ];
+
+            foreach ($responses as $response) {
+                $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode(), $case);
+            }
+        }
+        $this->assertSame([], $this->services->repository->queryAuditLog());
+    }
+
+
     public function testPasswordlessVerifyUsesTheConfiguredPasskeyAndIgnoresThePayloadSource(): void
     {
-        $authStateId = $this->inlineState('userpass');
+        $state = ['Attributes' => [], UserPassBase::AUTHID => 'userpass', Passkey::AUTHID_KEY => 'evil'];
+        $authStateId = State::saveState($state, UserPassBase::STAGEID);
         $this->controller->passwordlessOptions($this->request(['authStateId' => $authStateId]));
         $options = $this->session->getData('ucomfa:webauthn_options', 'pwdless:' . $authStateId);
         $this->assertIsString($options);
@@ -189,11 +227,12 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
         $data = json_decode((string) $response->getContent(), true);
         $this->assertIsArray($data);
         $this->assertIsString($data['redirectUrl'] ?? null);
-        $this->assertStringContainsString('ucomfa/passkey/complete-inline', $data['redirectUrl']);
-        $state = State::loadState($authStateId, UserPassBase::STAGEID);
+        $this->assertStringContainsString('ucomfa/passkey/login', $data['redirectUrl']);
+        $this->assertStringContainsString('complete=1', $data['redirectUrl']);
+        $state = State::loadState($authStateId, Passkey::STAGE_LOGIN);
         $this->assertSame('alice', $state[PasskeyLoginController::STATE_VERIFIED_UID] ?? null);
         $this->assertSame(self::REAL_ATTRS, $state[PasskeyLoginController::STATE_VERIFIED_ATTRS] ?? null);
-        $this->assertNotSame('evil', $state[Passkey::AUTHID_KEY] ?? null);
+        $this->assertSame('bound', $state[Passkey::AUTHID_KEY] ?? null);
         $this->assertSame(1, $this->storedCounter());
     }
 

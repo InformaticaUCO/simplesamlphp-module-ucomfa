@@ -180,20 +180,12 @@ final class WebAuthnService
     }
 
 
-    public function extractCredentialIdFromResponse(string $responseJson): string
-    {
-        $credential = $this->serializer->deserialize($responseJson, PublicKeyCredential::class, 'json');
-
-        return $credential->rawId;
-    }
-
-
     public function verifyAuthentication(
         string $responseJson,
         string $optionsJson,
         string $storedRecordJson,
         Request $request,
-        ?string $expectedUserHandle = null,
+        string $userHandle,
     ): CredentialRecord {
         $options = $this->serializer->deserialize($optionsJson, PublicKeyCredentialRequestOptions::class, 'json');
         $credential = $this->serializer->deserialize($responseJson, PublicKeyCredential::class, 'json');
@@ -204,7 +196,6 @@ final class WebAuthnService
         }
 
         $record = $this->deserializeCredentialRecord($storedRecordJson);
-        $userHandle = $expectedUserHandle ?? $response->userHandle ?? $record->userHandle;
 
         $factory = new CeremonyStepManagerFactory();
         $factory->setAllowedOrigins($this->resolveAllowedOrigins($request));

@@ -8,12 +8,10 @@ use RuntimeException;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error\BadRequest;
 use SimpleSAML\HTTP\RunnableResponse;
-use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
-use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\XHTML\Template;
@@ -68,6 +66,7 @@ final class PasskeyLoginControllerSecurityTest extends MfaTestCase
             [PasskeyLoginController::STATE_VERIFIED_ATTRS => ['uid' => ['alice']]],
             [PasskeyLoginController::STATE_VERIFIED_UID => '', PasskeyLoginController::STATE_VERIFIED_ATTRS => []],
             [PasskeyLoginController::STATE_VERIFIED_UID => 42, PasskeyLoginController::STATE_VERIFIED_ATTRS => []],
+            [PasskeyLoginController::STATE_VERIFIED_UID => 'alice', PasskeyLoginController::STATE_VERIFIED_ATTRS => 'x'],
         ];
         foreach ($incomplete as $state) {
             $this->state = $state;
@@ -77,41 +76,16 @@ final class PasskeyLoginControllerSecurityTest extends MfaTestCase
     }
 
 
-    public function testIndexAndCompleteInlineRequireAuthState(): void
+    public function testIndexRequiresAuthState(): void
     {
         $controller = $this->controller();
 
-        foreach (['index', 'completeInline'] as $action) {
-            foreach ([new Request(), new Request(query: ['AuthState' => ''])] as $request) {
-                try {
-                    $controller->$action($request);
-                    self::fail('Expected BadRequest from ' . $action);
-                } catch (BadRequest) {
-                    $this->addToAssertionCount(1);
-                }
-            }
-        }
-    }
-
-
-    public function testCompleteInlineRejectsStatesWithoutAFullyVerifiedPasskey(): void
-    {
-        $incomplete = [
-            [],
-            [PasskeyLoginController::STATE_VERIFIED_UID => 'alice'],
-            [PasskeyLoginController::STATE_VERIFIED_ATTRS => ['uid' => ['alice']]],
-            [PasskeyLoginController::STATE_VERIFIED_UID => '', PasskeyLoginController::STATE_VERIFIED_ATTRS => []],
-            [PasskeyLoginController::STATE_VERIFIED_UID => 42, PasskeyLoginController::STATE_VERIFIED_ATTRS => []],
-            [PasskeyLoginController::STATE_VERIFIED_UID => 'alice', PasskeyLoginController::STATE_VERIFIED_ATTRS => 'x'],
-        ];
-        foreach ($incomplete as $state) {
-            $this->state = $state + [UserPassBase::AUTHID => 'userpass'];
+        foreach ([new Request(), new Request(query: ['AuthState' => ''])] as $request) {
             try {
-                $this->controller()->completeInline(new Request(query: ['AuthState' => 'a']));
+                $controller->index($request);
                 self::fail('Expected BadRequest');
             } catch (BadRequest) {
-                $this->assertNull(Session::getSessionFromRequest()->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-                $this->assertNull(Session::getSessionFromRequest()->getData('ucomfa:reauth', 'alice'));
+                $this->addToAssertionCount(1);
             }
         }
     }
@@ -146,12 +120,9 @@ final class PasskeyLoginControllerSecurityTest extends MfaTestCase
     {
         return new PasskeyLoginController(
             sspConfig: $this->sspConfig,
-            services: $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
-                'inline_passkey_sources' => ['userpass' => 'passkey'],
-            ])), $this->sspConfig),
+            services: $this->createServices(sspConfig: $this->sspConfig),
             session: Session::getSessionFromRequest(),
             stateLoader: fn (string $id): array => $this->state,
-            inlineStateLoader: fn (string $id): array => $this->state,
         );
     }
 }

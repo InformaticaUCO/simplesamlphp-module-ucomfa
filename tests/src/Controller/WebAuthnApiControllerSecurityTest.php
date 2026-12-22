@@ -410,7 +410,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
             );
             $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
             if ($rawId !== 'cred-a') {
-                $this->assertStringContainsString('Unknown Passkey for user', (string) $response->getContent());
+                $this->assertStringContainsString('Passkey not recognized', (string) $response->getContent());
             }
             $this->assertNull($this->session->getData('ucomfa:webauthn_options', 'reauth:alice'));
         }
@@ -589,7 +589,10 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
 
     public function testPasswordlessOptionsAcceptsPasskeyLoginStateAndBindsChallengeToIt(): void
     {
-        $state = ['Attributes' => []];
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+            'passkey' => ['ucomfa:Passkey', 'static_users' => []],
+        ]), 'authsources.php');
+        $state = ['Attributes' => [], Passkey::AUTHID_KEY => 'passkey'];
         $authStateId = State::saveState($state, Passkey::STAGE_LOGIN);
         $scope = PasskeyLoginController::CSRF_SCOPE;
 
