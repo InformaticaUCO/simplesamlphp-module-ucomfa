@@ -1,0 +1,256 @@
+# Threat model
+
+What this module protects, against whom, and — just as important — what it does
+not protect against. Read it before deploying: several of the properties below
+hold only if the deployment meets the assumptions in section 2.
+
+## 1. Scope and baseline
+
+This document covers **the module**, not any particular deployment. Everything the
+module relies on from its environment is listed in section 2 as an assumption the
+operator must meet.
+
+The baseline for comparison is **an IdP with no MFA at all**. That is the situation
+this module is meant to improve on, and it is the yardstick for every trade-off
+here: a control that closes 90% of a gap is worth having even though 10% remains.
+
+No system is perfect — Google's is not, Microsoft's is not, and this one is not.
+The goal is to make attacks as hard as reasonably possible, and in particular that
+**the module must not let anyone impersonate another person, nor reach a service
+without MFA where MFA applies**. That property is what most of the implementation
+effort went into, and it is the one to protect in any future change.
+
+## 2. Assumptions about the environment
+
+These are the operator's responsibility. If one of them does not hold, the
+corresponding property in section 5 does not hold either.
+
+| Assumption | Why it matters |
+| --- | --- |
+| `rp_id` and `allowed_origins` are set explicitly | Left empty they fall back to the request's `Host` and origin. The browser and the authenticator still bind credentials to the rpId, so this is not a bypass, but a hostname change then invalidates every stored passkey at once and sends users to the recovery paths. |
+| `trustedProxies` is configured in SimpleSAMLphp when behind a reverse proxy | Otherwise `Host` and the client IP are whatever reaches PHP: audit records the proxy's address for everyone, or a forged one. |
+| `uid_attribute` names a canonical directory identifier | The module takes the uid as the directory gives it, trimmed, and compares it with a binary collation: `alice`, `Alice` and `alicé` are different users. With `ldap:Ldap` the value comes from the directory, so this holds. Pointing it at a mail address, or deriving it from what the user typed, breaks it. |
+| `MFA_ENCRYPTION_KEY` is constant and backed up | Losing it makes every stored TOTP secret undecryptable. There is no re-encryption command: rotating the key means re-enrolling every user. |
+| The schema is migrated with an account that may create tables | A partially migrated schema is not a safe state. |
+| Attribute release is governed by the federation and the IdP's own `authproc` | This module asserts an authentication context; it releases no user attributes and makes no decision about which SP may see what. |
+| Accounts are issued with their first factor | See the residual risk in section 7.2. |
+| The password system is not integrated with the IdP | The module cannot observe a password change. If the deployment can publish the time of the last change as an attribute, section 7.3 uses it; otherwise revocation is a procedure, not a mechanism. |
+
+## 3. Assets, in priority order
+
+When two of these conflict, the earlier one wins.
+
+1. **Truthfulness of the assertion.** When the IdP asserts
+   `https://refeds.org/profile/mfa`, it tells every SP in the federation that two
+   factors were verified. A false assertion does not only harm the account
+   attacked: it devalues the claim for every relying party, including other
+   institutions. This is why the module **fails closed** everywhere — if a check
+   cannot be performed, the login is refused rather than allowed through.
+2. **Confidentiality and integrity of enrolment data.** TOTP secrets, recovery
+   code hashes, passkey records, and the knowledge of who has what enrolled.
+   Hence encryption at rest and hashing.
+3. **Availability of login.** Being locked out is real damage, but it is loud,
+   visible and recoverable, whereas a truthfulness failure is silent and
+   retroactive. A targeted lockout is therefore accepted as service damage, not
+   treated as a breach (section 7.4).
+
+## 4. Actors in the model
+
+| Actor | What they are granted |
+| --- | --- |
+| Holds the victim's password | Everything a password gives. This is the attacker MFA exists for, and the module must stop them. |
+| Steals a session or a cookie | A browser session, a trusted-device cookie, or a `StateId` from a URL. Note that a `StateId` is a key into the holder's own session, not a bearer token, so it is useless from another browser. |
+| A helpdesk operator, malicious or compromised | Whatever the delegated panel grants: resetting any account's MFA. See section 7.1. |
+| Can read the database | A backup, a replica, a dump. TOTP secrets are encrypted, recovery codes and device tokens are hashed, and passkey records hold public keys only. What is readable is *who has which methods*, and the audit log, which contains IP addresses. |
+
+**Out of the model**, explicitly:
+
+- **The SimpleSAMLphp administrator** and **anyone who achieves code execution on
+  the IdP**. They own the IdP; the module offers them no guarantee whatsoever, and
+  pretending otherwise would weaken this document.
+- **Vetting the members of the federation.** An SP that holds agreed metadata is a
+  party the federation accepted, and the federation answers for that. An SP can
+  trigger a user's first enrolment by requesting MFA, and can force
+  re-authentication — both accepted. Treating every member as a suspect would
+  defeat the purpose of federating.
+
+## 5. Properties that must always hold
+
+1. No path lets one person authenticate as another.
+2. No path reaches a service without MFA where policy or the SP requires it.
+3. Every failure — database down, decryption failure, missing attribute,
+   rate-limiter error — refuses the login. Never fail open.
+4. Factors are independent: adding, replacing or recovering a factor requires a
+   factor, not just the password (REFEDS §3.2).
+5. A password change invalidates shortcuts, never factors. A remembered-device
+   cookie and a session mark are cached results of an earlier check and must not
+   outlive the password they were granted under; a passkey, a TOTP secret and the
+   recovery codes are the second factor itself. Deleting them because the password
+   changed would turn the compromise of factor one into the removal of factor two,
+   which is the opposite of what MFA is for. An operator may still reset a factor
+   explicitly (section 7.1); what must never happen is an automatic reset as a side
+   effect of a password change.
+6. The assertion means what section 6 says it means, and nothing more.
+
+## 6. What the assertion promises
+
+`https://refeds.org/profile/mfa` is asserted when, in this IdP authentication, the
+user presented a password **and** a second factor (a passkey or a TOTP code), or
+when an earlier authentication in the same IdP session did so and is being reused
+within `session_mfa_lifetime` — which REFEDS §4.2.3.2 permits.
+
+It is **not** asserted on the strength of a remembered-device cookie, because a
+cookie is a challenge bypass and not a factor (see the conformance table below).
+
+Two deliberate exceptions, both the operator's choice:
+
+- `skip_auth_sources` asserts the identifier for the listed AuthSources without
+  checking anything. Listing a source that is not genuinely two factors makes the
+  assertion false; the module cannot detect this.
+- A recovery code used in place of the second factor. Whether a printed code is
+  "something you have" or, once stored next to the password, merely another
+  "something you know", REFEDS §3.1 does not settle. Treat recovery codes as a
+  break-glass path, not as a routine second factor.
+
+## 7. Accepted residual risks
+
+### 7.1 A single helpdesk operator can reset any account
+
+One operator, acting alone, can remove all MFA from any account immediately. A
+reason is mandatory, the action is written to the audit log before anything is
+deleted, and the affected user is notified — but that detects, it does not prevent.
+
+Accepted, because an operator who can already reset passwords holds the full
+impersonation primitive anyway; removing MFA adds no power, and unlike a password
+reset it is audited and notified. Deployments should check one thing: whether the
+operators of this panel are **the same population** as those who reset passwords.
+If the panel is delegated more widely, the set of people who can impersonate grows.
+
+### 7.2 Whoever holds the password enrols the first factor
+
+For an account with no factor yet, whoever has the password enrols their own and
+becomes the legitimate holder of that account's second factor. This is the
+chicken-and-egg problem of every MFA rollout: it can only be closed by issuing the
+password and the enrolment in the same act, which is a property of the account
+issuance process, not of this module. REFEDS §3.2 explicitly permits it ("Initial
+enrolment ... MAY take place subject to authentication by only a single factor").
+
+Two consequences: `notifications.enabled` is not optional in production, since the
+notification is the only detection control; and `required` is preferable to
+`opt-in`, because it closes the window at each user's next login instead of leaving
+it open for years.
+
+### 7.3 A stolen trusted-device cookie skips the second factor
+
+Opt-in per device, fixed term, token rotated on every use (keeping the original
+expiry, so using it never extends it), revocable from the portal, and ignored under
+`ForceAuthn`. The cookie is a bearer token: whoever holds it skips the challenge
+until it expires or is revoked.
+
+Binding it to an IP range or a User-Agent was considered and rejected: the
+User-Agent travels in the same request the cookie is stolen from, and IP filtering
+breaks roaming devices every day for an obstacle an attacker clears by proxying.
+
+What matters instead is what revokes it. A stolen session cookie dies with the
+session; this one outlives the usual remediation, because the password changes in
+the directory and the module never learns of it. Two answers, in order of
+preference:
+
+1. If the deployment publishes the time of the last password change as an
+   attribute, a cookie issued before it stops being accepted, and so does a session
+   mark from an earlier authentication — which also covers the browser that returns
+   to the IdP with SSO still active. The module expects a Unix timestamp and does
+   no format conversion: normalising `pwdChangedTime` or `pwdLastSet` is the job of
+   the authproc filters SimpleSAMLphp already ships, ordered before this one.
+2. Otherwise this is a procedure, not a mechanism: the incident runbook must close
+   an account compromise by revoking trusted devices as well, which the delegated
+   panel already does and audits. A password reset alone does not.
+
+Either way, the factors themselves survive the change — see invariant 5.
+
+### 7.4 A targeted lockout, and what per-user limits do not cover
+
+Exhausting a user's TOTP and recovery-code attempts locks them out for up to a day,
+but it requires their password first: the only two call sites that consume attempts
+need either a `StateId` held in the caller's own session or an authenticated portal
+session. Someone who already holds the password gains nothing but denial, and the
+lockout is audited and notified. Passkey verification consumes no attempts, so it
+keeps working.
+
+Limits are per user and not per IP, by design: a library NAT carries hundreds of
+legitimate people, and an address filter is evaded by a farm of addresses. The cost
+of that choice is that **nothing aggregates**. An attacker holding many harvested
+passwords can spend every account's daily allowance without any single account
+standing out; the attack scales with the number of passwords and the defence does
+not scale at all. The answer is not a tighter limit but a global count of failures
+per window with an alert on it — to get N guesses an attacker must produce N
+failures, wherever they come from, and the baseline of legitimate MFA failures is
+small and stable. The response is human: a mass password reset collapses the
+premise. Recovery codes are not exposed to this at the same order of magnitude;
+the six-digit TOTP is.
+
+### 7.5 The IdP cannot end a session held at a service provider
+
+Ending every session everywhere, as a consumer provider does, is not available in a
+federation. A service provider's session belongs to that provider and lasts as long
+as it says; SAML Single Logout must be started from inside that session or by the
+provider itself, and support for it across a federation is uneven.
+
+The module's reach is therefore: stop granting new authentications, and stop
+honouring the MFA claim. Both work in every browser at once and without enumerating
+anything, because the session mark is re-validated against the database on each
+pass (`SessionMarkService::isSatisfiedBy` checks that the methods and the trusted
+devices it was granted under still exist). Sessions already open at a service
+provider run out their own clock.
+
+Note also that SimpleSAMLphp's default session store is `phpsession`, which the IdP
+cannot enumerate at all; with `store.type = 'sql'` sessions are rows in a key-value
+table keyed by session id, with no index by user. Revoking by reference, as above,
+is what makes that irrelevant.
+
+## 8. REFEDS MFA Profile v2.0 conformance
+
+Status against each normative clause. There is **no official conformance suite for
+this profile**, which is precisely why these claims need to be tests and not prose:
+see the task in section 9.
+
+| Clause | Status |
+| --- | --- |
+| §3.1 two of four factor types | Met for password + passkey and password + TOTP. Recovery codes: see section 6. |
+| §3.2 enrolment under a single factor, then independence | Met: first enrolment needs only the password; adding or replacing a factor needs a recent MFA verification; self-recovery uses an external eID. |
+| §4.2.2.1 assert on General MFA requested | Met. |
+| §4.2.2.2 Phishing-Resistant MFA | `phr` is never asserted; a request for it alone is answered with `NoAuthnContext`. |
+| §4.2.2.3 MUST NOT assert after a bypass | **Not met today.** A login resolved by a trusted-device cookie asserts the identifier, and records a session mark that lets a later SP's request be satisfied from it. Fix pending. Also not met, by the operator's choice, when `skip_auth_sources` lists a source that is not two factors. |
+| §4.2.3.1 step-up to phr | Not applicable. |
+| §4.2.3.2 session reuse | Met: `session_mfa_lifetime`, bound to the AuthSource and `AuthnInstant` of the authentication that verified the factors. |
+| §4.2.4.1 set the time of authentication | Met (SAML `AuthnInstant`). |
+| §4.2.4.2–.3 earliest interactive factor | Met: an existing `AuthnInstant` is kept. |
+| §4.2.4.4 do not advance on passive reuse | Met: the instant is only filled when absent, from the authority's own value, never advanced by a cookie. |
+| §4.2.5 forced authentication | Met: `ForceAuthn` ignores trusted devices and SSO. |
+| §4.2.6 / §4.3 error signalling | Met: second-level `NoAuthnContext`. |
+
+## 9. Maintaining this document
+
+Any change that touches an authentication path updates this file in the same
+commit. A threat model that is six months stale is worse than none, because it
+grants false confidence.
+
+Open tasks arising from this model:
+
+1. Stop asserting the identifier, and stop recording the session mark, on logins
+   resolved by a trusted-device cookie (§4.2.2.3).
+2. Write a conformance suite: one test per normative clause above, named after the
+   clause, so that the table in section 8 is generated from passing tests rather
+   than from somebody's reading of the profile.
+3. Honour the time of the last password change, where the deployment can publish
+   it, in both the session mark and the trusted-device cookie (section 7.3), with a
+   test that the passkey and the TOTP secret survive it (invariant 5).
+4. Count MFA failures globally per window and alert on the count (section 7.4).
+
+## 10. Limits of this document
+
+This model covers the attacks its authors were able to name. The §4.2.2.3 defect
+above was not found by reviewing the code or the tests; it surfaced only when the
+code was read side by side with the normative text of the profile. That is the
+reusable lesson: check the implementation against specifications, not against your
+own intuition about it.

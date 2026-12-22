@@ -5,6 +5,8 @@ Unified, institution- and theme-agnostic Multi-Factor Authentication module for 
 > [!WARNING]
 > **Not production ready.** This module has no release yet and is undergoing a security review. Do not deploy it.
 
+Before deploying, read the [threat model](docs/threat-model.md): what the module protects, what it does not, and the assumptions it makes about your deployment.
+
 ## Features
 
 - **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource with independent LDAP or static user resolution).
