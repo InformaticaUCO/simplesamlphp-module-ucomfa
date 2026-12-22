@@ -71,6 +71,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
     {
         $auth = $this->createStub(Simple::class);
         $auth->method('getAttributes')->willReturn($attributes);
+        $auth->method('getAuthData')->willReturn(MfaConfig::REFEDS_MFA_CONTEXT);
 
         return new AdminController(
             sspConfig: $this->sspConfig,
