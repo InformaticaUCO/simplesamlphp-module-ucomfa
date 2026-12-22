@@ -16,10 +16,8 @@ use SimpleSAML\Utils\EMail;
 use Throwable;
 
 use function dirname;
-use function explode;
 use function is_file;
 use function sprintf;
-use function str_starts_with;
 
 /**
  * Sends MFA security notifications using SimpleSAMLphp's configured mail transport.
@@ -41,8 +39,7 @@ final class MailNotifier implements NotifierInterface
         $from = $this->config->notificationsFrom !== '' ? $this->config->notificationsFrom : null;
 
         try {
-            // An administrator's language says nothing about the account owner's.
-            $translate = $this->translator(str_starts_with($eventCode, 'admin_reset_'));
+            $translate = $this->translator();
             $event = $translate($this->describeEvent($eventCode));
             $subject = sprintf(
                 $translate(Translate::noop('[%s] Security notice: %s')),
@@ -82,20 +79,15 @@ final class MailNotifier implements NotifierInterface
      *
      * @return \Closure(string): string
      */
-    private function translator(bool $useDefaultLanguage): Closure
+    private function translator(): Closure
     {
-        // Ignore the request parameter, which would set the language cookie.
-        $language = new Language(Configuration::getInstance(), false);
-        $default = $language->getDefaultLanguage();
-        $code = $useDefaultLanguage ? $default : $language->getLanguage();
+        // Whoever triggers the event may not be the account owner, so the page's language is not used.
+        $language = (new Language(Configuration::getInstance(), false))->getDefaultLanguage();
+        $file = dirname(__DIR__, 2) . '/locales/' . $language . '/LC_MESSAGES/ucomfa.po';
+        if (is_file($file)) {
+            $po = (new PoLoader())->loadFile($file);
 
-        foreach ([$code, explode('_', $code)[0], $default] as $candidate) {
-            $file = dirname(__DIR__, 2) . '/locales/' . $candidate . '/LC_MESSAGES/ucomfa.po';
-            if (is_file($file)) {
-                $po = (new PoLoader())->loadFile($file);
-
-                return static fn (string $msgid): string => $po->find(null, $msgid)?->getTranslation() ?: $msgid;
-            }
+            return static fn (string $msgid): string => $po->find(null, $msgid)?->getTranslation() ?: $msgid;
         }
 
         return static fn (string $msgid): string => $msgid;

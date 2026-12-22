@@ -43,11 +43,11 @@ final class MailNotifierTest extends MfaTestCase
     }
 
 
-    public function testMailIsWrittenInTheLanguageOfTheUser(): void
+    public function testMailIsWrittenInTheDefaultLanguage(): void
     {
-        $_COOKIE['language'] = 'es';
+        $_COOKIE['language'] = 'en';
 
-        [$subject, $body] = $this->mail('en', 'passkey_added', 'Work laptop');
+        [$subject, $body] = $this->mail('passkey_added', 'Work laptop');
 
         $this->assertSame('[Test University] Aviso de seguridad: Se ha añadido una nueva Passkey', $subject);
         $this->assertStringContainsString(
@@ -63,22 +63,12 @@ final class MailNotifierTest extends MfaTestCase
     }
 
 
-    public function testAdminResetIsWrittenInTheDefaultLanguage(): void
-    {
-        $_COOKIE['language'] = 'en';
-
-        [$subject] = $this->mail('es', 'admin_reset_all');
-
-        $this->assertSame('[Test University] Aviso de seguridad: Un administrador ha reseteado tu MFA', $subject);
-    }
-
-
     /**
      * @return array{string, string} Decoded subject and raw message
      */
-    private function mail(string $defaultLanguage, string $event, string $detail = ''): array
+    private function mail(string $event, string $detail): array
     {
-        $this->loadSspConfig($defaultLanguage, extra: [
+        $this->loadSspConfig('es', extra: [
             'mail.transport.method' => 'sendmail',
             'mail.transport.options' => ['path' => $this->sendmail],
         ]);
