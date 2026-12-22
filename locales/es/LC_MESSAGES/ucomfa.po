@@ -10,6 +10,18 @@ msgstr ""
 msgid "6-digit code from your authenticator app"
 msgstr "Código de 6 dígitos de tu aplicación autenticadora"
 
+msgid "[%s] Security notice: %s"
+msgstr "[%s] Aviso de seguridad: %s"
+
+msgid "A new Passkey was added"
+msgstr "Se ha añadido una nueva Passkey"
+
+msgid "A Passkey was removed"
+msgstr "Se ha eliminado una Passkey"
+
+msgid "A single-use recovery code was used to sign in"
+msgstr "Se ha usado un código de recuperación de un solo uso para iniciar sesión"
+
 msgid "Account"
 msgstr "Cuenta"
 
@@ -46,6 +58,9 @@ msgstr "Añadido"
 msgid "All MFA methods have been disabled."
 msgstr "Se han desactivado todos los métodos MFA."
 
+msgid "All MFA methods were disabled by the user"
+msgstr "Se han desactivado todos los métodos MFA desde tu cuenta"
+
 msgid "Authentication challenge expired"
 msgstr "La verificación ha caducado. Inténtalo de nuevo."
 
@@ -69,6 +84,15 @@ msgstr "Aplicación autenticadora (TOTP) activada correctamente."
 
 msgid "Authenticator app (TOTP) replaced successfully."
 msgstr "Aplicación autenticadora (TOTP) sustituida correctamente."
+
+msgid "Authenticator app (TOTP) was disabled"
+msgstr "Se ha desactivado la aplicación autenticadora (TOTP)"
+
+msgid "Authenticator app (TOTP) was enabled"
+msgstr "Se ha activado la aplicación autenticadora (TOTP)"
+
+msgid "Authenticator app (TOTP) was replaced"
+msgstr "Se ha sustituido la aplicación autenticadora (TOTP)"
 
 msgid "Back"
 msgstr "Volver"
@@ -109,6 +133,9 @@ msgstr "¡Copiados!"
 msgid "Copy codes"
 msgstr "Copiar códigos"
 
+msgid "Details"
+msgstr "Detalles"
+
 msgid "Device"
 msgstr "Dispositivo"
 
@@ -148,6 +175,9 @@ msgstr "La configuración de MFA ya no está disponible. Vuelve a iniciar sesió
 msgid "Enter the 6-digit code shown in your app to activate"
 msgstr "Introduce el código de 6 dígitos que muestra tu aplicación para activarlo"
 
+msgid "Event"
+msgstr "Evento"
+
 msgid "Execute reset"
 msgstr "Ejecutar reseteo"
 
@@ -174,6 +204,9 @@ msgstr "Generar 10 nuevos códigos de recuperación"
 
 msgid "Generated"
 msgstr "Generados"
+
+msgid "Hello %s, there was a security event on your %s MFA account. %s."
+msgstr "Hola, %s. Se ha producido un evento de seguridad en tu cuenta MFA de %s. %s."
 
 msgid "I have saved my recovery codes"
 msgstr "He guardado mis códigos de recuperación"
@@ -228,6 +261,12 @@ msgstr "Estado MFA de %uid%"
 
 msgid "Manage recovery codes"
 msgstr "Gestionar códigos de recuperación"
+
+msgid "MFA was reset by an administrator"
+msgstr "Un administrador ha reseteado tu MFA"
+
+msgid "MFA was revoked via online self-recovery"
+msgstr "Se ha revocado el MFA mediante la autorrevocación en línea"
 
 msgid "Multi-factor authentication required"
 msgstr "Autenticación multifactor obligatoria"
@@ -340,6 +379,9 @@ msgstr "Códigos de recuperación"
 msgid "Recovery code"
 msgstr "Código de recuperación"
 
+msgid "Recovery codes were regenerated"
+msgstr "Se han generado códigos de recuperación nuevos"
+
 msgid "Registration challenge expired"
 msgstr "El registro de la Passkey ha caducado. Inténtalo de nuevo."
 
@@ -451,6 +493,9 @@ msgstr "Solo dispositivos de confianza"
 msgid "Trusted devices revoked."
 msgstr "Dispositivos de confianza revocados."
 
+msgid "Trusted devices were revoked"
+msgstr "Se han revocado los dispositivos de confianza"
+
 msgid "Two-factor authentication"
 msgstr "Autenticación en dos pasos"
 
@@ -480,6 +525,9 @@ msgstr "Usa tu Passkey, Touch ID, Face ID, Windows Hello o llave de seguridad f�
 
 msgid "User identifier (uid)"
 msgstr "Identificador de usuario (uid)"
+
+msgid "Verification was locked after too many failed codes"
+msgstr "Se ha bloqueado la verificación tras demasiados códigos incorrectos"
 
 msgid "Verify"
 msgstr "Verificar"

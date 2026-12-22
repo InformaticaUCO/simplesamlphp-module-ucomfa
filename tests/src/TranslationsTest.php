@@ -20,10 +20,26 @@ final class TranslationsTest extends TestCase
         $partial = (string) file_get_contents($root . '/templates/_js_messages.twig');
         preg_match('/set msgids = \[(.*?)\]/s', $partial, $list);
         preg_match_all("/'([^']+)'/", $list[1] ?? '', $msgids);
-        $this->assertNotEmpty($msgids[1]);
-        $po = (new PoLoader())->loadFile($root . '/locales/es/LC_MESSAGES/ucomfa.po');
+        $this->assertTranslatedToSpanish($msgids[1]);
+    }
 
-        foreach ($msgids[1] as $msgid) {
+
+    public function testEveryNotificationTextIsTranslatedToSpanish(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Service/MailNotifier.php');
+        preg_match_all("/Translate::noop\(\s*'([^']+)'/", $source, $msgids);
+
+        $this->assertTranslatedToSpanish($msgids[1]);
+    }
+
+
+    /** @param array<string> $msgids */
+    private function assertTranslatedToSpanish(array $msgids): void
+    {
+        $this->assertNotEmpty($msgids);
+        $po = (new PoLoader())->loadFile(dirname(__DIR__, 2) . '/locales/es/LC_MESSAGES/ucomfa.po');
+
+        foreach ($msgids as $msgid) {
             $this->assertNotEmpty($po->find(null, $msgid)?->getTranslation(), $msgid);
         }
     }

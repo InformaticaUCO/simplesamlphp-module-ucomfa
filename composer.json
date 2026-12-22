@@ -36,6 +36,7 @@
     "ext-pdo": "*",
     "ext-sodium": "*",
     "bacon/bacon-qr-code": "^3.0",
+    "gettext/gettext": "^5.7",
     "paragonie/constant_time_encoding": "^3.0",
     "psr/clock": "^1.0",
     "simplesamlphp/composer-module-installer": "^1.3",
