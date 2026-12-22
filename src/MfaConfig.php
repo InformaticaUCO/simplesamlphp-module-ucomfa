@@ -6,6 +6,7 @@ namespace SimpleSAML\Module\ucomfa;
 
 use InvalidArgumentException;
 use SimpleSAML\Configuration;
+use SimpleSAML\Error;
 
 use function array_filter;
 use function array_intersect;
@@ -21,7 +22,9 @@ use function is_bool;
 use function is_int;
 use function is_string;
 use function max;
+use function mb_strlen;
 use function preg_match;
+use function sprintf;
 use function str_starts_with;
 use function strlen;
 use function substr;
@@ -39,6 +42,9 @@ final readonly class MfaConfig
     public const string REFEDS_PHR_CONTEXT = 'https://refeds.org/profile/mfa/phr';
 
     public const int PASSWORD_CHANGE_UNKNOWN = PHP_INT_MAX;
+
+    /** Length of the uid columns */
+    public const int MAX_UID_LENGTH = 128;
 
     public const string MODE_OPT_IN = 'opt-in';
 
@@ -280,12 +286,21 @@ final readonly class MfaConfig
      * The user identifier: the first value of uid_attribute, trimmed but otherwise as the directory gives it.
      *
      * @param array<string, mixed> $attributes
+     * @throws \SimpleSAML\Error\Exception If it does not fit its column: without strict mode, MySQL/MariaDB would
+     *   truncate it into the uid of another user.
      */
     public function extractUid(array $attributes): ?string
     {
         $raw = $attributes[$this->uidAttribute] ?? null;
         $first = is_array($raw) ? (array_values($raw)[0] ?? null) : $raw;
         $uid = is_string($first) ? trim($first) : '';
+        if (mb_strlen($uid, 'UTF-8') > self::MAX_UID_LENGTH) {
+            throw new Error\Exception(sprintf(
+                'ucomfa: uid attribute "%s" is longer than %d characters',
+                $this->uidAttribute,
+                self::MAX_UID_LENGTH,
+            ));
+        }
 
         return $uid !== '' ? $uid : null;
     }
