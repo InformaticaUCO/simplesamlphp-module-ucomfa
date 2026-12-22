@@ -51,7 +51,9 @@
             </p>
         {% else %}
             <p>{{ 'Unused single-use codes available'|trans }}: <strong>{{ unusedCount }}</strong></p>
-            {% if not reauthValid %}
+            {% if not hasMfa %}
+                <p class="ucomfa-muted">{{ 'Recovery codes are generated when you set up your first Passkey or authenticator app.'|trans }}</p>
+            {% elseif not reauthValid %}
                 <div class="message-box warning">
                     {{ 'Recent MFA verification is required before regenerating recovery codes.'|trans }}
                     <a href="{{ reauthUrl }}" class="pure-button">{{ 'Re-verify now'|trans }}</a>

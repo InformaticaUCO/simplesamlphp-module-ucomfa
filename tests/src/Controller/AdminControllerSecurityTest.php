@@ -248,8 +248,8 @@ final class AdminControllerSecurityTest extends MfaTestCase
     public static function scopes(): array
     {
         return [
-            'passkeys' => ['passkeys', 'admin_reset_passkeys', [0, true, 2, 1]],
-            'totp' => ['totp', 'admin_reset_totp', [1, false, 2, 1]],
+            'passkeys' => ['passkeys', 'admin_reset_passkeys', [0, true, 2, 0]],
+            'totp' => ['totp', 'admin_reset_totp', [1, false, 2, 0]],
             'trusted' => ['trusted', 'admin_reset_trusted', [1, true, 2, 0]],
             'all' => ['all', 'admin_reset_all', [0, false, 0, 0]],
         ];
@@ -260,7 +260,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
      * @param array{int, bool, int, int} $expectedAlice
      */
     #[DataProvider('scopes')]
-    public function testResetScopeRemovesOnlyItsOwnDataOfTheTargetAndIsAudited(
+    public function testResetScopeRemovesItsDataOfTheTargetAndIsAudited(
         string $scope,
         string $action,
         array $expectedAlice,
@@ -469,7 +469,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
 
         $this->adminController()->reset($this->resetRequest(['uid' => 'alice', 'scope' => ' totp ', 'reason' => 'x']));
 
-        $this->assertSame([1, false, 2, 1], $this->state('alice'));
+        $this->assertSame([1, false, 2, 0], $this->state('alice'));
     }
 
 
@@ -521,6 +521,6 @@ final class AdminControllerSecurityTest extends MfaTestCase
 
         $controller->reset($this->resetRequest(['uid' => 'alice', 'scope' => $scope, 'reason' => 'x']));
 
-        $this->assertSame([0, false, 0, 1], $this->state('alice'));
+        $this->assertSame([0, false, 0, 0], $this->state('alice'));
     }
 }

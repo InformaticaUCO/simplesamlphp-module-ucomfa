@@ -89,6 +89,7 @@ final class MfaRepository
         string $label,
         ?int $now = null,
     ): void {
+        $this->deleteLeftoversIfNoMethod($uid);
         $table = $this->table('mfa_webauthn_credentials');
         $createdAt = gmdate('Y-m-d H:i:s', $now ?? time());
 
@@ -171,6 +172,7 @@ final class MfaRepository
 
     public function saveTotp(string $uid, string $secretEncrypted, ?int $now = null): void
     {
+        $this->deleteLeftoversIfNoMethod($uid);
         $table = $this->table('mfa_totp');
         $ts = gmdate('Y-m-d H:i:s', $now ?? time());
 
@@ -525,13 +527,25 @@ final class MfaRepository
 
 
     /**
-     * Recovery codes only stand in for a method, so they go with the last one.
+     * Recovery codes and trusted devices only stand in for a method: they go with the last one
+     * and must not outlive it into the next first one.
      */
-    public function deleteRecoveryCodesIfNoMethod(string $uid): void
+    private function deleteLeftoversIfNoMethod(string $uid): void
     {
         if (!$this->hasAnyMethod($uid)) {
             $this->deleteAllRecoveryCodes($uid);
+            $this->deleteAllTrustedDevices($uid);
         }
+    }
+
+
+    /**
+     * Trusted devices are not tied to a method: any of them may come from the removed one.
+     */
+    public function cleanUpAfterMethodRemoval(string $uid): void
+    {
+        $this->deleteAllTrustedDevices($uid);
+        $this->deleteLeftoversIfNoMethod($uid);
     }
 
 

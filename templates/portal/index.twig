@@ -124,19 +124,23 @@
     <!-- Recovery Codes -->
     <div class="ucomfa-card">
         <h3>{{ 'Recovery Codes'|trans }}</h3>
-        <p>{{ 'Unused single-use codes available'|trans }}: <strong id="ucomfa-unused-codes-count">{{ unusedCodesCount }}</strong></p>
-        <div id="ucomfa-codes-status" hidden></div>
-        <button type="button"
-                id="ucomfa-regenerate-codes-btn"
-                class="pure-button"
-                data-url="{{ recoveryCodesUrl }}"
-                data-requires-reauth="1"
-                data-confirm="{{ 'This will invalidate your existing unused recovery codes. Continue?'|trans }}">
-            {{ 'Generate 10 new recovery codes'|trans }}
-        </button>
-        <noscript>
-            <a href="{{ recoveryCodesUrl }}" class="pure-button">{{ 'Manage recovery codes'|trans }}</a>
-        </noscript>
+        {% if hasMfa %}
+            <p>{{ 'Unused single-use codes available'|trans }}: <strong id="ucomfa-unused-codes-count">{{ unusedCodesCount }}</strong></p>
+            <div id="ucomfa-codes-status" hidden></div>
+            <button type="button"
+                    id="ucomfa-regenerate-codes-btn"
+                    class="pure-button"
+                    data-url="{{ recoveryCodesUrl }}"
+                    data-requires-reauth="1"
+                    data-confirm="{{ 'This will invalidate your existing unused recovery codes. Continue?'|trans }}">
+                {{ 'Generate 10 new recovery codes'|trans }}
+            </button>
+            <noscript>
+                <a href="{{ recoveryCodesUrl }}" class="pure-button">{{ 'Manage recovery codes'|trans }}</a>
+            </noscript>
+        {% else %}
+            <p class="ucomfa-muted">{{ 'Recovery codes are generated when you set up your first Passkey or authenticator app.'|trans }}</p>
+        {% endif %}
     </div>
 
     <!-- Trusted Devices -->

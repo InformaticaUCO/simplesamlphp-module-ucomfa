@@ -144,11 +144,11 @@ final class AdminController
         switch ($scope) {
             case 'passkeys':
                 $this->services->repository->deleteAllWebAuthnCredentials($targetUid);
-                $this->services->repository->deleteRecoveryCodesIfNoMethod($targetUid);
+                $this->services->repository->cleanUpAfterMethodRemoval($targetUid);
                 break;
             case 'totp':
                 $this->services->repository->deleteTotp($targetUid);
-                $this->services->repository->deleteRecoveryCodesIfNoMethod($targetUid);
+                $this->services->repository->cleanUpAfterMethodRemoval($targetUid);
                 break;
             case 'trusted':
                 $this->services->repository->deleteAllTrustedDevices($targetUid);
