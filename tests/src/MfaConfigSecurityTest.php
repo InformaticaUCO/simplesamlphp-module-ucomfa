@@ -530,4 +530,18 @@ final class MfaConfigSecurityTest extends MfaTestCase
     {
         return ['ascii' => [str_repeat('a', 129)], 'multibyte' => [str_repeat('ñ', 129)]];
     }
+
+
+    public function testUidThatIsNotUtf8IsRefusedWithoutRevealingIt(): void
+    {
+        foreach (["jos\xE9", "jos\xC3"] as $uid) {
+            try {
+                (new MfaConfig(uidAttribute: 'employeeNumber'))->extractUid(['employeeNumber' => [$uid]]);
+                $this->fail('A database that replaces the invalid bytes would mix it up with another user');
+            } catch (SspException $e) {
+                $this->assertStringContainsString('"employeeNumber" is not valid UTF-8', $e->getMessage());
+                $this->assertStringNotContainsString('jos', $e->getMessage());
+            }
+        }
+    }
 }
