@@ -100,6 +100,8 @@ final class PurgeServiceTest extends MfaTestCase
     {
         require_once __DIR__ . '/../../../hooks/hook_cron.php';
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+            'rp_id' => 'localhost',
+            'allowed_origins' => ['http://localhost'],
             'encryption_key' => base64_encode('0123456789abcdef0123456789abcdef'),
             'cron_tag' => 'nightly',
         ], '[ARRAY]'), 'module_ucomfa.php');
@@ -125,6 +127,8 @@ final class PurgeServiceTest extends MfaTestCase
     {
         return new MfaServiceFactory(
             new MfaConfig(
+                rpId: 'localhost',
+                allowedOrigins: ['http://localhost'],
                 encryptionKey: base64_encode('0123456789abcdef0123456789abcdef'),
                 cronTag: $cronTag,
                 auditRetentionDays: $auditRetentionDays,

@@ -291,6 +291,7 @@ final class MfaFilterShortcutTest extends MfaTestCase
     {
         $this->services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray($extra + [
             'rp_id' => 'localhost',
+            'allowed_origins' => ['http://localhost'],
             'encryption_key' => base64_encode('0123456789abcdef0123456789abcdef'),
         ])), $this->sspConfig);
     }

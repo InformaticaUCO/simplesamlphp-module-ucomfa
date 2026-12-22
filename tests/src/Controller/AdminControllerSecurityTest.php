@@ -293,6 +293,32 @@ final class AdminControllerSecurityTest extends MfaTestCase
     }
 
 
+    public function testAuditOnlyTakesTheForwardedAddressFromATrustedProxy(): void
+    {
+        $forwarded = function (): Request {
+            $request = $this->resetRequest(['uid' => 'alice', 'reason' => 'lost phone']);
+            $request->headers->set('X-Forwarded-For', '1.2.3.4');
+
+            return $request;
+        };
+
+        $this->seed('alice');
+        $this->adminController()->reset($forwarded());
+        Request::setTrustedProxies(['192.0.2.7'], Request::HEADER_X_FORWARDED_FOR);
+        try {
+            $this->adminController()->reset($forwarded());
+        } finally {
+            Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
+        }
+
+        $ips = array_map(
+            static fn (AuditEntry $entry): ?string => $entry->ipAddress,
+            $this->services->repository->queryAuditLog(),
+        );
+        $this->assertSame(['1.2.3.4', '192.0.2.7'], $ips);
+    }
+
+
     public function testResetDefaultsToAllScope(): void
     {
         $this->seed('alice');

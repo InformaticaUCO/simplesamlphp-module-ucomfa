@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
 use ParagonIE\ConstantTime\Base64UrlSafe;
+use PHPUnit\Framework\Attributes\DataProvider;
+use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 use SimpleSAML\Module\ucomfa\Service\WebAuthnService;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 use Webauthn\CredentialRecord;
@@ -32,18 +33,31 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
     private const string RAW_ID = 'cred-alice-12345';
 
 
-    public function testRpIdAndOriginsComeFromConfigurationOrFallBackToTheRequest(): void
-    {
-        $request = Request::create('https://idp.example.org:8443/x');
-        $fallback = new WebAuthnService(new MfaConfig());
-        $configured = new WebAuthnService(
-            new MfaConfig(rpId: 'example.org', allowedOrigins: ['https://a.example.org']),
-        );
+    /**
+     * @param list<string> $allowedOrigins
+     */
+    #[DataProvider('incompleteConfigurations')]
+    public function testMissingRelyingPartySettingIsAConfigurationError(
+        string $rpId,
+        array $allowedOrigins,
+        string $missing,
+    ): void {
+        $this->expectException(ConfigurationError::class);
+        $this->expectExceptionMessage($missing);
 
-        $this->assertSame('idp.example.org', $fallback->resolveRpId($request));
-        $this->assertSame(['https://idp.example.org:8443'], $fallback->resolveAllowedOrigins($request));
-        $this->assertSame('example.org', $configured->resolveRpId($request));
-        $this->assertSame(['https://a.example.org'], $configured->resolveAllowedOrigins($request));
+        new WebAuthnService(new MfaConfig(rpId: $rpId, allowedOrigins: $allowedOrigins));
+    }
+
+
+    /**
+     * @return array<string, array{string, list<string>, string}>
+     */
+    public static function incompleteConfigurations(): array
+    {
+        return [
+            'no rp_id' => ['', ['https://idp.example.org'], 'rp_id'],
+            'no allowed_origins' => ['idp.example.org', [], 'allowed_origins'],
+        ];
     }
 
 
@@ -53,17 +67,17 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         $credential = $this->credential($service, $this->record(Es256KeyPair::generate()->cose, 0));
         $expectedId = Base64UrlSafe::encodeUnpadded(self::RAW_ID);
 
-        $options = $this->decode($service->createAuthenticationOptionsJson(Request::create('/'), [$credential]));
+        $options = $this->decode($service->createAuthenticationOptionsJson([$credential]));
 
         $this->assertSame('required', $options['userVerification']);
         $this->assertSame('localhost', $options['rpId']);
         $this->assertSame([$expectedId], array_column($this->arr($options['allowCredentials']), 'id'));
         $this->assertSame(32, strlen(Base64UrlSafe::decodeNoPadding($this->str($options['challenge']))));
 
-        $other = $this->decode($service->createAuthenticationOptionsJson(Request::create('/'), [$credential]));
+        $other = $this->decode($service->createAuthenticationOptionsJson([$credential]));
         $this->assertNotSame($options['challenge'], $other['challenge']);
 
-        $discoverable = $this->decode($service->createAuthenticationOptionsJson(Request::create('/')));
+        $discoverable = $this->decode($service->createAuthenticationOptionsJson());
         $this->assertSame([], $discoverable['allowCredentials'] ?? []);
     }
 
@@ -75,7 +89,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         $expectedId = Base64UrlSafe::encodeUnpadded(self::RAW_ID);
 
         $options = $this->decode(
-            $service->createRegistrationOptionsJson('alice', 'Alice', Request::create('/'), [$credential]),
+            $service->createRegistrationOptionsJson('alice', 'Alice', [$credential]),
         );
 
         $this->assertSame('required', $this->arr($options['authenticatorSelection'])['userVerification']);
@@ -89,7 +103,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         $this->assertSame(60000, $options['timeout']);
         $this->assertSame(32, strlen(Base64UrlSafe::decodeNoPadding($this->str($options['challenge']))));
 
-        $anonymous = $this->decode($service->createRegistrationOptionsJson('alice', '', Request::create('/')));
+        $anonymous = $this->decode($service->createRegistrationOptionsJson('alice', ''));
         $this->assertSame('alice', $this->arr($anonymous['user'])['displayName']);
     }
 
@@ -99,7 +113,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         $f = $this->assertionFixture(counter: 7, storedCounter: 5);
 
         ['service' => $service, 'response' => $response, 'options' => $options, 'stored' => $stored] = $f;
-        $record = $service->verifyAuthentication($response, $options, $stored, $f['request'], 'alice');
+        $record = $service->verifyAuthentication($response, $options, $stored, 'alice');
 
         $this->assertSame(7, $record->counter);
     }
@@ -147,7 +161,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
 
         $this->assertRejected($f);
         $this->expectException(Throwable::class);
-        $f['service']->verifyAuthentication($f['response'], $f['options'], $f['stored'], $f['request'], 'mallory');
+        $f['service']->verifyAuthentication($f['response'], $f['options'], $f['stored'], 'mallory');
     }
 
 
@@ -164,11 +178,11 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
             ],
         ]);
         $this->assertIsString($response);
-        $options = $service->createAuthenticationOptionsJson(Request::create('/'));
+        $options = $service->createAuthenticationOptionsJson();
         $record = $service->serializeCredentialRecord($this->record(Es256KeyPair::generate()->cose, 1));
 
         $this->expectException(Throwable::class);
-        $service->verifyAuthentication($response, $options, $record, Request::create('http://localhost/'), 'alice');
+        $service->verifyAuthentication($response, $options, $record, 'alice');
     }
 
 
@@ -181,19 +195,19 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         $this->assertSame(3, $restored->counter);
         $this->assertSame(self::RAW_ID, $restored->publicKeyCredentialId);
 
-        $options = $service->createRegistrationOptionsJson('alice', 'Alice', Request::create('http://localhost/'));
+        $options = $service->createRegistrationOptionsJson('alice', 'Alice');
         $this->expectException(Throwable::class);
-        $service->verifyRegistration('{"id":"x"}', $options, Request::create('http://localhost/'));
+        $service->verifyRegistration('{"id":"x"}', $options);
     }
 
 
     /**
-     * @param array{service: \SimpleSAML\Module\ucomfa\Service\WebAuthnService, response: string, options: string, stored: string, request: \Symfony\Component\HttpFoundation\Request} $f
+     * @param array{service: \SimpleSAML\Module\ucomfa\Service\WebAuthnService, response: string, options: string, stored: string} $f
      */
     private function assertRejected(array $f): void
     {
         try {
-            $f['service']->verifyAuthentication($f['response'], $f['options'], $f['stored'], $f['request'], 'alice');
+            $f['service']->verifyAuthentication($f['response'], $f['options'], $f['stored'], 'alice');
         } catch (Throwable) {
             $this->addToAssertionCount(1);
             return;
@@ -203,7 +217,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
 
 
     /**
-     * @return array{service: \SimpleSAML\Module\ucomfa\Service\WebAuthnService, response: string, options: string, stored: string, request: \Symfony\Component\HttpFoundation\Request}
+     * @return array{service: \SimpleSAML\Module\ucomfa\Service\WebAuthnService, response: string, options: string, stored: string}
      */
     private function assertionFixture(
         int $counter,
@@ -219,7 +233,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         $keys = Es256KeyPair::generate();
         $signer = $signWithOtherKey ? Es256KeyPair::generate() : $keys;
         $stored = $service->serializeCredentialRecord($this->record($keys->cose, $storedCounter));
-        $options = $service->createAuthenticationOptionsJson(Request::create('http://localhost/'));
+        $options = $service->createAuthenticationOptionsJson();
         $issued = $this->decode($options)['challenge'];
 
         $clientData = json_encode([
@@ -250,7 +264,6 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
             'response' => $response,
             'options' => $options,
             'stored' => $stored,
-            'request' => Request::create('http://localhost/'),
         ];
     }
 

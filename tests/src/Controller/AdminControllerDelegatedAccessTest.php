@@ -49,7 +49,12 @@ final class AdminControllerDelegatedAccessTest extends MfaTestCase
     private function useAdminAuthSource(string $authSource): void
     {
         $this->services = $this->createServices(
-            new MfaConfig(adminAuthSource: $authSource, adminAllowedUids: ['operator', 'admin']),
+            new MfaConfig(
+                rpId: 'localhost',
+                allowedOrigins: ['http://localhost'],
+                adminAuthSource: $authSource,
+                adminAllowedUids: ['operator', 'admin'],
+            ),
             $this->sspConfig,
         );
     }

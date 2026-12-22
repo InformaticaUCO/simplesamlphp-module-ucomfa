@@ -41,6 +41,25 @@ MFA_ENCRYPTION_KEY=<paste-generated-key-here>
 > [!IMPORTANT]
 > **Do not regenerate `MFA_ENCRYPTION_KEY` on startup.** It must remain constant and securely backed up: if the key changes or is lost, existing encrypted TOTP secrets in the database can no longer be decrypted and users will have to re-enroll their authenticator app.
 
+Set also `rp_id` and `allowed_origins` to the domain and origins of the IdP. They are required: without them every login through the module fails with a configuration error.
+
+```php
+'rp_id' => 'idp.example.org',
+'allowed_origins' => ['https://idp.example.org'],
+```
+
+### Behind a reverse proxy
+
+The audit log and the trusted devices record the address that PHP sees in `REMOTE_ADDR`, which behind a proxy is the proxy's. Neither SimpleSAMLphp nor this module reads `X-Forwarded-*`, so make the web server restore the original values, accepting them only from the proxy. The recorded address is only as reliable as this setting: if any client is trusted, anyone can forge it. For Apache with `mod_remoteip` and `mod_setenvif`:
+
+```apache
+RemoteIPHeader X-Forwarded-For
+RemoteIPInternalProxy 192.0.2.10
+SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on
+```
+
+`HTTPS=on` is needed when the proxy terminates TLS; otherwise the trusted-device cookie is issued without `Secure`. The proxy must overwrite `X-Forwarded-Proto`, and clients must not reach the web server directly.
+
 ### Database schema
 
 The module keeps its tables in the SimpleSAMLphp database (`database.dsn`, MySQL/MariaDB, PostgreSQL or SQLite) and records the schema version in `mfa_schema_version`. Each request that uses the module reads that version; if the schema is missing or outdated, the first request creates or upgrades it, which needs `CREATE` (and `INDEX` on MySQL/MariaDB). To run SimpleSAMLphp with an account limited to `SELECT`, `INSERT`, `UPDATE` and `DELETE`, migrate beforehand, and after each upgrade of the module, with an account that may create tables:
@@ -49,7 +68,7 @@ The module keeps its tables in the SimpleSAMLphp database (`database.dsn`, MySQL
 UCOMFA_DB_PASSWORD=... php modules/ucomfa/bin/migrate.php --username=ADMIN_ACCOUNT
 ```
 
-Without `--username` it uses the account and password of `config.php`; with it, the password comes from `UCOMFA_DB_PASSWORD` or is asked for. On PostgreSQL, grant the SimpleSAMLphp account those privileges on the tables and `USAGE` on their sequences.
+Without `--username` it uses the account and password of `config.php`; with it, the password comes from `UCOMFA_DB_PASSWORD` or is asked for, never from an argument. On PostgreSQL, grant the SimpleSAMLphp account those privileges on the tables and `USAGE` on their sequences.
 
 Identifiers and token hashes use a binary collation on every engine (`utf8mb4_bin` on MySQL/MariaDB), so `alice`, `Alice` and `alicé` are different users. Dates are stored in UTC.
 

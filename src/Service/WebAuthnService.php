@@ -6,9 +6,9 @@ namespace SimpleSAML\Module\ucomfa\Service;
 
 use Cose\Algorithms;
 use RuntimeException;
+use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Serializer\SerializerInterface;
 use Webauthn\AttestationStatement\AttestationStatementSupportManager;
 use Webauthn\AttestationStatement\NoneAttestationStatementSupport;
@@ -49,33 +49,18 @@ final class WebAuthnService
     public function __construct(
         private readonly MfaConfig $config,
     ) {
+        // Taken from the request, a change of host name would silently invalidate every stored passkey
+        if ($config->rpId === '') {
+            throw new ConfigurationError('ucomfa needs rp_id', 'module_ucomfa.php');
+        }
+        if ($config->allowedOrigins === []) {
+            throw new ConfigurationError('ucomfa needs allowed_origins', 'module_ucomfa.php');
+        }
+
         $this->attestationManager = new AttestationStatementSupportManager([
             new NoneAttestationStatementSupport(),
         ]);
         $this->serializer = (new WebauthnSerializerFactory($this->attestationManager))->create();
-    }
-
-
-    public function resolveRpId(Request $request): string
-    {
-        if ($this->config->rpId !== '') {
-            return $this->config->rpId;
-        }
-
-        return $request->getHost();
-    }
-
-
-    /**
-     * @return list<string>
-     */
-    public function resolveAllowedOrigins(Request $request): array
-    {
-        if ($this->config->allowedOrigins !== []) {
-            return $this->config->allowedOrigins;
-        }
-
-        return [$request->getSchemeAndHttpHost()];
     }
 
 
@@ -87,11 +72,9 @@ final class WebAuthnService
     public function createRegistrationOptionsJson(
         string $uid,
         string $displayName,
-        Request $request,
         array $existingCredentials = [],
     ): string {
-        $rpId = $this->resolveRpId($request);
-        $rpEntity = PublicKeyCredentialRpEntity::create($this->config->rpName, $rpId);
+        $rpEntity = PublicKeyCredentialRpEntity::create($this->config->rpName, $this->config->rpId);
         $userEntity = PublicKeyCredentialUserEntity::create($uid, $uid, $displayName !== '' ? $displayName : $uid);
 
         $excludeCredentials = [];
@@ -131,7 +114,6 @@ final class WebAuthnService
     public function verifyRegistration(
         string $responseJson,
         string $optionsJson,
-        Request $request,
     ): CredentialRecord {
         $options = $this->serializer->deserialize($optionsJson, PublicKeyCredentialCreationOptions::class, 'json');
         $credential = $this->serializer->deserialize($responseJson, PublicKeyCredential::class, 'json');
@@ -143,11 +125,11 @@ final class WebAuthnService
 
         $factory = new CeremonyStepManagerFactory();
         $factory->setAttestationStatementSupportManager($this->attestationManager);
-        $factory->setAllowedOrigins($this->resolveAllowedOrigins($request));
+        $factory->setAllowedOrigins($this->config->allowedOrigins);
 
         $validator = AuthenticatorAttestationResponseValidator::create($factory->creationCeremony());
 
-        return $validator->check($response, $options, $this->resolveRpId($request));
+        return $validator->check($response, $options, $this->config->rpId);
     }
 
 
@@ -159,7 +141,6 @@ final class WebAuthnService
      * @param list<\SimpleSAML\Module\ucomfa\Model\WebAuthnCredential> $existingCredentials
      */
     public function createAuthenticationOptionsJson(
-        Request $request,
         array $existingCredentials = [],
     ): string {
         $allowCredentials = array_map(
@@ -170,7 +151,7 @@ final class WebAuthnService
 
         $options = PublicKeyCredentialRequestOptions::create(
             challenge: random_bytes(self::CHALLENGE_BYTES),
-            rpId: $this->resolveRpId($request),
+            rpId: $this->config->rpId,
             allowCredentials: $allowCredentials,
             userVerification: PublicKeyCredentialRequestOptions::USER_VERIFICATION_REQUIREMENT_REQUIRED,
             timeout: self::TIMEOUT_MS,
@@ -184,7 +165,6 @@ final class WebAuthnService
         string $responseJson,
         string $optionsJson,
         string $storedRecordJson,
-        Request $request,
         string $userHandle,
     ): CredentialRecord {
         $options = $this->serializer->deserialize($optionsJson, PublicKeyCredentialRequestOptions::class, 'json');
@@ -198,11 +178,11 @@ final class WebAuthnService
         $record = $this->deserializeCredentialRecord($storedRecordJson);
 
         $factory = new CeremonyStepManagerFactory();
-        $factory->setAllowedOrigins($this->resolveAllowedOrigins($request));
+        $factory->setAllowedOrigins($this->config->allowedOrigins);
 
         $validator = AuthenticatorAssertionResponseValidator::create($factory->requestCeremony());
 
-        return $validator->check($record, $response, $options, $this->resolveRpId($request), $userHandle);
+        return $validator->check($record, $response, $options, $this->config->rpId, $userHandle);
     }
 
 

@@ -192,7 +192,11 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
         $first = $this->idpState('eid-cert');
         $this->filter($this->laptop, new ArrayObject())->process($first);
         // Without skip_auth_sources only the mark can answer for the login
-        $this->useConfig(new MfaConfig(enforcementMode: MfaConfig::MODE_REQUIRED));
+        $this->useConfig(new MfaConfig(
+            rpId: 'localhost',
+            allowedOrigins: ['http://localhost'],
+            enforcementMode: MfaConfig::MODE_REQUIRED,
+        ));
 
         $this->assertFalse($this->isChallenged($this->laptop, 'eid-cert'));
         $this->addPasskey();

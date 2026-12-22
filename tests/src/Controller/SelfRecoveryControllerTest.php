@@ -193,6 +193,8 @@ final class SelfRecoveryControllerTest extends MfaTestCase
         $sspConfig = $this->loadSspConfig();
         $mfaConfig = MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'organization' => 'Example University',
+            'rp_id' => 'localhost',
+            'allowed_origins' => ['http://localhost'],
             'encryption_key' => 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
             'self_recovery' => [
                 'enabled' => true,

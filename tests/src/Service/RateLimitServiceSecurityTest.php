@@ -194,6 +194,7 @@ final class RateLimitServiceSecurityTest extends MfaTestCase
     {
         $config = MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'rp_id' => 'localhost',
+            'allowed_origins' => ['http://localhost'],
             'encryption_key' => 'x',
             'rate_limit' => $rateLimit,
         ], '[ARRAY]'));

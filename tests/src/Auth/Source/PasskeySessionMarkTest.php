@@ -31,7 +31,11 @@ final class PasskeySessionMarkTest extends MfaTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $config = MfaConfig::fromConfiguration(Configuration::loadFromArray(['session_mfa_lifetime' => 60]));
+        $config = MfaConfig::fromConfiguration(Configuration::loadFromArray([
+            'rp_id' => 'localhost',
+            'allowed_origins' => ['http://localhost'],
+            'session_mfa_lifetime' => 60,
+        ]));
         $this->services = $this->createServices($config);
         $this->services->repository->saveTotp('alice', 'enc');
         $this->session = Session::getSessionFromRequest();

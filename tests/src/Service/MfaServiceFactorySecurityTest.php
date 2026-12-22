@@ -24,7 +24,7 @@ final class MfaServiceFactorySecurityTest extends MfaTestCase
 
         foreach (['off' => false, 'on' => true] as $key => $enabled) {
             // The invalid sender makes any attempt fail and be logged before a message can leave.
-            $config = new MfaConfig(notificationsEnabled: $enabled, notificationsFrom: 'invalid');
+            $config = $this->config($enabled);
             Logger::clearCapturedLog();
             (new MfaServiceFactory($config, $db))->notifier->notify('alice@example.org', 'alice', 'totp_enabled');
             $attempts[$key] = count(preg_grep('/failed to send notification email/', Logger::getCapturedLog()) ?: []);
@@ -45,21 +45,32 @@ final class MfaServiceFactorySecurityTest extends MfaTestCase
             }
         };
 
-        $factory = new MfaServiceFactory(new MfaConfig(notificationsEnabled: true), $db, $notifier);
+        $factory = new MfaServiceFactory($this->config(true), $db, $notifier);
         $factory->repository->saveTotp('alice', 'enc');
 
         $this->assertSame($notifier, $factory->notifier);
-        $this->assertNotNull((new MfaServiceFactory(new MfaConfig(), $db))->repository->getTotp('alice'));
+        $this->assertNotNull((new MfaServiceFactory($this->config(), $db))->repository->getTotp('alice'));
     }
 
 
     public function testInjectedDatabaseWinsOverTheConfigurationForTheRepository(): void
     {
         $db = Database::getInstance($this->loadSspConfig());
-        (new MfaServiceFactory(new MfaConfig(), $db))->repository->saveTotp('alice', 'enc');
+        (new MfaServiceFactory($this->config(), $db))->repository->saveTotp('alice', 'enc');
 
-        $factory = new MfaServiceFactory(new MfaConfig(), $db, null, $this->loadSspConfig());
+        $factory = new MfaServiceFactory($this->config(), $db, null, $this->loadSspConfig());
 
         $this->assertNotNull($factory->repository->getTotp('alice'));
+    }
+
+
+    private function config(bool $notificationsEnabled = false): MfaConfig
+    {
+        return new MfaConfig(
+            rpId: 'localhost',
+            allowedOrigins: ['http://localhost'],
+            notificationsEnabled: $notificationsEnabled,
+            notificationsFrom: 'invalid',
+        );
     }
 }

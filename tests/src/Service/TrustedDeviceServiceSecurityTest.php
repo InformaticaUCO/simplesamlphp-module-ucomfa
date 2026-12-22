@@ -137,7 +137,12 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
 
     public function testDisabledFeatureNeitherIssuesNorAcceptsDevices(): void
     {
-        $config = new MfaConfig(rpId: 'localhost', encryptionKey: 'x', trustedDeviceEnabled: false);
+        $config = new MfaConfig(
+            rpId: 'localhost',
+            allowedOrigins: ['http://localhost'],
+            encryptionKey: 'x',
+            trustedDeviceEnabled: false,
+        );
         $sspConfig = $this->loadSspConfig();
         $enabled = $this->createServices(sspConfig: $sspConfig);
         $cookie = $enabled->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
@@ -155,6 +160,7 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
     {
         $config = new MfaConfig(
             rpId: 'localhost',
+            allowedOrigins: ['http://localhost'],
             encryptionKey: 'x',
             trustedDeviceCookieName: 'CUSTOM_TRUST',
             trustedDeviceLifetimeDays: 7,
