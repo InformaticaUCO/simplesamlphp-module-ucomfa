@@ -7,10 +7,13 @@ namespace SimpleSAML\Test\Module\ucomfa\Repository;
 use Exception;
 use PDO;
 use SimpleSAML\Database;
+use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use Symfony\Component\HttpFoundation\Request;
 
 use function array_fill;
 use function array_filter;
@@ -149,6 +152,24 @@ final class SchemaMigratorTest extends MfaTestCase
         $this->assertSame(0, $migrator->migrate($db));
         $this->assertContains('mfa_totp', self::tables($db));
         $this->assertSame(1, $migrator->migrate($db));
+    }
+
+
+    public function testAPrefixThatBreaksTheSqlRefusesTheLogin(): void
+    {
+        foreach (['uco-', 'a b', 'x;', "o'", 'o"', 'o`'] as $prefix) {
+            $services = $this->createServices(sspConfig: $this->loadSspConfig('en', $prefix));
+            $config = [];
+            $filter = new MfaFilter($config, null);
+            $filter->setTestDoubles($services, Session::getSessionFromRequest(), new Request(), static fn () => null);
+            $state = ['Attributes' => ['uid' => ['alice']]];
+            try {
+                $filter->process($state);
+                self::fail('Login accepted with the prefix ' . $prefix);
+            } catch (Exception $e) {
+                $this->assertStringContainsString('Database error', $e->getMessage(), $prefix);
+            }
+        }
     }
 
 
