@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
+use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\SessionMarkService;
@@ -15,13 +16,15 @@ final class SessionMarkServiceTest extends MfaTestCase
     private const int NOW = 1700000000;
 
 
+    private Configuration $sspConfig;
+
     private Session $session;
 
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->loadSspConfig();
+        $this->sspConfig = $this->loadSspConfig();
         $this->session = Session::getSessionFromRequest();
         $this->loginSession($this->session, self::IDP_AUTH, self::NOW);
     }
@@ -75,7 +78,12 @@ final class SessionMarkServiceTest extends MfaTestCase
     public function testMalformedMarksAreIgnored(): void
     {
         $marks = $this->marks(new MfaConfig());
-        $valid = ['authority' => self::IDP_AUTH, 'authnInstant' => self::NOW, 'expires' => self::NOW + 60];
+        $valid = [
+            'authority' => self::IDP_AUTH,
+            'authnInstant' => self::NOW,
+            'expires' => self::NOW + 60,
+            'methods' => [],
+        ];
 
         foreach (
             [
@@ -84,9 +92,13 @@ final class SessionMarkServiceTest extends MfaTestCase
                 ['expires' => 'never'] + $valid,
                 ['authnInstant' => (string) self::NOW] + $valid,
                 ['authority' => 'other'] + $valid,
-                ['authority' => self::IDP_AUTH, 'authnInstant' => self::NOW],
-                ['authnInstant' => self::NOW, 'expires' => self::NOW + 60],
-                ['authority' => self::IDP_AUTH, 'expires' => self::NOW + 60],
+                ['methods' => null] + $valid,
+                ['methods' => ['totp:gone']] + $valid,
+                ['methods' => [[]]] + $valid,
+                \array_diff_key($valid, ['expires' => 0]),
+                \array_diff_key($valid, ['authority' => 0]),
+                \array_diff_key($valid, ['authnInstant' => 0]),
+                \array_diff_key($valid, ['methods' => 0]),
             ] as $mark
         ) {
             $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', $mark);
@@ -214,6 +226,8 @@ final class SessionMarkServiceTest extends MfaTestCase
 
     private function marks(MfaConfig $config): SessionMarkService
     {
-        return new SessionMarkService($config, $this->session);
+        $repository = $this->createServices(sspConfig: $this->sspConfig)->repository;
+
+        return new SessionMarkService($config, $repository, $this->session);
     }
 }

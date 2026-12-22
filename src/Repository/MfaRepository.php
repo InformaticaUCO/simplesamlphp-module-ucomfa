@@ -12,7 +12,9 @@ use SimpleSAML\Module\ucomfa\Model\TrustedDevice;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 
 use function gmdate;
+use function hash;
 use function implode;
+use function in_array;
 use function is_array;
 use function is_int;
 use function is_numeric;
@@ -41,6 +43,46 @@ final class MfaRepository
     public function hasAnyMethod(string $uid): bool
     {
         return $this->listWebAuthnCredentials($uid) !== [] || $this->getTotp($uid) !== null;
+    }
+
+
+    /**
+     * Ids that change when a method is replaced, but not when it is used.
+     *
+     * @return list<string>
+     */
+    public function methodIds(string $uid): array
+    {
+        $ids = [];
+        foreach ($this->listWebAuthnCredentials($uid) as $credential) {
+            $ids[] = 'passkey:' . $credential->id . ':' . $credential->createdAt;
+        }
+        $totp = $this->getTotp($uid);
+        if ($totp !== null) {
+            // Not createdAt: saveTotp() keeps it when it replaces the key
+            $ids[] = 'totp:' . hash('sha256', $totp->secretEncrypted);
+        }
+
+        return $ids;
+    }
+
+
+    /**
+     * Whether $uid still has every method in $methodIds, a list from methodIds() kept in the session.
+     */
+    public function stillHasMethods(string $uid, mixed $methodIds): bool
+    {
+        if (!is_array($methodIds)) {
+            return false;
+        }
+        $current = $this->methodIds($uid);
+        foreach ($methodIds as $id) {
+            if (!in_array($id, $current, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
 
