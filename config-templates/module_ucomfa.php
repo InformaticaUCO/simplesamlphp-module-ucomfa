@@ -97,9 +97,9 @@ $config = [
     ],
 
     // Admin / helpdesk panel (/module.php/ucomfa/admin)
-    // When auth_source is 'admin', SimpleSAMLphp's built-in admin session is used.
-    // When auth_source is an SP source, access is checked via allowed_uids / allowed_entitlements.
-    // Use a dedicated SP that requests REFEDS MFA so operators need their second factor (see README).
+    // SimpleSAMLphp's built-in administrator always has access, without a second factor.
+    // auth_source is 'admin' (nobody else) or a dedicated saml:SP that requests REFEDS MFA (see README): its operators
+    // need REFEDS MFA in the response and to be in allowed_uids / allowed_entitlements.
     'admin' => [
         'auth_source' => 'admin',
         'allowed_uids' => [],

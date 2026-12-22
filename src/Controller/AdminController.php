@@ -8,8 +8,10 @@ use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\Locale\Translate;
+use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\admin\Controller\Menu;
+use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\CsrfService;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
@@ -22,7 +24,9 @@ use Symfony\Component\HttpFoundation\Response;
 use function in_array;
 use function is_array;
 use function is_string;
+use function sprintf;
 use function trim;
+use function var_export;
 
 /**
  * Helpdesk / Admin panel (/module.php/ucomfa/admin) for inspecting user MFA state, resetting, and auditing.
@@ -195,6 +199,11 @@ final class AdminController
 
     private function requireAdminAccess(): string
     {
+        // Emergency access: must work even when the helpdesk login does not
+        if ($this->authUtils->isAdmin()) {
+            return 'admin';
+        }
+
         $config = $this->services->config;
         if ($config->adminAuthSource === 'admin' && $this->adminAuthOverride === null) {
             $this->authUtils->requireAdmin();
@@ -203,6 +212,17 @@ final class AdminController
 
         $auth = $this->adminAuthOverride ?? new Simple($config->adminAuthSource, null, $this->session);
         $auth->requireAuth();
+
+        $context = $auth->getAuthData('saml:sp:AuthnContext');
+        if ($context !== MfaConfig::REFEDS_MFA_CONTEXT) {
+            Logger::error(sprintf(
+                'ucomfa: /admin refused: the login through "%s" asserted %s instead of REFEDS MFA. Check its'
+                . ' AuthnContextClassRef; the operator stays refused until that session is closed.',
+                $config->adminAuthSource,
+                var_export($context, true),
+            ));
+            throw new Error\Error('UNAUTHORIZED');
+        }
 
         $attributes = $auth->getAttributes();
         $uid = $config->extractUid($attributes) ?? '';
@@ -217,8 +237,8 @@ final class AdminController
     private function createTemplate(string $name): Template
     {
         $t = new Template($this->sspConfig, $name);
-        $t->data['useAdminMenu'] = $this->services->config->adminAuthSource === 'admin';
-        if ($this->services->config->adminAuthSource === 'admin') {
+        $t->data['useAdminMenu'] = $this->authUtils->isAdmin();
+        if ($t->data['useAdminMenu']) {
             $t->addTemplatesFromModule('admin');
             $t->getLocalization()->addModuleDomain('admin');
             Translate::addDefaultDomain('admin');
@@ -231,7 +251,7 @@ final class AdminController
 
     private function finalizeTemplate(Template $t): Template
     {
-        if ($this->services->config->adminAuthSource === 'admin') {
+        if ($t->data['useAdminMenu']) {
             return $this->menu->insert($t);
         }
 

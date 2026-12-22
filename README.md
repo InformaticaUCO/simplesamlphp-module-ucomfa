@@ -164,6 +164,9 @@ With the default `'auth_source' => 'admin'` only the SimpleSAMLphp administrator
 ],
 ```
 
+- `auth_source` must be `admin` or a `saml:SP`. Operators are refused if the response does not assert `https://refeds.org/profile/mfa`; the reason is logged, and they stay refused until they close that session.
+- The SimpleSAMLphp administrator can always use the panel, also when it is delegated, as emergency access: sign in to the SimpleSAMLphp administration and follow the link under Configuration. It has no second factor and is audited as `admin`, so use a long password known to few people and, if possible, restrict in the web server the networks that can reach the administration.
+
 Register `helpdesk-sp` in the IdP's `saml20-sp-remote.php`. Use a dedicated SP rather than the portal's: requesting REFEDS MFA on the portal SP would ask for the second factor on every portal visit.
 
 ### Theme Integration: Inline Passkey Login & Conditional UI
