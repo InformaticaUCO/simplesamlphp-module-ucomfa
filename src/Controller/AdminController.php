@@ -74,7 +74,7 @@ final class AdminController
         if ($targetUid !== '') {
             $passkeys = $this->services->repository->listWebAuthnCredentials($targetUid);
             $totp = $this->services->repository->getTotp($targetUid);
-            $unusedCodes = $this->services->repository->countUnusedRecoveryCodes($targetUid);
+            $unusedCodes = $this->services->repository->countRecoveryCodes($targetUid);
             $trustedDevices = $this->services->repository->listActiveTrustedDevices($targetUid);
             $recentAudit = $this->services->repository->queryAuditLog(targetUid: $targetUid, limit: 20);
 

@@ -340,11 +340,6 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
             uid: 'alice',
             credentialId: Base64UrlSafe::encodeUnpadded(self::RAW_ID),
             publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($record),
-            signCount: 0,
-            aaguid: null,
-            transports: 'internal',
-            backupEligible: false,
-            backupState: false,
             label: 'k',
         );
 

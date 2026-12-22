@@ -33,7 +33,7 @@ final class SchemaMigratorTest extends MfaTestCase
             // TIMESTAMP converts to and from the time zone of the session, and PHP writes UTC
             $this->assertDoesNotMatchRegularExpression('/\bTIMESTAMP\b/', $sql);
         }
-        $this->assertSame(11, preg_match_all('/_at DATETIME\b/', implode("\n", $tables)));
+        $this->assertSame(9, preg_match_all('/_at DATETIME\b/', implode("\n", $tables)));
     }
 
 
@@ -41,7 +41,7 @@ final class SchemaMigratorTest extends MfaTestCase
     {
         $joined = implode("\n", self::createTables('pgsql'));
 
-        $this->assertSame(11, preg_match_all('/_at TIMESTAMP NOT NULL|_at TIMESTAMP NULL/', $joined));
+        $this->assertSame(9, preg_match_all('/_at TIMESTAMP NOT NULL|_at TIMESTAMP NULL/', $joined));
         $this->assertStringNotContainsString('TIME ZONE', $joined);
         $this->assertStringNotContainsString('TIMESTAMPTZ', $joined);
     }

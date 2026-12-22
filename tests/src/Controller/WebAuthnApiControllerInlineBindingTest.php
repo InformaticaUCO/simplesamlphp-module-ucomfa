@@ -168,7 +168,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
             $this->assertArrayNotHasKey(PasskeyLoginController::STATE_VERIFIED_UID, $state);
         }
         $this->assertSame([], $this->services->repository->queryAuditLog());
-        $this->assertSame(0, $this->services->repository->listWebAuthnCredentials('alice')[0]->signCount);
+        $this->assertSame(0, $this->storedCounter());
     }
 
 
@@ -194,7 +194,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
         $this->assertSame('alice', $state[PasskeyLoginController::STATE_VERIFIED_UID] ?? null);
         $this->assertSame(self::REAL_ATTRS, $state[PasskeyLoginController::STATE_VERIFIED_ATTRS] ?? null);
         $this->assertNotSame('evil', $state[Passkey::AUTHID_KEY] ?? null);
-        $this->assertSame(1, $this->services->repository->listWebAuthnCredentials('alice')[0]->signCount);
+        $this->assertSame(1, $this->storedCounter());
     }
 
 
@@ -261,15 +261,18 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
             uid: 'alice',
             credentialId: Base64UrlSafe::encodeUnpadded(self::RAW_ID),
             publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($record),
-            signCount: 0,
-            aaguid: null,
-            transports: 'internal',
-            backupEligible: false,
-            backupState: false,
             label: 'k',
         );
 
         return $key;
+    }
+
+
+    private function storedCounter(): int
+    {
+        $stored = $this->services->repository->listWebAuthnCredentials('alice')[0];
+
+        return $this->services->webAuthn->deserializeCredentialRecord($stored->publicKeyRecord)->counter;
     }
 
 

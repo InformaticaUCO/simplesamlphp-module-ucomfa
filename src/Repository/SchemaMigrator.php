@@ -159,17 +159,12 @@ final class SchemaMigrator
             "CREATE TABLE IF NOT EXISTS {$webauthn} (
                 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                 uid VARCHAR(128) NOT NULL,
-                credential_id VARBINARY(512) NOT NULL,
+                credential_id VARCHAR(512) NOT NULL,
                 public_key_record TEXT NOT NULL,
-                sign_count INT UNSIGNED NOT NULL DEFAULT 0,
-                aaguid CHAR(36) NULL,
-                transports VARCHAR(255) NULL,
-                backup_eligible SMALLINT NOT NULL DEFAULT 0,
-                backup_state SMALLINT NOT NULL DEFAULT 0,
                 label VARCHAR(100) NOT NULL,
                 last_used_at DATETIME NULL DEFAULT NULL,
                 created_at DATETIME NOT NULL,
-                UNIQUE KEY uk_credential_id (credential_id(255)),
+                UNIQUE KEY uk_credential_id (credential_id),
                 INDEX idx_webauthn_uid (uid)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
 
@@ -178,17 +173,15 @@ final class SchemaMigrator
                 secret_encrypted TEXT NOT NULL,
                 last_timestep BIGINT NULL DEFAULT NULL,
                 last_used_at DATETIME NULL DEFAULT NULL,
-                created_at DATETIME NOT NULL,
-                updated_at DATETIME NOT NULL
+                created_at DATETIME NOT NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
 
             "CREATE TABLE IF NOT EXISTS {$recovery} (
                 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                 uid VARCHAR(128) NOT NULL,
                 code_hash VARCHAR(255) NOT NULL,
-                used_at DATETIME NULL DEFAULT NULL,
                 created_at DATETIME NOT NULL,
-                INDEX idx_recovery_uid (uid, used_at)
+                INDEX idx_recovery_uid (uid)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
 
             "CREATE TABLE IF NOT EXISTS {$trusted} (
@@ -238,13 +231,8 @@ final class SchemaMigrator
             "CREATE TABLE IF NOT EXISTS {$webauthn} (
                 id BIGSERIAL PRIMARY KEY,
                 uid VARCHAR(128) NOT NULL,
-                credential_id BYTEA NOT NULL,
+                credential_id VARCHAR(512) NOT NULL,
                 public_key_record TEXT NOT NULL,
-                sign_count BIGINT NOT NULL DEFAULT 0,
-                aaguid CHAR(36) NULL,
-                transports VARCHAR(255) NULL,
-                backup_eligible SMALLINT NOT NULL DEFAULT 0,
-                backup_state SMALLINT NOT NULL DEFAULT 0,
                 label VARCHAR(100) NOT NULL,
                 last_used_at TIMESTAMP NULL,
                 created_at TIMESTAMP NOT NULL
@@ -257,18 +245,16 @@ final class SchemaMigrator
                 secret_encrypted TEXT NOT NULL,
                 last_timestep BIGINT NULL,
                 last_used_at TIMESTAMP NULL,
-                created_at TIMESTAMP NOT NULL,
-                updated_at TIMESTAMP NOT NULL
+                created_at TIMESTAMP NOT NULL
             )",
 
             "CREATE TABLE IF NOT EXISTS {$recovery} (
                 id BIGSERIAL PRIMARY KEY,
                 uid VARCHAR(128) NOT NULL,
                 code_hash VARCHAR(255) NOT NULL,
-                used_at TIMESTAMP NULL,
                 created_at TIMESTAMP NOT NULL
             )",
-            "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_recovery_uid')} ON {$recovery} (uid, used_at)",
+            "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_recovery_uid')} ON {$recovery} (uid)",
 
             "CREATE TABLE IF NOT EXISTS {$trusted} (
                 id BIGSERIAL PRIMARY KEY,
@@ -317,13 +303,8 @@ final class SchemaMigrator
             "CREATE TABLE IF NOT EXISTS {$webauthn} (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 uid TEXT NOT NULL,
-                credential_id BLOB NOT NULL,
+                credential_id TEXT NOT NULL,
                 public_key_record TEXT NOT NULL,
-                sign_count INTEGER NOT NULL DEFAULT 0,
-                aaguid TEXT NULL,
-                transports TEXT NULL,
-                backup_eligible INTEGER NOT NULL DEFAULT 0,
-                backup_state INTEGER NOT NULL DEFAULT 0,
                 label TEXT NOT NULL,
                 last_used_at TEXT NULL,
                 created_at TEXT NOT NULL
@@ -336,18 +317,16 @@ final class SchemaMigrator
                 secret_encrypted TEXT NOT NULL,
                 last_timestep INTEGER NULL,
                 last_used_at TEXT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                created_at TEXT NOT NULL
             )",
 
             "CREATE TABLE IF NOT EXISTS {$recovery} (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 uid TEXT NOT NULL,
                 code_hash TEXT NOT NULL,
-                used_at TEXT NULL,
                 created_at TEXT NOT NULL
             )",
-            "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_recovery_uid')} ON {$recovery} (uid, used_at)",
+            "CREATE INDEX IF NOT EXISTS {$p('idx_mfa_recovery_uid')} ON {$recovery} (uid)",
 
             "CREATE TABLE IF NOT EXISTS {$trusted} (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,

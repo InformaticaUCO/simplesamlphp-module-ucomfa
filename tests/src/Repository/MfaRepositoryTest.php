@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Repository;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
+use function array_key_first;
 use function implode;
 
 final class MfaRepositoryTest extends MfaTestCase
@@ -50,11 +51,6 @@ final class MfaRepositoryTest extends MfaTestCase
             uid: 'alice',
             credentialId: 'cred-abc',
             publicKeyRecord: '{"id":"cred-abc"}',
-            signCount: 1,
-            aaguid: '00000000-0000-0000-0000-000000000000',
-            transports: 'internal,hybrid',
-            backupEligible: true,
-            backupState: true,
             label: 'Alice MacBook',
             now: 1700000000,
         );
@@ -62,14 +58,14 @@ final class MfaRepositoryTest extends MfaTestCase
         $list = $repo->listWebAuthnCredentials('alice');
         $this->assertCount(1, $list);
         $this->assertSame('Alice MacBook', $list[0]->label);
-        $this->assertTrue($list[0]->backupEligible);
+        $this->assertSame('{"id":"cred-abc"}', $list[0]->publicKeyRecord);
 
         $found = $repo->findWebAuthnCredentialById('cred-abc');
         $this->assertNotNull($found);
-        $repo->updateWebAuthnUsage($found->id, '{"id":"cred-abc","c":5}', 5, true, 1700000100);
+        $repo->updateWebAuthnUsage($found->id, '{"id":"cred-abc","c":5}', 1700000100);
         $updated = $repo->findWebAuthnCredentialById('cred-abc');
         $this->assertNotNull($updated);
-        $this->assertSame(5, $updated->signCount);
+        $this->assertSame('{"id":"cred-abc","c":5}', $updated->publicKeyRecord);
         $this->assertNotNull($updated->lastUsedAt);
 
         // TOTP CRUD
@@ -84,11 +80,11 @@ final class MfaRepositoryTest extends MfaTestCase
 
         // Recovery codes
         $repo->replaceRecoveryCodes('alice', ['hash1', 'hash2'], 1700000000);
-        $this->assertSame(2, $repo->countUnusedRecoveryCodes('alice'));
-        $unused = $repo->listUnusedRecoveryCodes('alice');
-        $this->assertTrue($repo->markRecoveryCodeUsed($unused[0]->id, 1700000050));
-        $this->assertFalse($repo->markRecoveryCodeUsed($unused[0]->id, 1700000051));
-        $this->assertSame(1, $repo->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(2, $repo->countRecoveryCodes('alice'));
+        $id = (int) array_key_first($repo->listRecoveryCodes('alice'));
+        $this->assertTrue($repo->consumeRecoveryCode($id));
+        $this->assertFalse($repo->consumeRecoveryCode($id));
+        $this->assertSame(1, $repo->countRecoveryCodes('alice'));
 
         // Trusted devices
         $repo->insertTrustedDevice('alice', 'tokhash1', 'Chrome on Linux', '127.0.0.1', 1700100000, 1700000000);
@@ -108,7 +104,7 @@ final class MfaRepositoryTest extends MfaTestCase
         // Revoke all
         $repo->revokeAllForUser('alice');
         $this->assertFalse($repo->hasAnyMethod('alice'));
-        $this->assertSame(0, $repo->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(0, $repo->countRecoveryCodes('alice'));
         $this->assertCount(0, $repo->listActiveTrustedDevices('alice', 1700000030));
     }
 }

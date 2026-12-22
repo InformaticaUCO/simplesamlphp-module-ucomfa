@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Repository;
 
-use SimpleSAML\Module\ucomfa\Model\RecoveryCodeRecord;
+use PDO;
+use SimpleSAML\Configuration;
+use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\Model\TotpRecord;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
-use function array_map;
+use function array_keys;
+use function array_values;
 use function gmdate;
 
 final class MfaRepositorySecurityTest extends MfaTestCase
@@ -27,9 +30,9 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->assertSame(0, $this->freshRepo()->deleteAllWebAuthnCredentials('alice'));
         $this->assertNull($this->freshRepo()->getTotp('alice'));
         $this->assertFalse($this->freshRepo()->deleteTotp('alice'));
-        $this->assertSame(0, $this->freshRepo()->countUnusedRecoveryCodes('alice'));
-        $this->assertSame([], $this->freshRepo()->listUnusedRecoveryCodes('alice'));
-        $this->assertFalse($this->freshRepo()->markRecoveryCodeUsed(1));
+        $this->assertSame(0, $this->freshRepo()->countRecoveryCodes('alice'));
+        $this->assertSame([], $this->freshRepo()->listRecoveryCodes('alice'));
+        $this->assertFalse($this->freshRepo()->consumeRecoveryCode(1));
         $this->assertSame(0, $this->freshRepo()->deleteAllRecoveryCodes('alice'));
         $this->assertNull($this->freshRepo()->findValidTrustedDevice('alice', 'h', self::NOW));
         $this->assertSame([], $this->freshRepo()->listActiveTrustedDevices('alice', self::NOW));
@@ -43,18 +46,18 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->freshRepo()->insertTrustedDevice('alice', 'h', null, null, self::NOW + 10, self::NOW);
         $this->freshRepo()->rotateTrustedDeviceToken(1, 'h2', null, self::NOW);
         $this->freshRepo()->insertAuditLog('a', 'b', 'x', null, null, self::NOW);
-        $this->freshRepo()->insertWebAuthnCredential('a', 'c', 'r', 0, null, null, false, false, 'l', self::NOW);
-        $this->freshRepo()->updateWebAuthnUsage(1, 'r', 1, false, self::NOW);
+        $this->freshRepo()->insertWebAuthnCredential('a', 'c', 'r', 'l', self::NOW);
+        $this->freshRepo()->updateWebAuthnUsage(1, 'r', self::NOW);
         $this->freshRepo()->revokeAllForUser('alice');
     }
 
 
-    public function testWebAuthnCredentialsAreScopedToTheirOwnerAndKeepFlags(): void
+    public function testWebAuthnCredentialsAreScopedToTheirOwnerAndKeepTheirRecord(): void
     {
         $repo = $this->repo();
-        $this->addCredential($repo, 'alice', 'cred-a', true, false);
-        $this->addCredential($repo, 'alice', 'cred-a2', false, true);
-        $this->addCredential($repo, 'bob', 'cred-b', true, true);
+        $this->addCredential($repo, 'alice', 'cred-a');
+        $this->addCredential($repo, 'alice', 'cred-a2');
+        $this->addCredential($repo, 'bob', 'cred-b');
 
         $this->assertSame(2, $repo->countWebAuthnCredentials('alice'));
         $this->assertSame(1, $repo->countWebAuthnCredentials('bob'));
@@ -64,16 +67,14 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $a2 = $repo->findWebAuthnCredentialById('cred-a2');
         $this->assertNotNull($a);
         $this->assertNotNull($a2);
-        $this->assertTrue($a->backupEligible);
-        $this->assertFalse($a->backupState);
-        $this->assertFalse($a2->backupEligible);
-        $this->assertTrue($a2->backupState);
+        $this->assertSame('{"id":"cred-a"}', $a->publicKeyRecord);
+        $this->assertSame('{"id":"cred-a2"}', $a2->publicKeyRecord);
         $this->assertSame('alice', $a->uid);
 
-        $repo->updateWebAuthnUsage($a->id, '{}', 9, false, self::NOW + 5);
-        $repo->updateWebAuthnUsage($a2->id, '{}', 9, true, self::NOW + 5);
-        $this->assertFalse($this->credential($repo, 'cred-a')->backupState);
-        $this->assertTrue($this->credential($repo, 'cred-a2')->backupState);
+        $repo->updateWebAuthnUsage($a->id, '{"c":1}', self::NOW + 5);
+        $repo->updateWebAuthnUsage($a2->id, '{"c":2}', self::NOW + 5);
+        $this->assertSame('{"c":1}', $this->credential($repo, 'cred-a')->publicKeyRecord);
+        $this->assertSame('{"c":2}', $this->credential($repo, 'cred-a2')->publicKeyRecord);
         $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 5), $this->credential($repo, 'cred-a')->lastUsedAt);
     }
 
@@ -81,7 +82,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
     public function testDeletingACredentialRequiresTheOwningUser(): void
     {
         $repo = $this->repo();
-        $this->addCredential($repo, 'alice', 'cred-a', false, false);
+        $this->addCredential($repo, 'alice', 'cred-a');
         $id = $this->credential($repo, 'cred-a')->id;
 
         $this->assertFalse($repo->deleteWebAuthnCredential($id, 'bob'));
@@ -95,9 +96,9 @@ final class MfaRepositorySecurityTest extends MfaTestCase
     public function testBulkDeletesAreScopedToTheUserAndReturnTheAffectedCount(): void
     {
         $repo = $this->repo();
-        $this->addCredential($repo, 'alice', 'c1', false, false);
-        $this->addCredential($repo, 'alice', 'c2', false, false);
-        $this->addCredential($repo, 'bob', 'c3', false, false);
+        $this->addCredential($repo, 'alice', 'c1');
+        $this->addCredential($repo, 'alice', 'c2');
+        $this->addCredential($repo, 'bob', 'c3');
         $repo->replaceRecoveryCodes('alice', ['h1', 'h2', 'h3'], self::NOW);
         $repo->replaceRecoveryCodes('bob', ['h4'], self::NOW);
         $repo->insertTrustedDevice('alice', 't1', null, null, self::NOW + 100, self::NOW);
@@ -109,7 +110,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->assertSame(2, $repo->deleteAllTrustedDevices('alice'));
 
         $this->assertSame(1, $repo->countWebAuthnCredentials('bob'));
-        $this->assertSame(1, $repo->countUnusedRecoveryCodes('bob'));
+        $this->assertSame(1, $repo->countRecoveryCodes('bob'));
         $this->assertCount(1, $repo->listActiveTrustedDevices('bob', self::NOW));
         $this->assertSame(0, $repo->deleteAllWebAuthnCredentials('alice'));
     }
@@ -119,7 +120,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
     {
         $repo = $this->repo();
         foreach (['alice', 'bob'] as $uid) {
-            $this->addCredential($repo, $uid, 'c-' . $uid, false, false);
+            $this->addCredential($repo, $uid, 'c-' . $uid);
             $repo->saveTotp($uid, 'enc-' . $uid, self::NOW);
             $repo->replaceRecoveryCodes($uid, ['h'], self::NOW);
             $repo->insertTrustedDevice($uid, 't-' . $uid, null, null, self::NOW + 100, self::NOW);
@@ -128,11 +129,11 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $repo->revokeAllForUser('alice');
 
         $this->assertFalse($repo->hasAnyMethod('alice'));
-        $this->assertSame(0, $repo->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(0, $repo->countRecoveryCodes('alice'));
         $this->assertSame([], $repo->listActiveTrustedDevices('alice', self::NOW));
         $this->assertTrue($repo->hasAnyMethod('bob'));
         $this->assertNotNull($repo->getTotp('bob'));
-        $this->assertSame(1, $repo->countUnusedRecoveryCodes('bob'));
+        $this->assertSame(1, $repo->countRecoveryCodes('bob'));
         $this->assertCount(1, $repo->listActiveTrustedDevices('bob', self::NOW));
     }
 
@@ -175,7 +176,6 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->assertNull($totp->lastTimestep);
         $this->assertNull($totp->lastUsedAt);
         $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW), $totp->createdAt);
-        $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 10), $totp->updatedAt);
     }
 
 
@@ -187,25 +187,22 @@ final class MfaRepositorySecurityTest extends MfaTestCase
 
         $repo->replaceRecoveryCodes('alice', ['new1'], self::NOW + 1);
 
-        $alice = $repo->listUnusedRecoveryCodes('alice');
-        $this->assertCount(1, $alice);
-        $this->assertSame('new1', $alice[0]->codeHash);
-        $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 1), $alice[0]->createdAt);
-        $this->assertSame('bob1', $repo->listUnusedRecoveryCodes('bob')[0]->codeHash);
+        $this->assertSame(['new1'], array_values($repo->listRecoveryCodes('alice')));
+        $this->assertSame(['bob1'], array_values($repo->listRecoveryCodes('bob')));
     }
 
 
-    public function testRecoveryCodeCanBeMarkedUsedOnlyOnceAndStopsBeingListed(): void
+    public function testRecoveryCodeCanBeConsumedOnlyOnceAndStopsBeingListed(): void
     {
         $repo = $this->repo();
         $repo->replaceRecoveryCodes('alice', ['h1', 'h2'], self::NOW);
-        $ids = array_map(static fn (RecoveryCodeRecord $r): int => $r->id, $repo->listUnusedRecoveryCodes('alice'));
+        $ids = array_keys($repo->listRecoveryCodes('alice'));
 
-        $this->assertTrue($repo->markRecoveryCodeUsed($ids[0], self::NOW + 5));
-        $this->assertFalse($repo->markRecoveryCodeUsed($ids[0], self::NOW + 6));
-        $this->assertFalse($repo->markRecoveryCodeUsed(999999, self::NOW));
-        $this->assertSame(1, $repo->countUnusedRecoveryCodes('alice'));
-        $this->assertSame([$ids[1]], array_map(static fn (RecoveryCodeRecord $r): int => $r->id, $repo->listUnusedRecoveryCodes('alice')));
+        $this->assertTrue($repo->consumeRecoveryCode((int) $ids[0]));
+        $this->assertFalse($repo->consumeRecoveryCode((int) $ids[0]));
+        $this->assertFalse($repo->consumeRecoveryCode(999999));
+        $this->assertSame(1, $repo->countRecoveryCodes('alice'));
+        $this->assertSame([$ids[1]], array_keys($repo->listRecoveryCodes('alice')));
     }
 
 
@@ -256,7 +253,10 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->assertNotNull($rotated);
         $this->assertSame('203.0.113.9', $rotated->ipAddress);
         $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 100), $rotated->expiresAt);
-        $this->assertSame(gmdate('Y-m-d H:i:s', self::NOW + 10), $rotated->lastUsedAt);
+        $lastUsedAt = Database::getInstance(Configuration::getInstance())
+            ->readPrimary("SELECT last_used_at FROM mfa_trusted_devices WHERE token_hash = 'tok-1b'")
+            ->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertSame([gmdate('Y-m-d H:i:s', self::NOW + 10)], $lastUsedAt);
         $this->assertNotNull($repo->findValidTrustedDevice('alice', 'tok-2', self::NOW + 11));
     }
 
@@ -328,24 +328,8 @@ final class MfaRepositorySecurityTest extends MfaTestCase
     }
 
 
-    private function addCredential(
-        MfaRepository $repo,
-        string $uid,
-        string $credentialId,
-        bool $eligible,
-        bool $state,
-    ): void {
-        $repo->insertWebAuthnCredential(
-            $uid,
-            $credentialId,
-            '{}',
-            1,
-            null,
-            null,
-            $eligible,
-            $state,
-            'label',
-            self::NOW,
-        );
+    private function addCredential(MfaRepository $repo, string $uid, string $credentialId): void
+    {
+        $repo->insertWebAuthnCredential($uid, $credentialId, '{"id":"' . $credentialId . '"}', 'label', self::NOW);
     }
 }

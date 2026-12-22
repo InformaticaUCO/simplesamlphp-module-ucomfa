@@ -95,7 +95,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
 
     private function seedPasskey(string $uid, string $credId): int
     {
-        $this->services->repository->insertWebAuthnCredential($uid, $credId, '{}', 0, null, null, false, false, 'k');
+        $this->services->repository->insertWebAuthnCredential($uid, $credId, '{}', 'k');
 
         return $this->services->repository->listWebAuthnCredentials($uid)[0]->id;
     }
@@ -205,7 +205,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('alice'));
         $this->assertNotNull($this->services->repository->getTotp('alice'));
         $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
-        $this->assertSame(1, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(1, $this->services->repository->countRecoveryCodes('alice'));
         $this->assertSame([], $this->actions());
         $this->assertSame([], $this->notifications);
     }
@@ -250,8 +250,8 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->controller->revoke($this->post(), 'totp');
 
         $this->assertFalse($this->services->repository->hasAnyMethod('alice'));
-        $this->assertSame(0, $this->services->repository->countUnusedRecoveryCodes('alice'));
-        $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('bob'));
+        $this->assertSame(0, $this->services->repository->countRecoveryCodes('alice'));
+        $this->assertSame(10, $this->services->repository->countRecoveryCodes('bob'));
     }
 
 
@@ -263,7 +263,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
 
         $this->controller->revoke($this->post(), 'passkey', (string) $first);
 
-        $this->assertSame(0, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(0, $this->services->repository->countRecoveryCodes('alice'));
     }
 
 
@@ -275,11 +275,11 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->verified();
 
         $this->controller->revoke($this->post(), 'passkey', (string) $passkey);
-        $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
 
         $this->seedPasskey('alice', 'cred-b');
         $this->controller->revoke($this->post(), 'totp');
-        $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
     }
 
 
@@ -298,7 +298,10 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $response = $this->controller->revoke($this->post(), 'trusted', (string) $aliceDevice);
         $remaining = $this->services->repository->listActiveTrustedDevices('alice', 1700000000);
         $this->assertCount(1, $remaining);
-        $this->assertSame('da2', $remaining[0]->tokenHash);
+        $this->assertSame(
+            $remaining[0]->id,
+            $this->services->repository->findValidTrustedDevice('alice', 'da2', 1700000000)?->id,
+        );
         $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('bob', 1700000000));
 
         $cookies = $response->headers->getCookies();
@@ -341,7 +344,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $response = $this->controller->revoke($this->post(), 'all');
 
         $this->assertFalse($this->services->repository->hasAnyMethod('alice'));
-        $this->assertSame(0, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(0, $this->services->repository->countRecoveryCodes('alice'));
         $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
         $this->assertNotNull($this->services->repository->getTotp('bob'));
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
@@ -475,7 +478,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->assertNotNull($stored);
         $this->assertSame($secret, $this->services->totp->decryptSecret($stored->secretEncrypted));
         $this->assertNotNull($stored->lastTimestep);
-        $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
         $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
         $this->assertSame(['totp_enabled'], $this->actions());
@@ -496,7 +499,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $data = $this->json($this->controller->totpSetup($this->jsonPost(TOTP::createFromSecret($secret)->now())));
 
         $this->assertNull($data['recoveryCodes']);
-        $this->assertSame(2, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(2, $this->services->repository->countRecoveryCodes('alice'));
     }
 
 
@@ -523,7 +526,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $forged = $this->controller->recoveryCodes($this->post(csrf: false));
         $this->assertSame(Response::HTTP_FORBIDDEN, $forged->getStatusCode());
         $this->assertSame([], $this->actions());
-        $this->assertNotSame([], $this->services->repository->listUnusedRecoveryCodes('alice'));
+        $this->assertNotSame([], $this->services->repository->listRecoveryCodes('alice'));
 
         $ok = $this->controller->recoveryCodes($this->post());
         $this->assertSame(Response::HTTP_OK, $ok->getStatusCode());
@@ -533,7 +536,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
             $this->notifications,
         );
         $this->assertFalse($this->services->recoveryCodes->verifyAndConsume('alice', $old[0]));
-        $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
     }
 
 

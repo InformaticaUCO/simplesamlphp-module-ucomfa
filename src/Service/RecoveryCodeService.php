@@ -6,6 +6,7 @@ namespace SimpleSAML\Module\ucomfa\Service;
 
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 
+use function is_string;
 use function password_hash;
 use function password_verify;
 use function preg_replace;
@@ -60,7 +61,7 @@ final class RecoveryCodeService
      */
     public function ensureOnFirstMethod(string $uid, ?int $now = null): ?array
     {
-        if ($this->repository->countUnusedRecoveryCodes($uid) > 0) {
+        if ($this->repository->countRecoveryCodes($uid) > 0) {
             return null;
         }
 
@@ -68,17 +69,16 @@ final class RecoveryCodeService
     }
 
 
-    public function verifyAndConsume(string $uid, string $inputCode, ?int $now = null): bool
+    public function verifyAndConsume(string $uid, string $inputCode): bool
     {
         $normalized = $this->normalize($inputCode);
         if (strlen($normalized) < 6) {
             return false;
         }
 
-        $unused = $this->repository->listUnusedRecoveryCodes($uid);
-        foreach ($unused as $record) {
-            if (password_verify($normalized, $record->codeHash)) {
-                return $this->repository->markRecoveryCodeUsed($record->id, $now);
+        foreach ($this->repository->listRecoveryCodes($uid) as $id => $hash) {
+            if (is_string($hash) && password_verify($normalized, $hash)) {
+                return $this->repository->consumeRecoveryCode((int) $id);
             }
         }
 

@@ -101,7 +101,7 @@ final class VerifyController
         $mail = $config->extractFirstAttribute($attributes, $config->mailAttribute) ?? '';
         $passkeys = $this->services->repository->listWebAuthnCredentials($uid);
         $totp = $this->services->repository->getTotp($uid);
-        $unusedCodes = $this->services->repository->countUnusedRecoveryCodes($uid);
+        $unusedCodes = $this->services->repository->countRecoveryCodes($uid);
         $hasNoMethods = ($passkeys === [] && $totp === null);
         if ($hasNoMethods && !MfaFilter::policyRequiresMfa($state, $attributes, $config)) {
             $state[MfaFilter::STATE_COMPLETED] = true;

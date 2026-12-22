@@ -104,7 +104,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
 
         $first = $controller->index($this->post(['method' => 'recovery', 'code' => $codes[0]]));
         $this->assertSame('RESUMED', $first->getContent());
-        $this->assertSame(9, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(9, $this->services->repository->countRecoveryCodes('alice'));
         $this->assertSame(
             ['recovery_code_used'],
             array_column($this->services->repository->queryAuditLog('alice'), 'action'),
@@ -258,24 +258,14 @@ final class VerifyControllerSecurityTest extends MfaTestCase
         }
 
         $this->assertSame([], $this->resumed);
-        $this->assertSame(10, $this->services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
     }
 
 
     public function testTotpMethodWithoutEnrolledTotpIsRejectedWithoutError(): void
     {
         $this->services->repository->deleteTotp('alice');
-        $this->services->repository->insertWebAuthnCredential(
-            'alice',
-            'cred-1',
-            '{}',
-            0,
-            null,
-            null,
-            false,
-            false,
-            'Key',
-        );
+        $this->services->repository->insertWebAuthnCredential('alice', 'cred-1', '{}', 'Key');
         $controller = $this->controller();
 
         $resp = $controller->index($this->post(['method' => 'totp', 'code' => '123456']));

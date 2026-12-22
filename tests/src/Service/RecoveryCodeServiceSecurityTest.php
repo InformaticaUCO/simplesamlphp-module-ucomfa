@@ -33,7 +33,7 @@ final class RecoveryCodeServiceSecurityTest extends MfaTestCase
         $new = $services->recoveryCodes->generateForUser('alice');
 
         $this->assertFalse($services->recoveryCodes->verifyAndConsume('alice', $old[0]));
-        $this->assertSame(10, $services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $services->repository->countRecoveryCodes('alice'));
         $this->assertTrue($services->recoveryCodes->verifyAndConsume('alice', $new[0]));
     }
 
@@ -45,8 +45,8 @@ final class RecoveryCodeServiceSecurityTest extends MfaTestCase
         $services->recoveryCodes->generateForUser('bob');
 
         $this->assertFalse($services->recoveryCodes->verifyAndConsume('bob', $aliceCodes[0]));
-        $this->assertSame(10, $services->repository->countUnusedRecoveryCodes('alice'));
-        $this->assertSame(10, $services->repository->countUnusedRecoveryCodes('bob'));
+        $this->assertSame(10, $services->repository->countRecoveryCodes('alice'));
+        $this->assertSame(10, $services->repository->countRecoveryCodes('bob'));
         $this->assertTrue($services->recoveryCodes->verifyAndConsume('alice', $aliceCodes[0]));
     }
 
@@ -60,7 +60,7 @@ final class RecoveryCodeServiceSecurityTest extends MfaTestCase
         $this->assertTrue($services->recoveryCodes->verifyAndConsume('alice', $loose));
         $this->assertFalse($services->recoveryCodes->verifyAndConsume('alice', $codes[3]));
         $this->assertFalse($services->recoveryCodes->verifyAndConsume('alice', strtolower($codes[3])));
-        $this->assertSame(9, $services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(9, $services->repository->countRecoveryCodes('alice'));
     }
 
 
@@ -73,7 +73,7 @@ final class RecoveryCodeServiceSecurityTest extends MfaTestCase
         ]);
 
         $this->assertFalse($services->recoveryCodes->verifyAndConsume('alice', 'ABCDE'));
-        $this->assertSame(2, $services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(2, $services->repository->countRecoveryCodes('alice'));
         $this->assertTrue($services->recoveryCodes->verifyAndConsume('alice', 'ABC-234'));
         $this->assertFalse($services->recoveryCodes->verifyAndConsume('alice', '------'));
         $this->assertFalse($services->recoveryCodes->verifyAndConsume('alice', ''));
@@ -85,9 +85,12 @@ final class RecoveryCodeServiceSecurityTest extends MfaTestCase
         $services = $this->createServices();
         $codes = $services->recoveryCodes->generateForUser('alice');
 
-        foreach ($services->repository->listUnusedRecoveryCodes('alice') as $record) {
-            $this->assertNotContains($record->codeHash, $codes);
-            $this->assertStringStartsWith('$', $record->codeHash);
+        $hashes = $services->repository->listRecoveryCodes('alice');
+        $this->assertCount(10, $hashes);
+        foreach ($hashes as $hash) {
+            $this->assertIsString($hash);
+            $this->assertNotContains($hash, $codes);
+            $this->assertStringStartsWith('$', $hash);
         }
     }
 }

@@ -74,7 +74,7 @@ final class PortalController
 
         $passkeys = $this->services->repository->listWebAuthnCredentials($uid);
         $totp = $this->services->repository->getTotp($uid);
-        $unusedCodesCount = $this->services->repository->countUnusedRecoveryCodes($uid);
+        $unusedCodesCount = $this->services->repository->countRecoveryCodes($uid);
         $trustedDevices = $this->services->repository->listActiveTrustedDevices($uid);
         $hasMfa = $passkeys !== [] || $totp !== null;
         $reauthValid = !$hasMfa || $this->services->reauth($this->session)->isRecentlyVerified($uid);
@@ -427,7 +427,7 @@ final class PortalController
         $t->data['uid'] = $uid;
         $t->data['organization'] = $this->services->config->organization;
         $t->data['freshCodes'] = $freshCodes;
-        $t->data['unusedCount'] = $this->services->repository->countUnusedRecoveryCodes($uid);
+        $t->data['unusedCount'] = $this->services->repository->countRecoveryCodes($uid);
         $t->data['reauthValid'] = $reauthValid;
         $t->data['isInitial'] = $isInitial;
         $t->data['errorMessage'] = $errorMessage;

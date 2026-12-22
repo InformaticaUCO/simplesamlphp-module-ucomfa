@@ -127,7 +127,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
     private function seed(string $uid): void
     {
         $repo = $this->services->repository;
-        $repo->insertWebAuthnCredential($uid, 'cred-' . $uid, '{}', 0, null, null, false, false, 'key');
+        $repo->insertWebAuthnCredential($uid, 'cred-' . $uid, '{}', 'key');
         $repo->saveTotp($uid, 'enc-' . $uid);
         $repo->replaceRecoveryCodes($uid, ['h1', 'h2']);
         $repo->insertTrustedDevice($uid, 'hash-' . $uid, null, null, 4102444800);
@@ -144,7 +144,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
         return [
             $repo->countWebAuthnCredentials($uid),
             $repo->getTotp($uid) !== null,
-            $repo->countUnusedRecoveryCodes($uid),
+            $repo->countRecoveryCodes($uid),
             count($repo->listActiveTrustedDevices($uid, 1700000000)),
         ];
     }
@@ -416,7 +416,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
 
     public function testIndexReportsPasskeyOnlyTargetsAndLimitsRecentAudit(): void
     {
-        $this->services->repository->insertWebAuthnCredential('alice', 'c', '{}', 0, null, null, false, false, 'k');
+        $this->services->repository->insertWebAuthnCredential('alice', 'c', '{}', 'k');
         for ($i = 0; $i < 25; $i++) {
             $this->services->audit->log('admin1', 'alice', 'a' . $i, null, null, 1700000000 + $i);
         }

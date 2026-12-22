@@ -53,7 +53,7 @@ final class PortalControllerTest extends MfaTestCase
         ]));
         $this->assertSame(Response::HTTP_FOUND, $postResp->getStatusCode());
         $this->assertNotNull($services->repository->getTotp('alice'));
-        $this->assertSame(10, $services->repository->countUnusedRecoveryCodes('alice'));
+        $this->assertSame(10, $services->repository->countRecoveryCodes('alice'));
 
         // Viewing recovery codes page displays the 10 freshly generated codes and copy/download/print controls
         $codesResp = $controller->recoveryCodes(new Request(query: ['initial' => '1']));
