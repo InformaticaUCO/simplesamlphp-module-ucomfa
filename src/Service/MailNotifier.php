@@ -17,6 +17,8 @@ use Throwable;
 
 use function dirname;
 use function is_file;
+use function mb_scrub;
+use function preg_replace;
 use function sprintf;
 
 /**
@@ -36,6 +38,9 @@ final class MailNotifier implements NotifierInterface
             return;
         }
 
+        // The plain text template does not escape: a line break would forge the rest of the message.
+        $uid = $this->singleLine($uid);
+        $detail = $this->singleLine($detail);
         $from = $this->config->notificationsFrom !== '' ? $this->config->notificationsFrom : null;
 
         try {
@@ -71,6 +76,12 @@ final class MailNotifier implements NotifierInterface
         } catch (Throwable $e) {
             Logger::warning('ucomfa: failed to send notification email: ' . $e->getMessage());
         }
+    }
+
+
+    private function singleLine(string $text): string
+    {
+        return (string) preg_replace('/[\s\p{Cc}]+/u', ' ', mb_scrub($text, 'UTF-8'));
     }
 
 
