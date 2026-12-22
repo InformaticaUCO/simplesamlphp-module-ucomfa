@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 use SimpleSAML\Error;
 use SimpleSAML\Module\admin\Controller\Menu;
 use SimpleSAML\Module\ucomfa\Controller\AdminController;
+use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Utils;
@@ -98,6 +99,7 @@ final class AdminControllerTest extends MfaTestCase
 
         $auth = $this->createStub(\SimpleSAML\Auth\Simple::class);
         $auth->method('getAttributes')->willReturn(['uid' => ['student']]);
+        $auth->method('getAuthData')->willReturn(MfaConfig::REFEDS_MFA_CONTEXT);
 
         $controller = new AdminController(
             sspConfig: $sspConfig,
