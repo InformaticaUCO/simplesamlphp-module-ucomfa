@@ -68,6 +68,10 @@ $config = [
     // Maximum seconds a completed MFA is reused for SSO within the same login; logout or a new login always ends it
     'session_mfa_lifetime' => 28800,
 
+    // Attribute with the Unix timestamp of the last password change: the trusted devices and session MFA from before
+    // it stop being accepted. Empty = disabled. See "Password changes" in the README, it needs a fresh value on SSO
+    'password_changed_attribute' => '',
+
     // Brute-force protection for TOTP and recovery codes: attempts per user, shared by the login and re-auth and
     // counted in the SimpleSAMLphp database so that every node sees them. Every window applies at once; a success
     // resets them all

@@ -81,6 +81,7 @@ final class SessionMarkServiceTest extends MfaTestCase
         $valid = [
             'authority' => self::IDP_AUTH,
             'authnInstant' => self::NOW,
+            'verifiedAt' => self::NOW,
             'expires' => self::NOW + 60,
             'methods' => [],
             'devices' => [],
@@ -91,6 +92,7 @@ final class SessionMarkServiceTest extends MfaTestCase
                 true,
                 [],
                 ['expires' => 'never'] + $valid,
+                ['verifiedAt' => null] + $valid,
                 ['authnInstant' => (string) self::NOW] + $valid,
                 ['authority' => 'other'] + $valid,
                 ['methods' => null] + $valid,
@@ -99,6 +101,7 @@ final class SessionMarkServiceTest extends MfaTestCase
                 ['devices' => null] + $valid,
                 ['devices' => [1]] + $valid,
                 \array_diff_key($valid, ['expires' => 0]),
+                \array_diff_key($valid, ['verifiedAt' => 0]),
                 \array_diff_key($valid, ['authority' => 0]),
                 \array_diff_key($valid, ['authnInstant' => 0]),
                 \array_diff_key($valid, ['methods' => 0]),

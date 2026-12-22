@@ -20,11 +20,14 @@ use function is_array;
 use function is_bool;
 use function is_int;
 use function is_string;
+use function max;
 use function preg_match;
 use function str_starts_with;
 use function strlen;
 use function substr;
 use function trim;
+
+use const PHP_INT_MAX;
 
 /**
  * Immutable configuration value object for the ucomfa module.
@@ -34,6 +37,8 @@ final readonly class MfaConfig
     public const string REFEDS_MFA_CONTEXT = 'https://refeds.org/profile/mfa';
 
     public const string REFEDS_PHR_CONTEXT = 'https://refeds.org/profile/mfa/phr';
+
+    public const int PASSWORD_CHANGE_UNKNOWN = PHP_INT_MAX;
 
     public const string MODE_OPT_IN = 'opt-in';
 
@@ -94,6 +99,7 @@ final readonly class MfaConfig
         public int $sessionMfaLifetime = 28800,
         public string $cronTag = 'daily',
         public int $auditRetentionDays = 365,
+        public string $passwordChangedAttribute = '',
     ) {
         if (!in_array($this->enforcementMode, [self::MODE_OPT_IN, self::MODE_REQUIRED], true)) {
             throw new InvalidArgumentException('Invalid enforcement mode: ' . $this->enforcementMode);
@@ -185,6 +191,7 @@ final readonly class MfaConfig
             auditRetentionDays: array_key_exists('audit_retention_days', $raw)
                 ? self::intValue($raw['audit_retention_days'], 0)
                 : 365,
+            passwordChangedAttribute: trim($cfg->getOptionalString('password_changed_attribute', '')),
         );
     }
 
@@ -291,6 +298,35 @@ final readonly class MfaConfig
     {
         $values = self::extractStringValues($attributes[$attributeName] ?? null);
         return $values[0] ?? null;
+    }
+
+
+    /**
+     * The latest Unix timestamp in password_changed_attribute, or null without the setting or a value.
+     * A malformed value gives PASSWORD_CHANGE_UNKNOWN, later than any shortcut.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function passwordChangedAt(array $attributes): ?int
+    {
+        if ($this->passwordChangedAttribute === '') {
+            return null;
+        }
+
+        $latest = null;
+        $raw = $attributes[$this->passwordChangedAttribute] ?? null;
+        foreach (is_array($raw) ? $raw : [$raw] as $value) {
+            $text = is_int($value) ? (string) $value : (is_string($value) ? trim($value) : $value);
+            if ($text === null || $text === '') {
+                continue;
+            }
+            if (!is_string($text) || preg_match('/^\d{1,18}$/D', $text) !== 1) {
+                return self::PASSWORD_CHANGE_UNKNOWN;
+            }
+            $latest = max($latest ?? 0, (int) $text);
+        }
+
+        return $latest;
     }
 
 

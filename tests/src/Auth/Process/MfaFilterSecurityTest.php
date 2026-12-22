@@ -147,7 +147,7 @@ final class MfaFilterSecurityTest extends MfaTestCase
     }
 
 
-    public function testTrustedDeviceBypassMarksTheSessionAndRotatesTheToken(): void
+    public function testTrustedDeviceBypassRotatesTheTokenWithoutMarkingTheSession(): void
     {
         $services = $this->createServices();
         $services->repository->saveTotp('alice', 'enc');
@@ -163,7 +163,7 @@ final class MfaFilterSecurityTest extends MfaTestCase
 
         $this->assertSame([], $this->redirects->getArrayCopy());
         $this->assertTrue($state[MfaFilter::STATE_COMPLETED]);
-        $this->assertTrue($services->sessionMark($session)->isSatisfiedBy($state, 'alice'));
+        $this->assertFalse($services->sessionMark($session)->isSatisfiedBy($state, 'alice'));
         $this->assertNull($services->trustedDevices->validateAndRotate('alice', $request));
     }
 

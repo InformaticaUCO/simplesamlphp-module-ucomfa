@@ -415,7 +415,7 @@ final class MfaRepository
         $nowStr = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $stmt = $this->db->readPrimary(
-            "SELECT id, device_label, ip_address, expires_at
+            "SELECT id, device_label, ip_address, expires_at, created_at
              FROM {$table}
              WHERE uid = :uid AND token_hash = :token_hash AND expires_at > :now",
             [
@@ -464,7 +464,7 @@ final class MfaRepository
         $nowStr = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $stmt = $this->db->readPrimary(
-            "SELECT id, device_label, ip_address, expires_at
+            "SELECT id, device_label, ip_address, expires_at, created_at
              FROM {$table}
              WHERE uid = :uid AND expires_at > :now
              ORDER BY last_used_at DESC, id DESC",
@@ -667,6 +667,7 @@ final class MfaRepository
             deviceLabel: self::nullableStr($row['device_label']),
             ipAddress: self::nullableStr($row['ip_address']),
             expiresAt: self::str($row['expires_at']),
+            createdAt: self::str($row['created_at']),
         );
     }
 

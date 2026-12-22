@@ -157,11 +157,21 @@ the directory and the module never learns of it. Two answers, in order of
 preference:
 
 1. If the deployment publishes the time of the last password change as an
-   attribute, a cookie issued before it stops being accepted, and so does a session
-   mark from an earlier authentication — which also covers the browser that returns
-   to the IdP with SSO still active. The module expects a Unix timestamp and does
+   attribute (`password_changed_attribute`), a cookie issued before it stops being
+   accepted, and so does a session mark verified before it — which also covers the
+   browser that returns to the IdP with SSO still active. A second factor verified
+   after the change marks that session again: whoever passes it holds the factor,
+   and asking once more on every SP would prove nothing new. The module expects a Unix timestamp and does
    no format conversion: normalising `pwdChangedTime` or `pwdLastSet` is the job of
-   the authproc filters SimpleSAMLphp already ships, ordered before this one.
+   the authproc filters SimpleSAMLphp already ships, ordered before this one. The
+   attribute must be read again on each request: on SSO, SimpleSAMLphp reuses the
+   attributes of the login, and a date from then never ends the mark. A
+   malformed value refuses every shortcut. A missing one invalidates nothing, a
+   deliberate exception to invariant 3: many directories leave it empty until the
+   first change, and those users would be left without shortcuts. Both log a
+   warning. The directory
+   does not tell a routine change from a forced one, so an expiry policy also makes
+   users remember their devices again; accepted.
 2. Otherwise this is a procedure, not a mechanism: the incident runbook must close
    an account compromise by revoking trusted devices as well, which the delegated
    panel already does and audits. A password reset alone does not.
@@ -220,7 +230,7 @@ see the task in section 9.
 | §3.2 enrolment under a single factor, then independence | Met: first enrolment needs only the password; adding or replacing a factor needs a recent MFA verification; self-recovery uses an external eID. |
 | §4.2.2.1 assert on General MFA requested | Met. |
 | §4.2.2.2 Phishing-Resistant MFA | `phr` is never asserted; a request for it alone is answered with `NoAuthnContext`. |
-| §4.2.2.3 MUST NOT assert after a bypass | **Not met today.** A login resolved by a trusted-device cookie asserts the identifier, and records a session mark that lets a later SP's request be satisfied from it. Fix pending. Also not met, by the operator's choice, when `skip_auth_sources` lists a source that is not two factors. |
+| §4.2.2.3 MUST NOT assert after a bypass | Met: a trusted-device cookie does not satisfy a request for the identifier, and a login resolved by it neither asserts it nor records a session mark (`MfaFilterShortcutTest`). Not met, by the operator's choice, when `skip_auth_sources` lists a source that is not two factors. |
 | §4.2.3.1 step-up to phr | Not applicable. |
 | §4.2.3.2 session reuse | Met: `session_mfa_lifetime`, bound to the AuthSource and `AuthnInstant` of the authentication that verified the factors. |
 | §4.2.4.1 set the time of authentication | Met (SAML `AuthnInstant`). |
@@ -237,20 +247,15 @@ grants false confidence.
 
 Open tasks arising from this model:
 
-1. Stop asserting the identifier, and stop recording the session mark, on logins
-   resolved by a trusted-device cookie (§4.2.2.3).
-2. Write a conformance suite: one test per normative clause above, named after the
+1. Write a conformance suite: one test per normative clause above, named after the
    clause, so that the table in section 8 is generated from passing tests rather
    than from somebody's reading of the profile.
-3. Honour the time of the last password change, where the deployment can publish
-   it, in both the session mark and the trusted-device cookie (section 7.3), with a
-   test that the passkey and the TOTP secret survive it (invariant 5).
-4. Count MFA failures globally per window and alert on the count (section 7.4).
+2. Count MFA failures globally per window and alert on the count (section 7.4).
 
 ## 10. Limits of this document
 
-This model covers the attacks its authors were able to name. The §4.2.2.3 defect
-above was not found by reviewing the code or the tests; it surfaced only when the
-code was read side by side with the normative text of the profile. That is the
-reusable lesson: check the implementation against specifications, not against your
-own intuition about it.
+This model covers the attacks its authors were able to name. A defect against
+§4.2.2.3, since fixed, was not found by reviewing the code or the tests; it
+surfaced only when the code was read side by side with the normative text of the
+profile. That is the reusable lesson: check the implementation against
+specifications, not against your own intuition about it.

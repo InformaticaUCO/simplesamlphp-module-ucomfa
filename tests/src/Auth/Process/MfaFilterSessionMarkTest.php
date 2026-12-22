@@ -128,7 +128,7 @@ final class MfaFilterSessionMarkTest extends MfaTestCase
     }
 
 
-    public function testTrustedDeviceWritesAMarkThatLogoutDeletes(): void
+    public function testTrustedDeviceWritesNoMark(): void
     {
         $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
         $this->assertNotNull($cookie);
@@ -137,14 +137,9 @@ final class MfaFilterSessionMarkTest extends MfaTestCase
         $state = $this->idpState();
         $this->filter($withCookie)->process($state);
         $this->assertTrue($state[MfaFilter::STATE_COMPLETED] ?? null);
-
-        $sso = $this->idpState();
-        $this->filter()->process($sso);
-        $this->assertTrue($sso[MfaFilter::STATE_COMPLETED] ?? null);
-        $this->assertSame([], $this->redirects->getArrayCopy());
-
-        $this->session->doLogout(self::IDP_AUTH);
         $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
+
+        $this->assertChallenged($this->idpState());
     }
 
 

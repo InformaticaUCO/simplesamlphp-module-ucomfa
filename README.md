@@ -13,7 +13,7 @@ Before deploying, read the [threat model](docs/threat-model.md): what the module
 - **TOTP (`spomky-labs/otphp` + `bacon/bacon-qr-code`)**: Secrets encrypted at rest with libsodium's `crypto_secretbox` (XSalsa20-Poly1305, `MFA_ENCRYPTION_KEY`) and strict anti-replay timestep tracking. Optional `totp.issuer` (overrides `organization` in authenticator apps).
 - **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method.
 - **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use. The term is fixed: the device is forgotten `lifetime_days` after the box was ticked, however often it is used. Each new device is audited (`trusted_device_added`).
-- **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` (emitting `REFEDS MFA` upon completion).
+- **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` (emitting `REFEDS MFA` upon completion; a trusted device neither satisfies such a request nor emits it).
 - **Self-Service Portal & Inline Step-up UX**: Users manage multiple Passkeys, TOTP, recovery codes, and trusted devices from a single portal using native `<dialog>` modals (QR setup, recovery code generation/copy/download/print, and destructive action confirmation), 6-digit TOTP auto-submit, and inline MFA step-up verification (`/api/reauth/webauthn-options`, `/api/reauth/webauthn-verify`, `/api/reauth/totp-verify`) instead of forcing a full password re-login when the re-auth window expires.
 - **Online Self-Recovery (optional)**: Configurable external eID AuthSources (e.g., X.509 certificate or national eID) with optional human-readable button labels (`self_recovery.labels`), automatic redirect when a single provider is configured, and matching against `match_attribute`.
 - **Enrollment Within the Login**: When an SP or policy requires MFA and the user has no method configured, `/verify` lets them register a Passkey or TOTP inside that login (authenticated by its `StateId`), shows the recovery codes and resumes the SP login.
@@ -76,6 +76,40 @@ TOTP and recovery codes are limited per user, whatever the source IP, and the lo
 Once a user passes MFA, SSO to other SPs reuses it only within the same IdP authentication (AuthSource and `AuthnInstant`) and for at most `session_mfa_lifetime` seconds (default 28800, 8 h). Logging out, logging in again or a `ForceAuthn` request asks for the second factor again. So does removing a method, replacing the TOTP key or revoking a trusted device, in every session of the user; services already open stay open. After removing a method or replacing the TOTP key, the portal also asks for a new verification before the next change.
 
 Removing any Passkey or TOTP of an account, in the portal or from `/admin`, or replacing its TOTP key, also deletes its trusted devices; removing the last one deletes its recovery codes too. Recovery codes cannot be generated without a method, and enrolling the first one discards any codes or trusted devices left from before. The admin reset is written to the audit log before anything is deleted: if the audit fails, nothing is deleted.
+
+### Password Changes
+
+A password change does not reach the module by itself: a stolen trusted-device cookie, or a browser with SSO still active, keeps skipping the second factor. Set `password_changed_attribute` to an attribute with the Unix timestamp of the last change, and trusted devices remembered and second factors verified before it stop being accepted. Passkeys, TOTP and recovery codes are never touched.
+
+- **Read the attribute on every request.** On SSO, SimpleSAMLphp reuses the attributes of the login, so a date released by the AuthSource never ends an open session. Fetch it with an AuthProc filter placed before `ucomfa:MfaFilter`.
+- The module does not convert formats. For the `pwdChangedTime` of OpenLDAP:
+
+```php
+'authproc.idp' => [
+    70 => [
+        'class' => 'ldap:AttributeAddFromLDAP',
+        'authsource' => 'ldap-userpass',
+        'attributes' => ['pwdChanged' => 'pwdChangedTime'],
+        'attribute.policy' => 'replace',
+        'search.filter' => '(uid=%uid%)',
+    ],
+    71 => [
+        'class' => 'core:PHP',
+        'code' => '
+            if (isset($attributes["pwdChanged"][0])) {
+                $changed = new \DateTimeImmutable($attributes["pwdChanged"][0]);
+                $attributes["pwdChanged"] = [(string) $changed->getTimestamp()];
+            }
+        ',
+    ],
+    80 => ['class' => 'ucomfa:MfaFilter'],
+],
+```
+
+- If the attribute is missing, as in accounts that never changed their password, nothing is invalidated. If it is not a timestamp, no trusted device or earlier verification is accepted, so every SP asks for the second factor. Both log a warning.
+- After the change, an open SSO session is asked for the second factor once.
+- Routine changes count too: if passwords expire every 6 months, users remember their devices again every 6 months.
+- Without the attribute, reset the trusted devices from `/admin` when a password is changed because of a compromise.
 
 ### Purging Old Data (`cron`)
 
@@ -147,7 +181,7 @@ Listing an AuthSource means that it is two factors by itself (e.g. a smart card 
 
 ### Delegated Helpdesk Panel with MFA
 
-With the default `'auth_source' => 'admin'` only the SimpleSAMLphp administrator can use `/admin`. To delegate it, give the panel its own `saml:SP` that requests REFEDS MFA from this IdP; with `honor_refeds_mfa` enabled, `ucomfa:MfaFilter` then requires the operator's MFA (or enrollment). `ForceAuthn` makes every sign-in to the panel ask for the password and the second factor, ignoring the SSO session and trusted devices; drop it to allow them:
+With the default `'auth_source' => 'admin'` only the SimpleSAMLphp administrator can use `/admin`. To delegate it, give the panel its own `saml:SP` that requests REFEDS MFA from this IdP; with `honor_refeds_mfa` enabled, `ucomfa:MfaFilter` then requires the operator's MFA (or enrollment). `ForceAuthn` makes every sign-in to the panel ask for the password and the second factor, ignoring the SSO session; drop it to reuse a second factor verified earlier in that session. Trusted devices never open the panel:
 
 ```php
 // authsources.php
