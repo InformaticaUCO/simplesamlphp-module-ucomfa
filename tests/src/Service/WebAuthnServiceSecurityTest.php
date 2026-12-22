@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
 use ParagonIE\ConstantTime\Base64UrlSafe;
+use PHPUnit\Framework\Attributes\DataProvider;
+use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 use SimpleSAML\Module\ucomfa\Service\WebAuthnService;
@@ -32,18 +34,31 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
     private const string RAW_ID = 'cred-alice-12345';
 
 
-    public function testRpIdAndOriginsComeFromConfigurationOrFallBackToTheRequest(): void
-    {
-        $request = Request::create('https://idp.example.org:8443/x');
-        $fallback = new WebAuthnService(new MfaConfig());
-        $configured = new WebAuthnService(
-            new MfaConfig(rpId: 'example.org', allowedOrigins: ['https://a.example.org']),
-        );
+    /**
+     * @param list<string> $allowedOrigins
+     */
+    #[DataProvider('incompleteConfigurations')]
+    public function testMissingRelyingPartySettingIsAConfigurationError(
+        string $rpId,
+        array $allowedOrigins,
+        string $missing,
+    ): void {
+        $this->expectException(ConfigurationError::class);
+        $this->expectExceptionMessage($missing);
 
-        $this->assertSame('idp.example.org', $fallback->resolveRpId($request));
-        $this->assertSame(['https://idp.example.org:8443'], $fallback->resolveAllowedOrigins($request));
-        $this->assertSame('example.org', $configured->resolveRpId($request));
-        $this->assertSame(['https://a.example.org'], $configured->resolveAllowedOrigins($request));
+        new WebAuthnService(new MfaConfig(rpId: $rpId, allowedOrigins: $allowedOrigins));
+    }
+
+
+    /**
+     * @return array<string, array{string, list<string>, string}>
+     */
+    public static function incompleteConfigurations(): array
+    {
+        return [
+            'no rp_id' => ['', ['https://idp.example.org'], 'rp_id'],
+            'no allowed_origins' => ['idp.example.org', [], 'allowed_origins'],
+        ];
     }
 
 
