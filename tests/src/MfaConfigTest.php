@@ -21,7 +21,7 @@ final class MfaConfigTest extends MfaTestCase
             'rp_id' => 'idp.example.org',
             'encryption_key' => 'base64:' . base64_encode($rawKey),
             'enforcement' => [
-                'mode' => 'refeds-on-demand',
+                'mode' => 'required',
                 'required_attributes' => ['eduPersonAffiliation' => ['staff']],
                 'honor_refeds_mfa' => true,
             ],
@@ -37,7 +37,7 @@ final class MfaConfigTest extends MfaTestCase
         $this->assertSame('Example University', $mfa->organization);
         $this->assertSame('idp.example.org', $mfa->rpId);
         $this->assertSame($rawKey, $mfa->decodeEncryptionKey());
-        $this->assertSame(MfaConfig::MODE_REFEDS_ON_DEMAND, $mfa->enforcementMode);
+        $this->assertSame(MfaConfig::MODE_REQUIRED, $mfa->enforcementMode);
         $this->assertTrue($mfa->matchesRequiredAttributes(['eduPersonAffiliation' => ['student', 'staff']]));
         $this->assertFalse($mfa->matchesRequiredAttributes(['eduPersonAffiliation' => ['student']]));
         $this->assertTrue($mfa->isAdminAuthorized('alice', []));

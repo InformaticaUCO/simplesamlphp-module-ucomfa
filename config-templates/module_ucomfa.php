@@ -34,7 +34,7 @@ $config = [
     'mail_attribute' => 'mail',
     'display_name_attribute' => 'displayName',
 
-    // Policy: 'opt-in' | 'required' | 'refeds-on-demand'
+    // Policy: 'opt-in' | 'required'
     'enforcement' => [
         'mode' => 'opt-in',
         // Example: ['eduPersonAffiliation' => ['staff', 'faculty']]
