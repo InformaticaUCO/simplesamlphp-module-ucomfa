@@ -1,6 +1,8 @@
 <?php
 
 // Runs after the sandbox's config.php.
+$config['language.available'] = ['en', 'es'];
+$config['language.default'] = 'en';
 $config['database.dsn'] = 'mysql:host=mariadb;dbname=mfa';
 $config['database.username'] = 'mfa';
 $config['database.password'] = 'mfapass';

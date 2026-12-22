@@ -1,0 +1,42 @@
+{% set msgids = [
+    'Account',
+    'Failed to generate recovery codes.',
+    'Generated',
+    'Invalid verification code.',
+    'MFA Recovery Codes',
+    'No assertion was returned.',
+    'No credential was returned.',
+    'Passkey registration failed.',
+    'Passkey verification failed.',
+    'Waiting for Passkey / security key...',
+    'Waiting for Passkey verification...',
+    'WebAuthn is not supported by this browser.',
+    'WebAuthn request failed',
+
+    'Account is unavailable or disabled in directory',
+    'Authentication challenge expired',
+    'Authentication required',
+    'Authentication state expired',
+    'Enrollment is not available',
+    'Invalid CSRF token',
+    'Invalid verification code',
+    'Invalid verification code. Please check your authenticator app.',
+    'Passkey login challenge expired',
+    'Passkey not recognized',
+    'Passkey registration failed',
+    'Passkey verification failed',
+    'Please re-verify your MFA before making changes.',
+    'Re-authentication challenge expired',
+    'Recent MFA verification is required before regenerating recovery codes.',
+    'Recent MFA verification required',
+    'Registration challenge expired',
+    'Session state expired',
+    'The page has expired. Please try again.',
+    'Too many failed attempts. Please try again later.',
+    'Unknown Passkey for user',
+] %}
+{% set messages = {} %}
+{% for msgid in msgids %}
+    {% set messages = messages|merge({(msgid): msgid|trans}) %}
+{% endfor %}
+<script type="application/json" id="ucomfa-messages">{{ messages|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>

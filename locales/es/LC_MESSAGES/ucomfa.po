@@ -10,6 +10,12 @@ msgstr ""
 msgid "6-digit code from your authenticator app"
 msgstr "Código de 6 dígitos de tu aplicación autenticadora"
 
+msgid "Account"
+msgstr "Cuenta"
+
+msgid "Account is unavailable or disabled in directory"
+msgstr "Tu cuenta no está disponible o está desactivada en el directorio"
+
 msgid "Account to recover"
 msgstr "Cuenta a recuperar"
 
@@ -39,6 +45,15 @@ msgstr "Añadido"
 
 msgid "All MFA methods have been disabled."
 msgstr "Se han desactivado todos los métodos MFA."
+
+msgid "Authentication challenge expired"
+msgstr "La verificación ha caducado. Inténtalo de nuevo."
+
+msgid "Authentication required"
+msgstr "Tienes que iniciar sesión"
+
+msgid "Authentication state expired"
+msgstr "El inicio de sesión ha caducado. Vuelve a empezar."
 
 msgid "Authenticator App (TOTP)"
 msgstr "Aplicación autenticadora (TOTP)"
@@ -127,6 +142,9 @@ msgstr "Identidad electrónica verificada y asociada correctamente a tu cuenta."
 msgid "Enabled"
 msgstr "Activado"
 
+msgid "Enrollment is not available"
+msgstr "La configuración de MFA ya no está disponible. Vuelve a iniciar sesión."
+
 msgid "Enter the 6-digit code shown in your app to activate"
 msgstr "Introduce el código de 6 dígitos que muestra tu aplicación para activarlo"
 
@@ -135,6 +153,9 @@ msgstr "Ejecutar reseteo"
 
 msgid "Expires"
 msgstr "Caduca"
+
+msgid "Failed to generate recovery codes."
+msgstr "No se han podido generar los códigos de recuperación."
 
 msgid "Filter"
 msgstr "Filtrar"
@@ -151,8 +172,20 @@ msgstr "Reseteo completo (todos los métodos, códigos y dispositivos de confian
 msgid "Generate 10 new recovery codes"
 msgstr "Generar 10 nuevos códigos de recuperación"
 
+msgid "Generated"
+msgstr "Generados"
+
 msgid "I have saved my recovery codes"
 msgstr "He guardado mis códigos de recuperación"
+
+msgid "Invalid CSRF token"
+msgstr "La página ha caducado. Recárgala e inténtalo de nuevo."
+
+msgid "Invalid verification code"
+msgstr "Código de verificación incorrecto"
+
+msgid "Invalid verification code."
+msgstr "Código de verificación incorrecto."
 
 msgid "IP address"
 msgstr "Dirección IP"
@@ -184,6 +217,9 @@ msgstr "Registro de Auditoría MFA"
 msgid "MFA activated! Save these 10 single-use recovery codes in a safe place."
 msgstr "¡MFA activado! Guarda estos 10 códigos de recuperación de un solo uso en un lugar seguro."
 
+msgid "MFA Recovery Codes"
+msgstr "Códigos de recuperación MFA"
+
 msgid "MFA reset completed and recorded in audit log."
 msgstr "Reseteo MFA completado y registrado en la auditoría."
 
@@ -204,6 +240,12 @@ msgstr "Nunca"
 
 msgid "New recovery codes generated. Previous codes are no longer valid."
 msgstr "Nuevos códigos de recuperación generados. Los códigos anteriores ya no son válidos."
+
+msgid "No assertion was returned."
+msgstr "El navegador no ha devuelto ninguna verificación."
+
+msgid "No credential was returned."
+msgstr "El navegador no ha devuelto ninguna credencial."
 
 msgid "No Passkeys registered"
 msgstr "No hay Passkeys registradas"
@@ -232,8 +274,26 @@ msgstr "O introduce esta clave secreta manualmente"
 msgid "Passkey / Security Key"
 msgstr "Passkey / Llave de seguridad"
 
+msgid "Passkey login challenge expired"
+msgstr "El inicio de sesión con Passkey ha caducado. Inténtalo de nuevo."
+
+msgid "Passkey not recognized"
+msgstr "Passkey no reconocida"
+
+msgid "Passkey registration failed"
+msgstr "No se ha podido registrar la Passkey"
+
+msgid "Passkey registration failed."
+msgstr "No se ha podido registrar la Passkey."
+
 msgid "Passkey removed."
 msgstr "Passkey eliminada."
+
+msgid "Passkey verification failed"
+msgstr "La verificación con Passkey ha fallado"
+
+msgid "Passkey verification failed."
+msgstr "La verificación con Passkey ha fallado."
 
 msgid "Passkeys"
 msgstr "Passkeys"
@@ -253,6 +313,9 @@ msgstr "Vuelve a verificar tu MFA antes de realizar cambios."
 msgid "Print"
 msgstr "Imprimir"
 
+msgid "Re-authentication challenge expired"
+msgstr "La reverificación ha caducado. Inténtalo de nuevo."
+
 msgid "Re-verify now"
 msgstr "Reverificar ahora"
 
@@ -268,11 +331,17 @@ msgstr "Se requiere una verificación MFA reciente antes de regenerar los códig
 msgid "Recent audit events for %uid%"
 msgstr "Eventos de auditoría recientes para %uid%"
 
+msgid "Recent MFA verification required"
+msgstr "Se requiere una verificación MFA reciente"
+
 msgid "Recovery Codes"
 msgstr "Códigos de recuperación"
 
 msgid "Recovery code"
 msgstr "Código de recuperación"
+
+msgid "Registration challenge expired"
+msgstr "El registro de la Passkey ha caducado. Inténtalo de nuevo."
 
 msgid "Remember this device for %days% days"
 msgstr "Recordar este dispositivo durante %days% días"
@@ -315,6 +384,9 @@ msgstr "Buscar"
 
 msgid "Self-service MFA recovery"
 msgstr "Autorrevocación de MFA"
+
+msgid "Session state expired"
+msgstr "La sesión ha caducado. Vuelve a iniciar sesión."
 
 msgid "Set up a Passkey or an authenticator app now to continue."
 msgstr "Configura ahora una Passkey o una aplicación autenticadora para continuar."
@@ -382,6 +454,9 @@ msgstr "Dispositivos de confianza revocados."
 msgid "Two-factor authentication"
 msgstr "Autenticación en dos pasos"
 
+msgid "Unknown Passkey for user"
+msgstr "Esa Passkey no pertenece a tu cuenta"
+
 msgid "Unused recovery codes"
 msgstr "Códigos de recuperación sin usar"
 
@@ -423,6 +498,18 @@ msgstr "Navegador desconocido"
 
 msgid "Verify your current MFA to authorize this change."
 msgstr "Verifica tu MFA actual para autorizar este cambio."
+
+msgid "Waiting for Passkey / security key..."
+msgstr "Esperando la Passkey o la llave de seguridad..."
+
+msgid "Waiting for Passkey verification..."
+msgstr "Esperando la verificación con Passkey..."
+
+msgid "WebAuthn is not supported by this browser."
+msgstr "Este navegador no es compatible con WebAuthn."
+
+msgid "WebAuthn request failed"
+msgstr "La petición WebAuthn ha fallado"
 
 msgid "Your account or the requested service requires multi-factor authentication, but no MFA method is configured yet."
 msgstr "Tu cuenta o el servicio solicitado requiere autenticación multifactor, pero aún no tienes ningún método MFA configurado."

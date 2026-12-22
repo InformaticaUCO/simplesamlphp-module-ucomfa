@@ -82,6 +82,18 @@ test('passwordless login reaches the SP', async ({ page, context, baseURL }) => 
   await expect(page.getByText('Employee User')).toBeVisible();
 });
 
+test('a cancelled passkey shows its error in Spanish', async ({ page, context }) => {
+  await context.clearCookies();
+  await openPortalWithPassword(page);
+  await expect(page.getByRole('heading', { name: 'Two-factor authentication' })).toBeVisible();
+  await page.goto(`${page.url()}&language=es`);
+  await page.evaluate(() => {
+    navigator.credentials.get = () => Promise.reject(new DOMException('cancelled', 'NotAllowedError'));
+  });
+  await page.getByRole('button', { name: 'Verificar con Passkey' }).click();
+  await expect(page.getByText('La verificación con Passkey ha fallado.')).toBeVisible();
+});
+
 test('revoking a passkey asks for it again and then it no longer logs in', async ({ page, context, baseURL }) => {
   await context.clearCookies();
   await openPortalWithPassword(page);

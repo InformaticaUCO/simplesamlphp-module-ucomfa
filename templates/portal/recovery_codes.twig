@@ -69,5 +69,6 @@
 {% endblock %}
 
 {% block postload %}
+{% include "@ucomfa/_js_messages.twig" %}
 <script src="{{ asset('js/webauthn.js', 'ucomfa') }}" defer></script>
 {% endblock %}

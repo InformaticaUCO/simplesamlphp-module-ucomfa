@@ -1,6 +1,12 @@
 (function () {
   'use strict';
 
+  const messages = JSON.parse(document.getElementById('ucomfa-messages')?.textContent || '{}');
+
+  function t(msg) {
+    return messages[msg] || msg;
+  }
+
   function base64urlToBuffer(base64url) {
     const padding = '='.repeat((4 - (base64url.length % 4)) % 4);
     const base64 = (base64url + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -87,6 +93,11 @@
     el.hidden = !msg;
   }
 
+  function showError(el, err, fallback) {
+    // Browser errors (DOMException, TypeError) only carry the browser's own English text
+    setStatus(el, t(err.name === 'Error' && err.message ? err.message : fallback), true);
+  }
+
   function setupRecoveryCodeActions(listEl, copyBtn, downloadBtn, printBtn, uid, org) {
     if (!listEl) return;
 
@@ -114,9 +125,9 @@
         const targetUid = uid || downloadBtn.dataset.uid || 'user';
         const targetOrg = org || downloadBtn.dataset.organization || 'SimpleSAMLphp';
         const content = [
-          targetOrg + ' - MFA Recovery Codes',
-          'Account: ' + targetUid,
-          'Generated: ' + new Date().toISOString(),
+          targetOrg + ' - ' + t('MFA Recovery Codes'),
+          t('Account') + ': ' + targetUid,
+          t('Generated') + ': ' + new Date().toISOString(),
           '',
           rawCodes,
           '',
@@ -235,7 +246,7 @@
 
     btn.addEventListener('click', async () => {
       if (!window.PublicKeyCredential) {
-        setStatus(statusEl, 'WebAuthn is not supported by this browser.', true);
+        setStatus(statusEl, t('WebAuthn is not supported by this browser.'), true);
         return;
       }
       const optionsUrl = btn.dataset.optionsUrl;
@@ -247,7 +258,7 @@
 
       try {
         btn.disabled = true;
-        setStatus(statusEl, 'Waiting for Passkey verification...', false);
+        setStatus(statusEl, t('Waiting for Passkey verification...'), false);
         const optionsPayload = authStateId ? { authStateId } : { stateId };
         const options = prepareAssertionOptions(await postJson(optionsUrl, csrfToken, optionsPayload));
 
@@ -264,7 +275,7 @@
         const result = await postJson(verifyUrl, csrfToken, verifyPayload);
         window.location.assign(result.redirectUrl);
       } catch (err) {
-        setStatus(statusEl, err.message || 'Passkey verification failed.', true);
+        showError(statusEl, err, 'Passkey verification failed.');
         btn.disabled = false;
       }
     });
@@ -409,7 +420,7 @@
         try {
           return await runPasskeyReauth();
         } catch (err) {
-          setStatus(reauthStatus, err.message || 'Passkey verification failed.', true);
+          showError(reauthStatus, err, 'Passkey verification failed.');
         }
       }
 
@@ -433,11 +444,11 @@
           reauthPasskeyBtn.addEventListener('click', async () => {
             try {
               reauthPasskeyBtn.disabled = true;
-              setStatus(reauthStatus, 'Waiting for Passkey verification...', false);
+              setStatus(reauthStatus, t('Waiting for Passkey verification...'), false);
               await runPasskeyReauth();
               finish(true);
             } catch (err) {
-              setStatus(reauthStatus, err.message || 'Passkey verification failed.', true);
+              showError(reauthStatus, err, 'Passkey verification failed.');
               reauthPasskeyBtn.disabled = false;
             }
           }, { signal: ac.signal });
@@ -454,7 +465,7 @@
               markReauthValid();
               finish(true);
             } catch (err) {
-              setStatus(reauthStatus, err.message || 'Invalid verification code.', true);
+              showError(reauthStatus, err, 'Invalid verification code.');
               reauthTotpInput.dataset.submitting = '0';
               reauthTotpInput.focus();
             }
@@ -496,7 +507,7 @@
 
     btn.addEventListener('click', async () => {
       if (!window.PublicKeyCredential) {
-        setStatus(statusEl, 'WebAuthn is not supported by this browser.', true);
+        setStatus(statusEl, t('WebAuthn is not supported by this browser.'), true);
         return;
       }
       if (portalCtx && !(await portalCtx.ensureReauth())) return;
@@ -508,7 +519,7 @@
 
       try {
         btn.disabled = true;
-        setStatus(statusEl, 'Waiting for Passkey / security key...', false);
+        setStatus(statusEl, t('Waiting for Passkey / security key...'), false);
         const options = await postJson(optionsUrl, csrfToken, login);
         options.challenge = base64urlToBuffer(options.challenge);
         options.user.id = base64urlToBuffer(options.user.id);
@@ -541,7 +552,7 @@
 
         window.location.assign(result.redirectUrl || window.location.href);
       } catch (err) {
-        setStatus(statusEl, err.message || 'Passkey registration failed.', true);
+        showError(statusEl, err, 'Passkey registration failed.');
         btn.disabled = false;
       }
     });
@@ -645,7 +656,7 @@
         }
         window.location.assign(data.redirectUrl || window.location.href);
       } catch (err) {
-        setStatus(modalStatus, err.message || 'Invalid verification code.', true);
+        showError(modalStatus, err, 'Invalid verification code.');
         codeInput.dataset.submitting = '0';
         codeInput.focus();
       }
@@ -686,7 +697,7 @@
           portalCtx.openCodesModal(data.codes, false, '');
         }
       } catch (err) {
-        setStatus(statusEl, err.message || 'Failed to generate recovery codes.', true);
+        showError(statusEl, err, 'Failed to generate recovery codes.');
       } finally {
         btn.disabled = false;
       }
