@@ -56,16 +56,6 @@ class MfaFilter extends ProcessingFilter
 
 
     /**
-     * @param array<mixed> &$config
-     * @param-out array<mixed> $config
-     */
-    public function __construct(array &$config, mixed $reserved)
-    {
-        parent::__construct($config, $reserved);
-    }
-
-
-    /**
      * @param (callable(string): void)|null $redirectHandler
      */
     public function setTestDoubles(
@@ -115,7 +105,7 @@ class MfaFilter extends ProcessingFilter
 
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         $uid = $config->extractUid($attributes);
-        if ($uid === null || $uid === '') {
+        if ($uid === null) {
             throw new Error\Exception('ucomfa: missing uid attribute "' . $config->uidAttribute . '" in state');
         }
 
@@ -203,24 +193,8 @@ class MfaFilter extends ProcessingFilter
             return true;
         }
 
-        if ($config->matchesRequiredAttributes($attributes)) {
-            return true;
-        }
-
-        if ($config->honorRefedsMfa && self::isRefedsMfaRequested($state)) {
-            return true;
-        }
-
-        return false;
-    }
-
-
-    /**
-     * @param array<string, mixed> $state
-     */
-    public static function isRefedsMfaRequested(array $state): bool
-    {
-        return self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT);
+        return $config->matchesRequiredAttributes($attributes)
+            || ($config->honorRefedsMfa && self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT));
     }
 
 

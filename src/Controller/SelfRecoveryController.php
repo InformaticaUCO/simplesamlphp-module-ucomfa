@@ -26,7 +26,6 @@ use function is_array;
 use function is_string;
 use function mb_strtolower;
 use function preg_replace;
-use function trim;
 
 /**
  * Online MFA self-revocation controller using configured external eID AuthSources.
@@ -119,8 +118,8 @@ final class SelfRecoveryController
                 $matchSucceeded = true;
             } else {
                 $reason = match (true) {
-                    $expectedMatch === null || trim($expectedMatch) === '' => 'missing_user_attribute',
-                    $eidMatch === null || trim($eidMatch) === '' => 'missing_eid_attribute',
+                    $expectedMatch === null => 'missing_user_attribute',
+                    $eidMatch === null => 'missing_eid_attribute',
                     default => 'value_mismatch',
                 };
                 Logger::warning(
@@ -201,7 +200,7 @@ final class SelfRecoveryController
         }
 
         $uid = $config->extractUid($attrs);
-        if ($uid === null || $uid === '') {
+        if ($uid === null) {
             throw new Error\BadRequest('Missing user identifier.');
         }
 
@@ -216,11 +215,8 @@ final class SelfRecoveryController
         if ($expected === null || $actual === null) {
             return false;
         }
-        $expectedNorm = mb_strtolower(trim($expected));
-        $actualNorm = mb_strtolower(trim($actual));
-        if ($expectedNorm === '' || $actualNorm === '') {
-            return false;
-        }
+        $expectedNorm = mb_strtolower($expected);
+        $actualNorm = mb_strtolower($actual);
         if ($expectedNorm === $actualNorm) {
             return true;
         }

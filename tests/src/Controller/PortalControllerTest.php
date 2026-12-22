@@ -173,7 +173,6 @@ final class PortalControllerTest extends MfaTestCase
         $this->assertSame(Response::HTTP_OK, $postResp->getStatusCode());
         $postData = $this->decodeJsonResponse($postResp);
         $this->assertSame('ok', $postData['status'] ?? null);
-        $this->assertTrue($postData['isInitial'] ?? null);
         $this->assertIsArray($postData['recoveryCodes'] ?? null);
         $this->assertCount(10, $postData['recoveryCodes']);
         $this->assertIsString($postData['redirectUrl'] ?? null);

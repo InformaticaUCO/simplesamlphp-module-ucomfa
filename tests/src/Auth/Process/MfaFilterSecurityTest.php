@@ -251,19 +251,27 @@ final class MfaFilterSecurityTest extends MfaTestCase
     public function testRefedsRequestDetection(): void
     {
         $ref = MfaConfig::REFEDS_MFA_CONTEXT;
+        $filter = $this->filter($this->createServices());
+        $user = ['Attributes' => ['uid' => ['alice']]];
 
-        $this->assertTrue(MfaFilter::isRefedsMfaRequested(
-            ['saml:RequestedAuthnContext' => ['AuthnContextClassRef' => ['urn:other', $ref]]],
-        ));
-        $this->assertFalse(MfaFilter::isRefedsMfaRequested([]));
-        $this->assertFalse(MfaFilter::isRefedsMfaRequested(['saml:RequestedAuthnContext' => 'x']));
-        $this->assertFalse(MfaFilter::isRefedsMfaRequested(['saml:RequestedAuthnContext' => []]));
-        $this->assertFalse(MfaFilter::isRefedsMfaRequested(
-            ['saml:RequestedAuthnContext' => ['AuthnContextClassRef' => $ref]],
-        ));
-        $this->assertFalse(MfaFilter::isRefedsMfaRequested(
-            ['saml:RequestedAuthnContext' => ['AuthnContextClassRef' => ['urn:other', 1, null]]],
-        ));
+        foreach (
+            [
+                [],
+                ['saml:RequestedAuthnContext' => 'x'],
+                ['saml:RequestedAuthnContext' => []],
+                ['saml:RequestedAuthnContext' => ['AuthnContextClassRef' => $ref]],
+                ['saml:RequestedAuthnContext' => ['AuthnContextClassRef' => ['urn:other', 1, null]]],
+            ] as $extra
+        ) {
+            $state = $user + $extra;
+            $filter->process($state);
+
+            $this->assertSame([], $this->redirects->getArrayCopy(), 'no MFA: ' . \json_encode($extra));
+        }
+
+        $state = $user + ['saml:RequestedAuthnContext' => ['AuthnContextClassRef' => ['urn:other', $ref]]];
+        $filter->process($state);
+        $this->assertCount(1, $this->redirects);
     }
 
 
