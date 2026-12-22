@@ -18,7 +18,7 @@ use function time;
 
 /**
  * Remembers in the session that a user passed MFA, bound to the IdP authentication (AuthSource and AuthnInstant)
- * and to the methods and trusted devices the user had.
+ * and to the methods and trusted devices the user had. A password change after that authentication ends it.
  */
 final class SessionMarkService
 {
@@ -65,9 +65,12 @@ final class SessionMarkService
         if ($binding === null || !is_array($mark) || !is_int($mark['expires'] ?? null)) {
             return false;
         }
+        $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
+        $passwordChangedAt = $this->config->passwordChangedAt($attributes);
 
         return ($mark['authority'] ?? null) === $binding['authority']
             && ($mark['authnInstant'] ?? null) === $binding['authnInstant']
+            && ($passwordChangedAt === null || $passwordChangedAt <= $binding['authnInstant'])
             && ($now ?? time()) < $mark['expires']
             && $this->repository->stillHasMethods($uid, $mark['methods'] ?? null)
             && $this->repository->stillTrustsDevices($uid, $mark['devices'] ?? null, $now);

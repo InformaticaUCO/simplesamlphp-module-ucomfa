@@ -60,9 +60,14 @@ final class TrustedDeviceService
 
     /**
      * Validates the incoming cookie for $uid and rotates the token on success, keeping the original expiry.
+     * A device remembered before $passwordChangedAt is refused.
      */
-    public function validateAndRotate(string $uid, Request $request, ?int $now = null): ?Cookie
-    {
+    public function validateAndRotate(
+        string $uid,
+        Request $request,
+        ?int $now = null,
+        ?int $passwordChangedAt = null,
+    ): ?Cookie {
         if (!$this->config->trustedDeviceEnabled) {
             return null;
         }
@@ -79,6 +84,9 @@ final class TrustedDeviceService
         if ($record === null) {
             return null;
         }
+        if ($passwordChangedAt !== null && $passwordChangedAt > self::timestamp($record->createdAt)) {
+            return null;
+        }
 
         $newToken = bin2hex(random_bytes(32));
         $newHash = hash('sha256', $newToken);
@@ -90,7 +98,7 @@ final class TrustedDeviceService
             now: $current,
         );
 
-        $expiresAt = (new DateTimeImmutable($record->expiresAt, new DateTimeZone('UTC')))->getTimestamp();
+        $expiresAt = self::timestamp($record->expiresAt);
 
         return $this->buildCookie($newToken, $expiresAt, $request->isSecure());
     }
@@ -131,6 +139,12 @@ final class TrustedDeviceService
         }
 
         return mb_substr($summary, 0, 160);
+    }
+
+
+    private static function timestamp(string $utc): int
+    {
+        return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))->getTimestamp();
     }
 
 

@@ -10,6 +10,7 @@ use SimpleSAML\Auth\ProcessingFilter;
 use SimpleSAML\Auth\Source;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Error;
+use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\core\Auth\Source\AbstractSourceSelector;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
@@ -26,6 +27,7 @@ use Symfony\Component\HttpFoundation\Request;
 use function in_array;
 use function is_array;
 use function is_string;
+use function sprintf;
 
 /**
  * IdP authentication processing filter enforcing MFA policies (opt-in, attribute, or REFEDS MFA).
@@ -125,18 +127,31 @@ class MfaFilter extends ProcessingFilter
             return;
         }
 
+        $passwordChangedAt = $config->passwordChangedAt($attributes);
+        if ($config->passwordChangedAttribute !== '' && $passwordChangedAt === null) {
+            Logger::warning(sprintf(
+                'ucomfa: no Unix timestamp in "%s" for "%s": a password change ends neither the session MFA nor the '
+                    . 'trusted devices',
+                $config->passwordChangedAttribute,
+                $uid,
+            ));
+        }
+
         if ($marks->isSatisfiedBy($state, $uid)) {
             $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
             $state[self::STATE_COMPLETED] = true;
             return;
         }
 
-        if (empty($state['ForceAuthn']) && $hasEnrolled) {
-            $rotatedCookie = $services->trustedDevices->validateAndRotate($uid, $request);
+        if (empty($state['ForceAuthn']) && $hasEnrolled && !self::isRefedsMfaRequested($state, $config)) {
+            $rotatedCookie = $services->trustedDevices->validateAndRotate(
+                $uid,
+                $request,
+                passwordChangedAt: $passwordChangedAt,
+            );
             if ($rotatedCookie !== null) {
                 $this->applyCookie($rotatedCookie);
-                $marks->record($state, $uid);
-                $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
+                // Neither assert REFEDS MFA nor mark the session: the cookie is not a factor (REFEDS MFA v2.0 §4.2.2.3)
                 $state[self::STATE_COMPLETED] = true;
                 return;
             }
@@ -233,7 +248,16 @@ class MfaFilter extends ProcessingFilter
         }
 
         return $config->matchesRequiredAttributes($attributes)
-            || ($config->honorRefedsMfa && self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT));
+            || self::isRefedsMfaRequested($state, $config);
+    }
+
+
+    /**
+     * @param array<mixed> $state
+     */
+    private static function isRefedsMfaRequested(array $state, MfaConfig $config): bool
+    {
+        return $config->honorRefedsMfa && self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT);
     }
 
 

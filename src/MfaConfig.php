@@ -16,10 +16,13 @@ use function base64_decode;
 use function getenv;
 use function hex2bin;
 use function in_array;
+use function intval;
 use function is_array;
 use function is_bool;
 use function is_int;
 use function is_string;
+use function max;
+use function preg_grep;
 use function preg_match;
 use function str_starts_with;
 use function strlen;
@@ -94,6 +97,7 @@ final readonly class MfaConfig
         public int $sessionMfaLifetime = 28800,
         public string $cronTag = 'daily',
         public int $auditRetentionDays = 365,
+        public string $passwordChangedAttribute = '',
     ) {
         if (!in_array($this->enforcementMode, [self::MODE_OPT_IN, self::MODE_REQUIRED], true)) {
             throw new InvalidArgumentException('Invalid enforcement mode: ' . $this->enforcementMode);
@@ -185,6 +189,7 @@ final readonly class MfaConfig
             auditRetentionDays: array_key_exists('audit_retention_days', $raw)
                 ? self::intValue($raw['audit_retention_days'], 0)
                 : 365,
+            passwordChangedAttribute: trim($cfg->getOptionalString('password_changed_attribute', '')),
         );
     }
 
@@ -291,6 +296,25 @@ final readonly class MfaConfig
     {
         $values = self::extractStringValues($attributes[$attributeName] ?? null);
         return $values[0] ?? null;
+    }
+
+
+    /**
+     * The latest Unix timestamp in password_changed_attribute, or null without the setting or a usable value.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function passwordChangedAt(array $attributes): ?int
+    {
+        if ($this->passwordChangedAttribute === '') {
+            return null;
+        }
+        $timestamps = preg_grep(
+            '/^\d{1,18}$/D',
+            self::extractStringValues($attributes[$this->passwordChangedAttribute] ?? null),
+        );
+
+        return $timestamps ? max(array_map(intval(...), $timestamps)) : null;
     }
 
 
