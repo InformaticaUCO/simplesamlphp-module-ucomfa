@@ -7,10 +7,12 @@ namespace SimpleSAML\Test\Module\ucomfa\Repository;
 use Exception;
 use PDO;
 use SimpleSAML\Database;
+use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
+use function array_fill;
 use function array_filter;
 use function array_map;
 use function array_values;
@@ -18,6 +20,7 @@ use function implode;
 use function preg_match;
 use function preg_match_all;
 use function str_contains;
+use function str_repeat;
 use function str_starts_with;
 use function trim;
 
@@ -57,6 +60,17 @@ final class SchemaMigratorTest extends MfaTestCase
                 '/CREATE TABLE IF NOT EXISTS mfa_schema_version \(version INTEGER NOT NULL\)/',
                 implode("\n", SchemaMigrator::statementsForDriver($driver, static fn (string $t): string => $t)),
             ), $driver);
+        }
+    }
+
+
+    public function testEveryUidColumnHoldsTheLongestAcceptedUid(): void
+    {
+        $uid = str_repeat('a', 128);
+        $this->assertSame($uid, (new MfaConfig())->extractUid(['uid' => [$uid]]));
+        foreach (['mysql', 'pgsql', 'sqlite'] as $driver) {
+            preg_match_all('/\b\w*uid VARCHAR\((\d+)\)/', implode("\n", self::createTables($driver)), $matches);
+            $this->assertSame(array_fill(0, 6, '128'), $matches[1], $driver);
         }
     }
 

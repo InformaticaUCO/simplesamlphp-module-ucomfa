@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Configuration;
+use SimpleSAML\Error\Exception as SspException;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 
 use function array_keys;
@@ -495,5 +496,38 @@ final class MfaConfigSecurityTest extends MfaTestCase
         $this->assertNull($c->extractUid(['employeeNumber' => []]));
         $this->assertNull($c->extractUid(['uid' => ['alice']]));
         $this->assertSame('alice', $c->extractUid(['employeeNumber' => [3 => 'alice', 0 => 'bob']]));
+    }
+
+
+    public function testUidThatFitsTheColumnIsAcceptedCountingCharacters(): void
+    {
+        $c = new MfaConfig();
+
+        foreach (['a', 'ñ'] as $char) {
+            $uid = str_repeat($char, 128);
+            $this->assertSame($uid, $c->extractUid(['uid' => [" {$uid} "]]));
+        }
+    }
+
+
+    #[DataProvider('tooLongUids')]
+    public function testUidLongerThanTheColumnIsRefusedWithoutRevealingIt(string $uid): void
+    {
+        try {
+            (new MfaConfig(uidAttribute: 'employeeNumber'))->extractUid(['employeeNumber' => [$uid]]);
+            $this->fail('A database that truncates would give it the methods of another user');
+        } catch (SspException $e) {
+            $this->assertStringContainsString('"employeeNumber" is longer than 128 characters', $e->getMessage());
+            $this->assertStringNotContainsString($uid, $e->getMessage());
+        }
+    }
+
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function tooLongUids(): array
+    {
+        return ['ascii' => [str_repeat('a', 129)], 'multibyte' => [str_repeat('ñ', 129)]];
     }
 }
