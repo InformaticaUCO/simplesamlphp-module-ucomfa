@@ -19,6 +19,14 @@ $config['passkey'] = [
     ],
 ];
 
+// For tests/e2e/xss.spec.js
+$hostile = '"></script><img src=x onerror=alert(1)>';
+$config['example-userpass']['users']['hostile:hostilepass'] = [
+    'uid' => [$hostile],
+    'mail' => [$hostile],
+    'displayName' => [$hostile],
+];
+
 // Password by default; ?source=passkey on the IdP's SSO URL picks the passkey.
 $config['userpass-or-passkey'] = [
     'multiauth:MultiAuth',
