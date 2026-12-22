@@ -11,6 +11,7 @@ use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
+use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
@@ -22,7 +23,7 @@ use function json_decode;
 use function json_encode;
 use function time;
 
-/** Removing or replacing a method on the phone ends what the laptop's session remembers of its MFA. */
+/** Removing or replacing a method, or revoking a trusted device, on the phone ends what the laptop's session remembers of its MFA. */
 final class MethodChangeOtherSessionTest extends MfaTestCase
 {
     private const int NOW = 1700000000;
@@ -85,6 +86,57 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
         $this->apply($change);
 
         $this->assertSame(Response::HTTP_FORBIDDEN, $this->startTotpSetup($this->laptop)->getStatusCode());
+    }
+
+
+    #[DataProvider('deviceRevocations')]
+    public function testRevokingTrustedDevicesEndsTheMarkOfALoginThatRememberedTheDevice(bool $all): void
+    {
+        $this->loginRememberingTheLaptop();
+        $this->assertFalse($this->isChallenged($this->laptop));
+
+        $this->revokeOnPhone('trusted', $all ? '' : $this->deviceId());
+
+        $this->assertTrue($this->isChallenged($this->laptop));
+    }
+
+
+    #[DataProvider('deviceRevocations')]
+    public function testRevokingTrustedDevicesEndsTheMarkOfALoginByTrustedDevice(bool $all): void
+    {
+        $this->seedMethods();
+        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
+        $this->assertNotNull($cookie);
+        $request = new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);
+        $this->assertFalse($this->isChallenged($this->laptop, request: $request));
+        $this->assertFalse($this->isChallenged($this->laptop));
+
+        $this->revokeOnPhone('trusted', $all ? '' : $this->deviceId());
+
+        $this->assertTrue($this->isChallenged($this->laptop, request: $request));
+    }
+
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function deviceRevocations(): array
+    {
+        return ['one' => [false], 'all' => [true]];
+    }
+
+
+    public function testTrustingOrUsingADeviceKeepsTheMark(): void
+    {
+        $this->loginRememberingTheLaptop();
+        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
+        $this->assertNotNull($cookie);
+        $this->services->trustedDevices->validateAndRotate(
+            'alice',
+            new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]),
+        );
+
+        $this->assertFalse($this->isChallenged($this->laptop));
     }
 
 
@@ -188,6 +240,36 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
     }
 
 
+    private function loginRememberingTheLaptop(): void
+    {
+        $secret = $this->services->totp->generateSecret();
+        $this->assertNotSame('', $secret);
+        $this->services->repository->saveTotp('alice', $this->services->totp->encryptSecret($secret));
+        $controller = new VerifyController(
+            sspConfig: $this->sspConfig,
+            services: $this->services,
+            session: $this->laptop,
+            stateLoader: fn (string $id): array => $this->idpState(),
+            resumeHandler: static fn (array $s): Response => new Response('RESUMED'),
+        );
+        $response = $controller->index(Request::create('/verify', 'POST', [
+            'StateId' => 'st',
+            'csrf_token' => $this->services->csrf($this->laptop)->token('verify'),
+            'method' => 'totp',
+            'code' => TOTP::createFromSecret($secret)->now(),
+            'remember_device' => '1',
+        ]));
+        $this->assertSame('RESUMED', $response->getContent());
+        $this->assertCount(1, $response->headers->getCookies());
+    }
+
+
+    private function deviceId(): string
+    {
+        return (string) $this->services->repository->listActiveTrustedDevices('alice')[0]->id;
+    }
+
+
     private function apply(string $change): void
     {
         match ($change) {
@@ -257,12 +339,15 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
     }
 
 
-    private function isChallenged(Session $session, string $authSource = self::IDP_AUTH): bool
-    {
+    private function isChallenged(
+        Session $session,
+        string $authSource = self::IDP_AUTH,
+        ?Request $request = null,
+    ): bool {
         /** @var \ArrayObject<int, string> $redirects */
         $redirects = new ArrayObject();
         $state = $this->idpState($authSource);
-        $this->filter($session, $redirects)->process($state);
+        $this->filter($session, $redirects, $request)->process($state);
 
         return $redirects->count() > 0;
     }
@@ -271,14 +356,14 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
     /**
      * @param \ArrayObject<int, string> $redirects
      */
-    private function filter(Session $session, ArrayObject $redirects): MfaFilter
+    private function filter(Session $session, ArrayObject $redirects, ?Request $request = null): MfaFilter
     {
         $config = [];
         $filter = new MfaFilter($config, null);
         $filter->setTestDoubles(
             services: $this->services,
             session: $session,
-            request: new Request(),
+            request: $request ?? new Request(),
             redirectHandler: static function (string $url) use ($redirects): void {
                 $redirects[] = $url;
             },
