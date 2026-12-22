@@ -41,7 +41,7 @@ MFA_ENCRYPTION_KEY=<paste-generated-key-here>
 
 ### Database schema
 
-The module keeps its tables in the SimpleSAMLphp database (`database.dsn`, MySQL/MariaDB, PostgreSQL or SQLite) and records the schema version in `mfa_schema_version`. Each PHP process reads that version once; if the schema is missing or outdated, the first request creates or upgrades it, which needs `CREATE` (and `INDEX` on MySQL/MariaDB). To run SimpleSAMLphp with an account limited to `SELECT`, `INSERT`, `UPDATE` and `DELETE`, migrate beforehand, and after each upgrade of the module, with an account that may create tables:
+The module keeps its tables in the SimpleSAMLphp database (`database.dsn`, MySQL/MariaDB, PostgreSQL or SQLite) and records the schema version in `mfa_schema_version`. Each request that uses the module reads that version; if the schema is missing or outdated, the first request creates or upgrades it, which needs `CREATE` (and `INDEX` on MySQL/MariaDB). To run SimpleSAMLphp with an account limited to `SELECT`, `INSERT`, `UPDATE` and `DELETE`, migrate beforehand, and after each upgrade of the module, with an account that may create tables:
 
 ```bash
 UCOMFA_DB_PASSWORD=... php modules/ucomfa/bin/migrate.php --username=ADMIN_ACCOUNT

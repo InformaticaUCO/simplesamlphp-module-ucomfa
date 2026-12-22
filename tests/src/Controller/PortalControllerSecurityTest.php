@@ -135,15 +135,15 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $bobId = $this->seedPasskey('bob', 'cred-b');
 
         $this->controller->revoke($this->post(), 'passkey', (string) $bobId);
-        $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('bob'));
-        $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('bob'));
+        $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('alice'));
         $this->assertSame([], $this->actions());
         $this->assertSame([], $this->notifications);
 
         $response = $this->controller->revoke($this->post(), 'passkey', (string) $aliceId);
         $this->assertSame(Response::HTTP_FOUND, $response->getStatusCode());
-        $this->assertSame(0, $this->services->repository->countWebAuthnCredentials('alice'));
-        $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('bob'));
+        $this->assertCount(0, $this->services->repository->listWebAuthnCredentials('alice'));
+        $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('bob'));
         $this->assertSame(['passkey_removed'], $this->actions());
         $entry = $this->services->repository->queryAuditLog()[0];
         $this->assertSame('alice', $entry->actorUid);
@@ -169,7 +169,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
 
         $this->controller->revoke($this->post(), 'passkey', $id);
 
-        $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('alice'));
         $this->assertSame([], $this->actions());
     }
 
@@ -202,7 +202,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
             );
         }
 
-        $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('alice'));
         $this->assertNotNull($this->services->repository->getTotp('alice'));
         $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
         $this->assertSame(1, $this->services->repository->countRecoveryCodes('alice'));

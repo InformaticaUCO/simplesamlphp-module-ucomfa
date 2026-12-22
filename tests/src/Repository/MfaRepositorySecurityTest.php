@@ -23,7 +23,6 @@ final class MfaRepositorySecurityTest extends MfaTestCase
 
     public function testEveryOperationCreatesTheSchemaOnAFreshDatabase(): void
     {
-        $this->assertSame(0, $this->freshRepo()->countWebAuthnCredentials('alice'));
         $this->assertSame([], $this->freshRepo()->listWebAuthnCredentials('alice'));
         $this->assertNull($this->freshRepo()->findWebAuthnCredentialById('x'));
         $this->assertFalse($this->freshRepo()->deleteWebAuthnCredential(1, 'alice'));
@@ -59,9 +58,8 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->addCredential($repo, 'alice', 'cred-a2');
         $this->addCredential($repo, 'bob', 'cred-b');
 
-        $this->assertSame(2, $repo->countWebAuthnCredentials('alice'));
-        $this->assertSame(1, $repo->countWebAuthnCredentials('bob'));
         $this->assertCount(2, $repo->listWebAuthnCredentials('alice'));
+        $this->assertCount(1, $repo->listWebAuthnCredentials('bob'));
 
         $a = $repo->findWebAuthnCredentialById('cred-a');
         $a2 = $repo->findWebAuthnCredentialById('cred-a2');
@@ -109,7 +107,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->assertSame(3, $repo->deleteAllRecoveryCodes('alice'));
         $this->assertSame(2, $repo->deleteAllTrustedDevices('alice'));
 
-        $this->assertSame(1, $repo->countWebAuthnCredentials('bob'));
+        $this->assertCount(1, $repo->listWebAuthnCredentials('bob'));
         $this->assertSame(1, $repo->countRecoveryCodes('bob'));
         $this->assertCount(1, $repo->listActiveTrustedDevices('bob', self::NOW));
         $this->assertSame(0, $repo->deleteAllWebAuthnCredentials('alice'));

@@ -30,26 +30,17 @@ final class MfaRepository
     }
 
 
-    public function ensureSchema(): void
+    private function table(string $name): string
     {
         $this->migrator->ensureSchema($this->db);
+
+        return $this->db->applyPrefix($name);
     }
 
 
     public function hasAnyMethod(string $uid): bool
     {
-        return $this->countWebAuthnCredentials($uid) > 0 || $this->getTotp($uid) !== null;
-    }
-
-
-    public function countWebAuthnCredentials(string $uid): int
-    {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_webauthn_credentials');
-        $stmt = $this->db->readPrimary("SELECT COUNT(*) FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
-        $count = $stmt->fetchColumn();
-
-        return is_numeric($count) ? (int) $count : 0;
+        return $this->listWebAuthnCredentials($uid) !== [] || $this->getTotp($uid) !== null;
     }
 
 
@@ -58,8 +49,7 @@ final class MfaRepository
      */
     public function listWebAuthnCredentials(string $uid): array
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_webauthn_credentials');
+        $table = $this->table('mfa_webauthn_credentials');
         $stmt = $this->db->readPrimary(
             "SELECT id, uid, public_key_record, label, last_used_at, created_at
              FROM {$table}
@@ -79,8 +69,7 @@ final class MfaRepository
 
     public function findWebAuthnCredentialById(string $credentialId): ?WebAuthnCredential
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_webauthn_credentials');
+        $table = $this->table('mfa_webauthn_credentials');
         $stmt = $this->db->readPrimary(
             "SELECT id, uid, public_key_record, label, last_used_at, created_at
              FROM {$table}
@@ -100,8 +89,7 @@ final class MfaRepository
         string $label,
         ?int $now = null,
     ): void {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_webauthn_credentials');
+        $table = $this->table('mfa_webauthn_credentials');
         $createdAt = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $this->db->write(
@@ -121,8 +109,7 @@ final class MfaRepository
 
     public function updateWebAuthnUsage(int $id, string $publicKeyRecord, ?int $now = null): void
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_webauthn_credentials');
+        $table = $this->table('mfa_webauthn_credentials');
         $lastUsedAt = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $this->db->write(
@@ -141,34 +128,27 @@ final class MfaRepository
 
     public function deleteWebAuthnCredential(int $id, string $uid): bool
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_webauthn_credentials');
-        $affected = $this->db->write(
+        $table = $this->table('mfa_webauthn_credentials');
+        return $this->db->write(
             "DELETE FROM {$table} WHERE id = :id AND uid = :uid",
             [
                 'id' => [$id, PDO::PARAM_INT],
                 'uid' => $uid,
             ],
-        );
-
-        return is_int($affected) && $affected > 0;
+        ) > 0;
     }
 
 
     public function deleteAllWebAuthnCredentials(string $uid): int
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_webauthn_credentials');
-        $affected = $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
-
-        return is_int($affected) ? $affected : 0;
+        $table = $this->table('mfa_webauthn_credentials');
+        return (int) $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
     }
 
 
     public function getTotp(string $uid): ?TotpRecord
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_totp');
+        $table = $this->table('mfa_totp');
         $stmt = $this->db->readPrimary(
             "SELECT secret_encrypted, last_timestep, last_used_at, created_at
              FROM {$table}
@@ -191,8 +171,7 @@ final class MfaRepository
 
     public function saveTotp(string $uid, string $secretEncrypted, ?int $now = null): void
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_totp');
+        $table = $this->table('mfa_totp');
         $ts = gmdate('Y-m-d H:i:s', $now ?? time());
 
         if ($this->getTotp($uid) !== null) {
@@ -227,8 +206,7 @@ final class MfaRepository
      */
     public function updateTotpTimestep(string $uid, int $timestep, ?int $now = null): bool
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_totp');
+        $table = $this->table('mfa_totp');
         $ts = gmdate('Y-m-d H:i:s', $now ?? time());
 
         return $this->db->write(
@@ -249,11 +227,8 @@ final class MfaRepository
 
     public function deleteTotp(string $uid): bool
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_totp');
-        $affected = $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
-
-        return is_int($affected) && $affected > 0;
+        $table = $this->table('mfa_totp');
+        return $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]) > 0;
     }
 
 
@@ -262,8 +237,7 @@ final class MfaRepository
      */
     public function replaceRecoveryCodes(string $uid, array $codeHashes, ?int $now = null): void
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_recovery_codes');
+        $table = $this->table('mfa_recovery_codes');
         $createdAt = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
@@ -285,8 +259,7 @@ final class MfaRepository
      */
     public function listRecoveryCodes(string $uid): array
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_recovery_codes');
+        $table = $this->table('mfa_recovery_codes');
         $stmt = $this->db->readPrimary(
             "SELECT id, code_hash FROM {$table} WHERE uid = :uid",
             ['uid' => $uid],
@@ -298,8 +271,7 @@ final class MfaRepository
 
     public function countRecoveryCodes(string $uid): int
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_recovery_codes');
+        $table = $this->table('mfa_recovery_codes');
         $stmt = $this->db->readPrimary(
             "SELECT COUNT(*) FROM {$table} WHERE uid = :uid",
             ['uid' => $uid],
@@ -315,8 +287,7 @@ final class MfaRepository
      */
     public function consumeRecoveryCode(int $id): bool
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_recovery_codes');
+        $table = $this->table('mfa_recovery_codes');
 
         return $this->db->write("DELETE FROM {$table} WHERE id = :id", ['id' => [$id, PDO::PARAM_INT]]) === 1;
     }
@@ -324,11 +295,8 @@ final class MfaRepository
 
     public function deleteAllRecoveryCodes(string $uid): int
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_recovery_codes');
-        $affected = $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
-
-        return is_int($affected) ? $affected : 0;
+        $table = $this->table('mfa_recovery_codes');
+        return (int) $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
     }
 
 
@@ -340,8 +308,7 @@ final class MfaRepository
         int $expiresAtTimestamp,
         ?int $now = null,
     ): void {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_trusted_devices');
+        $table = $this->table('mfa_trusted_devices');
         $createdAt = gmdate('Y-m-d H:i:s', $now ?? time());
         $expiresAt = gmdate('Y-m-d H:i:s', $expiresAtTimestamp);
 
@@ -363,8 +330,7 @@ final class MfaRepository
 
     public function findValidTrustedDevice(string $uid, string $tokenHash, ?int $now = null): ?TrustedDevice
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_trusted_devices');
+        $table = $this->table('mfa_trusted_devices');
         $nowStr = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $stmt = $this->db->readPrimary(
@@ -389,8 +355,7 @@ final class MfaRepository
         ?string $ipAddress,
         ?int $now = null,
     ): void {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_trusted_devices');
+        $table = $this->table('mfa_trusted_devices');
         $nowStr = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $this->db->write(
@@ -414,8 +379,7 @@ final class MfaRepository
      */
     public function listActiveTrustedDevices(string $uid, ?int $now = null): array
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_trusted_devices');
+        $table = $this->table('mfa_trusted_devices');
         $nowStr = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $stmt = $this->db->readPrimary(
@@ -440,40 +404,31 @@ final class MfaRepository
 
     public function deleteTrustedDevice(int $id, string $uid): bool
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_trusted_devices');
-        $affected = $this->db->write(
+        $table = $this->table('mfa_trusted_devices');
+        return $this->db->write(
             "DELETE FROM {$table} WHERE id = :id AND uid = :uid",
             [
                 'id' => [$id, PDO::PARAM_INT],
                 'uid' => $uid,
             ],
-        );
-
-        return is_int($affected) && $affected > 0;
+        ) > 0;
     }
 
 
     public function deleteAllTrustedDevices(string $uid): int
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_trusted_devices');
-        $affected = $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
-
-        return is_int($affected) ? $affected : 0;
+        $table = $this->table('mfa_trusted_devices');
+        return (int) $this->db->write("DELETE FROM {$table} WHERE uid = :uid", ['uid' => $uid]);
     }
 
 
     public function deleteExpiredTrustedDevices(int $now): int
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_trusted_devices');
-        $affected = $this->db->write(
+        $table = $this->table('mfa_trusted_devices');
+        return (int) $this->db->write(
             "DELETE FROM {$table} WHERE expires_at <= :now",
             ['now' => gmdate('Y-m-d H:i:s', $now)],
         );
-
-        return is_int($affected) ? $affected : 0;
     }
 
 
@@ -485,8 +440,7 @@ final class MfaRepository
         ?string $ipAddress,
         ?int $now = null,
     ): void {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_audit_log');
+        $table = $this->table('mfa_audit_log');
         $createdAt = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $this->db->write(
@@ -513,8 +467,7 @@ final class MfaRepository
         ?string $action = null,
         int $limit = 100,
     ): array {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_audit_log');
+        $table = $this->table('mfa_audit_log');
         $conditions = [];
         $params = [];
 
@@ -563,14 +516,11 @@ final class MfaRepository
 
     public function deleteAuditLogBefore(int $cutoff): int
     {
-        $this->ensureSchema();
-        $table = $this->db->applyPrefix('mfa_audit_log');
-        $affected = $this->db->write(
+        $table = $this->table('mfa_audit_log');
+        return (int) $this->db->write(
             "DELETE FROM {$table} WHERE created_at < :cutoff",
             ['cutoff' => gmdate('Y-m-d H:i:s', $cutoff)],
         );
-
-        return is_int($affected) ? $affected : 0;
     }
 
 

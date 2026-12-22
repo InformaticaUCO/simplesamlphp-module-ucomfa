@@ -9,7 +9,6 @@ use ReflectionProperty;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\MfaConfig;
-use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\NullNotifier;
 use SimpleSAML\Session;
@@ -45,7 +44,6 @@ abstract class MfaTestCase extends ClearStateTestCase
         $this->defaultLocale = Locale::getDefault();
         Locale::setDefault('en');
         $_SERVER['REQUEST_URI'] = '/';
-        SchemaMigrator::resetCache();
     }
 
 

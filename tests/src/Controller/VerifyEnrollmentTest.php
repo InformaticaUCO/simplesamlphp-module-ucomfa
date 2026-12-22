@@ -270,7 +270,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
         $this->assertSame('ok', $done['status'] ?? null);
         $this->assertIsString($done['redirectUrl'] ?? null);
         $this->assertStringContainsString('verify?StateId=', $done['redirectUrl']);
-        $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('alice'));
         $codesPage = $this->verify()->index($this->get($stateId));
         $this->assertInstanceOf(Template::class, $codesPage);
         $this->assertIsArray($codesPage->data['enrolledCodes'] ?? null);
@@ -326,7 +326,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
         $response = $this->passkeyVerify($stateId, $options);
 
         $this->assertRefused($response);
-        $this->assertSame(0, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(0, $this->services->repository->listWebAuthnCredentials('alice'));
         $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
     }
 
@@ -340,7 +340,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
         $response = $this->passkeyVerify($stateId, $options);
 
         $this->assertRefused($response);
-        $this->assertSame(0, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(0, $this->services->repository->listWebAuthnCredentials('alice'));
     }
 
 

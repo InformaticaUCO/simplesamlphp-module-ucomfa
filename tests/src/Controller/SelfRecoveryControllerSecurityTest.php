@@ -73,7 +73,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         $resp = $controller->index($this->post($services));
 
         $this->assertSame(Response::HTTP_FOUND, $resp->getStatusCode());
-        $this->assertSame(0, $services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(0, $services->repository->listWebAuthnCredentials('alice'));
         $this->assertNull($services->repository->getTotp('alice'));
         $this->assertSame(0, $services->repository->countRecoveryCodes('alice'));
         $this->assertSame([], $services->repository->listActiveTrustedDevices('alice'));

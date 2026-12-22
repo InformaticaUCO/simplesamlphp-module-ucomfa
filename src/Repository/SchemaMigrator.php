@@ -12,7 +12,6 @@ use SimpleSAML\Module\ucomfa\Service\RateLimitService;
 
 use function array_push;
 use function is_numeric;
-use function spl_object_id;
 
 /**
  * Versioned schema of the module for MySQL/MariaDB, PostgreSQL, and SQLite.
@@ -22,8 +21,7 @@ final class SchemaMigrator
     public const int VERSION = 1;
 
 
-    /** @var array<int, true> */
-    private static array $checkedInstances = [];
+    private bool $checked = false;
 
 
     /**
@@ -36,20 +34,14 @@ final class SchemaMigrator
 
 
     /**
-     * Migrates on the first use in the process if the schema is missing or outdated; afterwards, does nothing.
+     * Migrates on the first use if the schema is missing or outdated; afterwards, does nothing.
      */
     public function ensureSchema(Database $db): void
     {
-        $id = spl_object_id($db);
-        if (isset(self::$checkedInstances[$id])) {
-            return;
-        }
-
-        if (self::currentVersion($db) < self::VERSION) {
+        if (!$this->checked && self::currentVersion($db) < self::VERSION) {
             $this->migrate($db);
         }
-
-        self::$checkedInstances[$id] = true;
+        $this->checked = true;
     }
 
 
@@ -81,12 +73,6 @@ final class SchemaMigrator
         }
 
         return is_numeric($version) ? (int) $version : 0;
-    }
-
-
-    public static function resetCache(): void
-    {
-        self::$checkedInstances = [];
     }
 
 

@@ -145,7 +145,7 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
         $response = $this->registerPasskey();
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
-        $this->assertSame(1, $this->services->repository->countWebAuthnCredentials('alice'));
+        $this->assertCount(1, $this->services->repository->listWebAuthnCredentials('alice'));
         $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
     }
 

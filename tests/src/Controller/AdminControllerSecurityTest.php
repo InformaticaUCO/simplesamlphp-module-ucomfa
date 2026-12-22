@@ -142,7 +142,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
         $repo = $this->services->repository;
 
         return [
-            $repo->countWebAuthnCredentials($uid),
+            count($repo->listWebAuthnCredentials($uid)),
             $repo->getTotp($uid) !== null,
             $repo->countRecoveryCodes($uid),
             count($repo->listActiveTrustedDevices($uid, 1700000000)),
