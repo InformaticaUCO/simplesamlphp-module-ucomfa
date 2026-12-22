@@ -119,19 +119,20 @@ final class VerifyController
             return $this->resume($state);
         }
 
-        $defaultTab = $passkeys !== [] ? 'passkey' : 'totp';
+        $page = fn (string $tab, ?string $error = null, int $status = Response::HTTP_OK): Template =>
+            $this->renderTemplate(
+                $stateId,
+                $uid,
+                $passkeys !== [],
+                $totp !== null,
+                $unusedCodes > 0,
+                false,
+                $tab,
+                $error,
+            )->setStatusCode($status);
 
         if (!$request->isMethod('POST')) {
-            return $this->renderTemplate(
-                stateId: $stateId,
-                uid: $uid,
-                hasPasskey: $passkeys !== [],
-                hasTotp: $totp !== null,
-                hasRecoveryCodes: $unusedCodes > 0,
-                enrollmentRequired: false,
-                activeTab: $defaultTab,
-                errorMessage: null,
-            );
+            return $page($passkeys !== [] ? 'passkey' : 'totp');
         }
 
         $csrf = $this->services->csrf($this->session);
@@ -140,30 +141,20 @@ final class VerifyController
         $activeTab = $method === 'recovery' ? 'recovery' : 'totp';
 
         if (!$csrf->isValidRequest($request, self::CSRF_SCOPE)) {
-            return $this->renderTemplate(
-                stateId: $stateId,
-                uid: $uid,
-                hasPasskey: $passkeys !== [],
-                hasTotp: $totp !== null,
-                hasRecoveryCodes: $unusedCodes > 0,
-                enrollmentRequired: false,
-                activeTab: $activeTab,
-                errorMessage: Translate::noop('The page has expired. Please try again.'),
-            )->setStatusCode(Response::HTTP_FORBIDDEN);
+            return $page(
+                $activeTab,
+                Translate::noop('The page has expired. Please try again.'),
+                Response::HTTP_FORBIDDEN,
+            );
         }
 
         $attempt = $this->services->rateLimits->attempt($uid);
         if ($attempt === null) {
-            return $this->renderTemplate(
-                stateId: $stateId,
-                uid: $uid,
-                hasPasskey: $passkeys !== [],
-                hasTotp: $totp !== null,
-                hasRecoveryCodes: $unusedCodes > 0,
-                enrollmentRequired: false,
-                activeTab: $activeTab,
-                errorMessage: Translate::noop('Too many failed attempts. Please try again later.'),
-            )->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+            return $page(
+                $activeTab,
+                Translate::noop('Too many failed attempts. Please try again later.'),
+                Response::HTTP_TOO_MANY_REQUESTS,
+            );
         }
 
         $rawCode = $request->request->all()['code'] ?? '';
@@ -192,16 +183,11 @@ final class VerifyController
                 $request->getClientIp(),
             );
 
-            return $this->renderTemplate(
-                stateId: $stateId,
-                uid: $uid,
-                hasPasskey: $passkeys !== [],
-                hasTotp: $totp !== null,
-                hasRecoveryCodes: $unusedCodes > 0,
-                enrollmentRequired: false,
-                activeTab: $activeTab,
-                errorMessage: Translate::noop('Invalid verification code. Please check and try again.'),
-            )->setStatusCode(Response::HTTP_UNAUTHORIZED);
+            return $page(
+                $activeTab,
+                Translate::noop('Invalid verification code. Please check and try again.'),
+                Response::HTTP_UNAUTHORIZED,
+            );
         }
 
         $this->services->rateLimits->reset($uid);
