@@ -46,7 +46,8 @@ $config = [
     // Recommended: set via MFA_ENCRYPTION_KEY environment variable.
     'encryption_key' => (string) (getenv('MFA_ENCRYPTION_KEY') ?: ''),
 
-    // AuthSources that already satisfy strong authentication and bypass MfaFilter
+    // AuthSources that are two factors by themselves and bypass MfaFilter. Behind MultiAuth, list the source
+    // itself, not the MultiAuth one. See "Skipping MFA for strong AuthSources" in the README.
     'skip_auth_sources' => ['passkey'],
 
     // Inline Passkey login on a theme's login page: UserPassBase AuthSource id => Passkey AuthSource id

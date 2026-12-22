@@ -128,6 +128,15 @@ Declare `'AuthnContextClassRef'` on each source that should handle REFEDS MFA re
 
 This only allows `MultiAuth` to select the source; `ucomfa:MfaFilter` (for password logins) and `ucomfa:Passkey` still enforce MFA and only assert `https://refeds.org/profile/mfa` after strong authentication completes.
 
+### Skipping MFA for strong AuthSources (`skip_auth_sources`)
+
+Listing an AuthSource means that it is two factors by itself (e.g. a smart card with PIN, or a password plus SMS in the same source; not SMS alone). The module does not check it: it asserts `https://refeds.org/profile/mfa` for those logins.
+
+- Behind `multiauth:MultiAuth`, list the source itself (e.g. `eid-cert`), not the `MultiAuth` one.
+- There, the source is recognised by the login state it saved, so its class must define public `STAGEID` and `AUTHID` constants and save the state with them, as is customary in SimpleSAMLphp. Otherwise (`saml:SP`, for example) the second factor is asked for. `ucomfa:Passkey` needs neither.
+- Run `ucomfa:MfaFilter` before any other `authproc` filter that shows a page: those overwrite the stage in the state.
+- Behind `MultiAuth`, SSO to other SPs relies on the session mark: after `session_mfa_lifetime` the login is treated like any other. The source must release the uid attribute: without it there is no mark and SSO to a second SP fails with an error.
+
 ### REFEDS MFA Profile v2.0
 
 - `https://refeds.org/profile/mfa/phr` (phishing-resistant MFA) is not offered, not even for Passkeys. `ucomfa:MfaFilter` answers a request for it with a `NoAuthnContext` error, unless it also lists `https://refeds.org/profile/mfa`, which is then the one required and asserted. Other contexts listed next to `phr` do not avoid the error.
