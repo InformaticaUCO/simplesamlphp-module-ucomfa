@@ -87,42 +87,6 @@
     el.hidden = !msg;
   }
 
-  function detectDefaultDeviceLabel() {
-    const ua = navigator.userAgent || '';
-    let browser = '';
-    if (/Edg\//.test(ua)) {
-      browser = 'Edge';
-    } else if (/OPR\/|Opera/.test(ua)) {
-      browser = 'Opera';
-    } else if (/Firefox\//.test(ua)) {
-      browser = 'Firefox';
-    } else if (/Chrome\/|CriOS\//.test(ua)) {
-      browser = 'Chrome';
-    } else if (/Safari\//.test(ua)) {
-      browser = 'Safari';
-    }
-
-    let os = '';
-    if (/iPhone/.test(ua)) {
-      os = 'iPhone';
-    } else if (/iPad/.test(ua)) {
-      os = 'iPad';
-    } else if (/Android/.test(ua)) {
-      os = 'Android';
-    } else if (/Windows/.test(ua)) {
-      os = 'Windows';
-    } else if (/Macintosh|Mac OS X/.test(ua)) {
-      os = 'macOS';
-    } else if (/Linux/.test(ua)) {
-      os = 'Linux';
-    }
-
-    if (browser && os) {
-      return browser + ' / ' + os;
-    }
-    return browser || os || 'Passkey';
-  }
-
   function setupRecoveryCodeActions(listEl, copyBtn, downloadBtn, printBtn, uid, org) {
     if (!listEl) return;
 
@@ -132,18 +96,7 @@
         const rawCodes = listEl.dataset.codes || '';
         if (!rawCodes) return;
         try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(rawCodes);
-          } else {
-            const ta = document.createElement('textarea');
-            ta.value = rawCodes;
-            ta.style.position = 'fixed';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            document.body.removeChild(ta);
-          }
+          await navigator.clipboard.writeText(rawCodes);
           copyBtn.textContent = copyBtn.dataset.copiedLabel || 'Copied!';
           setTimeout(() => {
             copyBtn.textContent = originalLabel;
@@ -214,11 +167,7 @@
         const form = input.form || input.closest('form');
         if (!form) return;
         input.dataset.submitting = '1';
-        if (typeof form.requestSubmit === 'function') {
-          form.requestSubmit();
-        } else {
-          form.submit();
-        }
+        form.requestSubmit();
       });
     });
   }
@@ -401,19 +350,12 @@
         }
       }
 
-      if (typeof codesDialog.showModal === 'function') {
-        codesDialog.showModal();
-        return true;
-      }
-      return false;
+      codesDialog.showModal();
+      return true;
     }
 
     function confirmAction(message) {
       if (!message) return Promise.resolve(true);
-      if (!confirmDialog || typeof confirmDialog.showModal !== 'function' || !confirmMsgEl || !confirmAcceptBtn) {
-        return Promise.resolve(window.confirm(message));
-      }
-
       confirmMsgEl.textContent = message;
       return new Promise((resolve) => {
         const ac = new AbortController();
@@ -458,9 +400,6 @@
 
     async function ensureReauth() {
       if (reauthValid) return true;
-      if (!reauthDialog || typeof reauthDialog.showModal !== 'function') {
-        return false;
-      }
 
       const hasPasskey = portalEl.dataset.hasPasskey === '1';
       const hasTotp = portalEl.dataset.hasTotp === '1';
@@ -565,8 +504,7 @@
       const verifyUrl = btn.dataset.verifyUrl;
       const csrfToken = btn.dataset.csrfToken;
       const login = btn.dataset.stateId ? { stateId: btn.dataset.stateId } : {};
-      const rawLabel = labelInput ? labelInput.value.trim() : '';
-      const label = rawLabel || detectDefaultDeviceLabel();
+      const label = labelInput ? labelInput.value.trim() : '';
 
       try {
         btn.disabled = true;
@@ -658,7 +596,7 @@
     document.querySelectorAll('[data-open-totp-modal="1"]').forEach((trigger) => {
       trigger.addEventListener('click', async (e) => {
         const setupUrl = trigger.dataset.totpSetupUrl || trigger.getAttribute('href') || '';
-        if (!setupUrl || typeof totpDialog.showModal !== 'function') return;
+        if (!setupUrl) return;
 
         e.preventDefault();
         if (!(await portalCtx.ensureReauth())) return;
@@ -695,7 +633,6 @@
       try {
         setStatus(modalStatus, '', false);
         const data = await postJson(currentSetupUrl, currentCsrfToken, {
-          _csrf: currentCsrfToken,
           code: code,
         });
         totpDialog.close();

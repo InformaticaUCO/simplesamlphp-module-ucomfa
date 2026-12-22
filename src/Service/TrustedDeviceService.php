@@ -13,7 +13,6 @@ use Symfony\Component\HttpFoundation\Request;
 
 use function bin2hex;
 use function hash;
-use function hash_equals;
 use function is_string;
 use function mb_substr;
 use function random_bytes;
@@ -78,7 +77,7 @@ final class TrustedDeviceService
         $current = $now ?? time();
         $tokenHash = hash('sha256', $rawCookie);
         $record = $this->repository->findValidTrustedDevice($uid, $tokenHash, $current);
-        if ($record === null || !hash_equals($record->tokenHash, $tokenHash)) {
+        if ($record === null) {
             return null;
         }
 
@@ -100,15 +99,7 @@ final class TrustedDeviceService
 
     public function clearCookie(Request $request): Cookie
     {
-        return Cookie::create(
-            name: $this->config->trustedDeviceCookieName,
-            value: '',
-            expire: 1,
-            path: '/',
-            secure: $request->isSecure(),
-            httpOnly: true,
-            sameSite: Cookie::SAMESITE_LAX,
-        );
+        return $this->buildCookie('', 1, $request->isSecure());
     }
 
 

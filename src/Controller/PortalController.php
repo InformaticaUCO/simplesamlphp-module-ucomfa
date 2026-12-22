@@ -23,7 +23,6 @@ use function is_array;
 use function is_string;
 use function json_decode;
 use function str_contains;
-use function str_starts_with;
 use function trim;
 
 /**
@@ -70,12 +69,7 @@ final class PortalController
         [$uid, $displayName] = $this->resolveUserIdentity($auth);
 
         if ($request->query->get('reauth') === '1') {
-            $portalBaseUrl = Module::getModuleURL('ucomfa/');
-            $rawReturnTo = $request->query->get('returnTo');
-            $returnTo = is_string($rawReturnTo) && str_starts_with($rawReturnTo, $portalBaseUrl)
-                ? $rawReturnTo
-                : $portalBaseUrl;
-            $auth->login(['ForceAuthn' => true, 'ReturnTo' => $returnTo]);
+            $auth->login(['ForceAuthn' => true, 'ReturnTo' => Module::getModuleURL('ucomfa/')]);
         }
 
         $passkeys = $this->services->repository->listWebAuthnCredentials($uid);
@@ -243,7 +237,6 @@ final class PortalController
             return (new JsonResponse([
                 'status' => 'ok',
                 'recoveryCodes' => $newCodes,
-                'isInitial' => $newCodes !== null,
                 'redirectUrl' => Module::getModuleURL('ucomfa/'),
             ]))->setCache(['no_store' => true]);
         }
@@ -462,7 +455,7 @@ final class PortalController
         $attributes = $auth->getAttributes();
         $config = $this->services->config;
         $uid = $config->extractUid($attributes);
-        if ($uid === null || $uid === '') {
+        if ($uid === null) {
             throw new Error\Exception('Authenticated user is missing attribute: ' . $config->uidAttribute);
         }
 

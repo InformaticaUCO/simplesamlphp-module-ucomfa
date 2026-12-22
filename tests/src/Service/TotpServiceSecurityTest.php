@@ -33,27 +33,20 @@ final class TotpServiceSecurityTest extends MfaTestCase
         [$service, $secret, $totp] = $this->fixture();
 
         foreach ([self::STEP - 1, self::STEP, self::STEP + 1] as $step) {
-            $this->assertSame(
-                $step,
-                $service->verifyCode($secret, $totp->at($step * 30), null, self::MID_STEP),
-            );
+            $this->assertSame($step, $service->verifyCode($secret, $totp->at($step * 30)));
         }
         foreach ([self::STEP - 2, self::STEP + 2, self::STEP + 3] as $step) {
-            $this->assertNull($service->verifyCode($secret, $totp->at($step * 30), null, self::MID_STEP));
+            $this->assertNull($service->verifyCode($secret, $totp->at($step * 30)));
         }
     }
 
 
     public function testWindowFollowsTheFlooredTimestepAtTheEndOfAPeriod(): void
     {
-        [$service, $secret, $totp] = $this->fixture();
-        $lastSecond = (self::STEP * 30) + 29;
+        [$service, $secret, $totp] = $this->fixture((self::STEP * 30) + 29);
 
-        $this->assertNull($service->verifyCode($secret, $totp->at((self::STEP + 2) * 30), null, $lastSecond));
-        $this->assertSame(
-            self::STEP - 1,
-            $service->verifyCode($secret, $totp->at((self::STEP - 1) * 30), null, $lastSecond),
-        );
+        $this->assertNull($service->verifyCode($secret, $totp->at((self::STEP + 2) * 30)));
+        $this->assertSame(self::STEP - 1, $service->verifyCode($secret, $totp->at((self::STEP - 1) * 30)));
     }
 
 
@@ -61,21 +54,11 @@ final class TotpServiceSecurityTest extends MfaTestCase
     {
         [$service, $secret, $totp] = $this->fixture();
 
-        $this->assertNull($service->verifyCode(
-            $secret,
-            $totp->at(self::STEP * 30),
-            self::STEP,
-            self::MID_STEP,
-        ));
-        $this->assertNull($service->verifyCode(
-            $secret,
-            $totp->at((self::STEP - 1) * 30),
-            self::STEP,
-            self::MID_STEP,
-        ));
+        $this->assertNull($service->verifyCode($secret, $totp->at(self::STEP * 30), self::STEP));
+        $this->assertNull($service->verifyCode($secret, $totp->at((self::STEP - 1) * 30), self::STEP));
         $this->assertSame(
             self::STEP + 1,
-            $service->verifyCode($secret, $totp->at((self::STEP + 1) * 30), self::STEP, self::MID_STEP),
+            $service->verifyCode($secret, $totp->at((self::STEP + 1) * 30), self::STEP),
         );
     }
 
@@ -87,7 +70,7 @@ final class TotpServiceSecurityTest extends MfaTestCase
         $otherCode = TOTP::createFromSecret($other)->at(self::MID_STEP);
 
         $this->assertNotSame($secret, $other);
-        $this->assertNull($service->verifyCode($secret, $otherCode, null, self::MID_STEP));
+        $this->assertNull($service->verifyCode($secret, $otherCode));
     }
 
 
@@ -96,55 +79,34 @@ final class TotpServiceSecurityTest extends MfaTestCase
         [$service, $secret, $totp] = $this->fixture();
         $code = $totp->at(self::MID_STEP);
 
-        $this->assertSame(self::STEP, $service->verifyCode($secret, ' ' . $code, null, self::MID_STEP));
+        $this->assertSame(self::STEP, $service->verifyCode($secret, ' ' . $code));
         $this->assertSame(
             self::STEP,
-            $service->verifyCode($secret, substr($code, 0, 3) . ' ' . substr($code, 3), null, self::MID_STEP),
+            $service->verifyCode($secret, substr($code, 0, 3) . ' ' . substr($code, 3)),
         );
-        $this->assertNull($service->verifyCode($secret, '1' . $code, null, self::MID_STEP));
-        $this->assertNull($service->verifyCode($secret, $code . '1', null, self::MID_STEP));
-        $this->assertNull($service->verifyCode($secret, substr($code, 1), null, self::MID_STEP));
-        $this->assertNull($service->verifyCode($secret, '', null, self::MID_STEP));
-        $this->assertNull($service->verifyCode('', $code, null, self::MID_STEP));
+        $this->assertNull($service->verifyCode($secret, '1' . $code));
+        $this->assertNull($service->verifyCode($secret, $code . '1'));
+        $this->assertNull($service->verifyCode($secret, substr($code, 1)));
+        $this->assertNull($service->verifyCode($secret, ''));
+        $this->assertNull($service->verifyCode('', $code));
     }
 
 
-    public function testTimestampZeroIsValidAndNegativeTimestampIsRejected(): void
+    public function testTimestampZeroIsValid(): void
     {
-        [$service, $secret, $totp] = $this->fixture();
+        [$service, $secret, $totp] = $this->fixture(0);
 
-        $this->assertSame(0, $service->verifyCode($secret, $totp->at(0), null, 0));
-        $this->assertNull($service->verifyCode($secret, $totp->at(0), null, -1));
-    }
-
-
-    public function testUsesInjectedClockWhenNoTimestampIsGiven(): void
-    {
-        $clock = new class (self::MID_STEP) implements ClockInterface {
-            public function __construct(private readonly int $ts)
-            {
-            }
-
-
-            public function now(): DateTimeImmutable
-            {
-                return (new DateTimeImmutable())->setTimestamp($this->ts);
-            }
-        };
-        $service = new TotpService($this->defaultMfaConfig(), $clock);
-        $secret = $service->generateSecret();
-        $code = TOTP::createFromSecret($secret)->at(self::MID_STEP);
-
-        $this->assertSame(self::STEP, $service->verifyCode($secret, $code));
-        $this->assertNull($service->verifyCode($secret, TOTP::createFromSecret($secret)->at(self::MID_STEP - 300)));
+        $this->assertSame(0, $service->verifyCode($secret, $totp->at(0)));
+        $this->assertNull($service->verifyCode($secret, $totp->at(60)));
     }
 
 
     public function testProvisioningUriRequiresSecretAndAccountAndCarriesLabelAndIssuer(): void
     {
-        [$service, $secret] = $this->fixture();
+        [, $secret] = $this->fixture();
+        $service = new TotpService(new MfaConfig(totpIssuer: 'Custom IdP'));
 
-        $uri = $service->getProvisioningUri($secret, 'alice@example.org', 'Custom IdP');
+        $uri = $service->getProvisioningUri($secret, 'alice@example.org');
         $this->assertStringContainsString('alice%40example.org', $uri);
         $this->assertStringContainsString('issuer=Custom%20IdP', $uri);
         $this->assertStringContainsString('secret=' . $secret, $uri);
@@ -222,9 +184,11 @@ final class TotpServiceSecurityTest extends MfaTestCase
     /**
      * @return array{0: \SimpleSAML\Module\ucomfa\Service\TotpService, 1: non-empty-string, 2: \OTPHP\TOTP}
      */
-    private function fixture(): array
+    private function fixture(int $now = self::MID_STEP): array
     {
-        $service = new TotpService($this->defaultMfaConfig());
+        $clock = $this->createStub(ClockInterface::class);
+        $clock->method('now')->willReturn(new DateTimeImmutable('@' . $now));
+        $service = new TotpService($this->defaultMfaConfig(), $clock);
         $secret = $service->generateSecret();
 
         return [$service, $secret, TOTP::createFromSecret($secret)];

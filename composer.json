@@ -33,7 +33,6 @@
   "require": {
     "php": "^8.3",
     "ext-mbstring": "*",
-    "ext-openssl": "*",
     "ext-pdo": "*",
     "ext-sodium": "*",
     "bacon/bacon-qr-code": "^3.0",
@@ -53,6 +52,7 @@
     "web-auth/webauthn-lib": "^5.0"
   },
   "require-dev": {
+    "ext-openssl": "*",
     "infection/infection": "^0.35.16",
     "informaticauco/simplesamlphp-sandbox": "^1.0",
     "simplesamlphp/simplesamlphp-test-framework": "^1.11",

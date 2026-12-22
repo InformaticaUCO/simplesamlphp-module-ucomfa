@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
+use DateTimeImmutable;
 use OTPHP\TOTP;
+use Psr\Clock\ClockInterface;
 use RuntimeException;
 use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -32,25 +34,27 @@ final class TotpServiceTest extends MfaTestCase
 
     public function testVerifyCodeAndAntiReplayProtection(): void
     {
-        $service = new TotpService($this->defaultMfaConfig());
-        $secret = $service->generateSecret();
         $timestamp = 1700000010;
+        $clock = $this->createStub(ClockInterface::class);
+        $clock->method('now')->willReturn(new DateTimeImmutable('@' . $timestamp));
+        $service = new TotpService($this->defaultMfaConfig(), $clock);
+        $secret = $service->generateSecret();
         $totp = TOTP::createFromSecret($secret);
         $code = $totp->at($timestamp);
 
-        $step = $service->verifyCode($secret, $code, null, $timestamp);
+        $step = $service->verifyCode($secret, $code);
         $this->assertNotNull($step);
 
         // Same timestep must be rejected (anti-replay)
-        $this->assertNull($service->verifyCode($secret, $code, $step, $timestamp));
+        $this->assertNull($service->verifyCode($secret, $code, $step));
 
         // Previous timestep is rejected once newer timestep is recorded
         $prevCode = $totp->at($timestamp - 30);
-        $this->assertNull($service->verifyCode($secret, $prevCode, $step, $timestamp));
+        $this->assertNull($service->verifyCode($secret, $prevCode, $step));
 
         // Next timestep succeeds
         $nextCode = $totp->at($timestamp + 30);
-        $nextStep = $service->verifyCode($secret, $nextCode, $step, $timestamp);
+        $nextStep = $service->verifyCode($secret, $nextCode, $step);
         $this->assertSame($step + 1, $nextStep);
     }
 

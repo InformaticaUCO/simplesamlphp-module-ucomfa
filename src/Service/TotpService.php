@@ -16,8 +16,9 @@ use SimpleSAML\Module\ucomfa\MfaConfig;
 
 use function base64_decode;
 use function base64_encode;
-use function floor;
 use function hash_equals;
+use function intdiv;
+use function max;
 use function preg_match;
 use function preg_replace;
 use function random_bytes;
@@ -54,22 +55,16 @@ final class TotpService
     }
 
 
-    public function getProvisioningUri(string $secret, string $uid, ?string $issuer = null): string
+    public function getProvisioningUri(string $secret, string $uid): string
     {
         if ($secret === '' || $uid === '') {
             throw new RuntimeException('TOTP secret and uid must not be empty');
         }
-        $defaultIssuer = $this->config->totpIssuer !== ''
-            ? $this->config->totpIssuer
-            : $this->config->organization;
-        $resolvedIssuer = $issuer ?? $defaultIssuer;
-        if ($resolvedIssuer === '') {
-            $resolvedIssuer = 'SimpleSAMLphp';
-        }
+        $issuer = $this->config->totpIssuer !== '' ? $this->config->totpIssuer : $this->config->organization;
 
         $totp = TOTP::createFromSecret($secret, $this->clock);
         $totp->setLabel($uid);
-        $totp->setIssuer($resolvedIssuer);
+        $totp->setIssuer($issuer !== '' ? $issuer : 'SimpleSAMLphp');
 
         return $totp->getProvisioningUri();
     }
@@ -125,7 +120,6 @@ final class TotpService
         string $secret,
         string $code,
         ?int $lastTimestep = null,
-        ?int $timestamp = null,
     ): ?int {
         if ($secret === '') {
             return null;
@@ -135,21 +129,14 @@ final class TotpService
             return null;
         }
 
-        $now = $timestamp ?? $this->clock->now()->getTimestamp();
-        if ($now < 0) {
-            return null;
-        }
+        $now = $this->clock->now()->getTimestamp();
 
         $totp = TOTP::createFromSecret($secret, $this->clock);
-        $currentStep = (int) floor($now / self::PERIOD);
+        $currentStep = intdiv($now, self::PERIOD);
 
         foreach ([0, -1, 1] as $offset) {
             $step = $currentStep + $offset;
-            if ($step < 0) {
-                continue;
-            }
-            $candidateTime = $step * self::PERIOD;
-            if (hash_equals($totp->at($candidateTime), $normalized)) {
+            if (hash_equals($totp->at(max(0, $step * self::PERIOD)), $normalized)) {
                 if ($lastTimestep !== null && $step <= $lastTimestep) {
                     return null;
                 }

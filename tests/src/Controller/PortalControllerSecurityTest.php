@@ -495,7 +495,6 @@ final class PortalControllerSecurityTest extends MfaTestCase
 
         $data = $this->json($this->controller->totpSetup($this->jsonPost(TOTP::createFromSecret($secret)->now())));
 
-        $this->assertFalse($data['isInitial']);
         $this->assertNull($data['recoveryCodes']);
         $this->assertSame(2, $this->services->repository->countUnusedRecoveryCodes('alice'));
     }
@@ -580,21 +579,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
     }
 
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function foreignReturnTargets(): array
-    {
-        return [
-            'external site' => ['https://evil.example.net/ucomfa/'],
-            'prefix lookalike' => ['https://evil.example.net/?x=https://localhost/'],
-            'empty' => [''],
-        ];
-    }
-
-
-    #[DataProvider('foreignReturnTargets')]
-    public function testReauthLoginNeverRedirectsOutsideThePortal(string $returnTo): void
+    public function testReauthLoginForcesAuthnAndReturnsToThePortal(): void
     {
         $auth = $this->createStub(Simple::class);
         $auth->method('isAuthenticated')->willReturn(true);
@@ -604,32 +589,14 @@ final class PortalControllerSecurityTest extends MfaTestCase
         });
         $controller = new PortalController($this->sspConfig, $this->services, $this->session, $auth);
 
-        $controller->index(new Request(query: ['reauth' => '1', 'returnTo' => $returnTo]));
-
-        $this->assertCount(1, $this->loginCalls);
-        $this->assertTrue($this->loginCalls->getArrayCopy()[0]['ForceAuthn']);
-        $this->assertSame(Module::getModuleURL('ucomfa/'), $this->loginCalls->getArrayCopy()[0]['ReturnTo']);
-    }
-
-
-    public function testReauthLoginKeepsReturnTargetInsideThePortal(): void
-    {
-        $auth = $this->createStub(Simple::class);
-        $auth->method('isAuthenticated')->willReturn(true);
-        $auth->method('getAttributes')->willReturn(['uid' => ['alice']]);
-        $auth->method('login')->willReturnCallback(function (array $params): void {
-            $this->loginCalls[] = $params;
-        });
-        $controller = new PortalController($this->sspConfig, $this->services, $this->session, $auth);
-        $inside = Module::getModuleURL('ucomfa/recovery-codes');
-
-        $controller->index(new Request(query: ['reauth' => '1', 'returnTo' => $inside]));
-        $this->assertCount(1, $this->loginCalls);
-        $this->assertSame($inside, $this->loginCalls->getArrayCopy()[0]['ReturnTo']);
-
-        $this->loginCalls->exchangeArray([]);
-        $controller->index(new Request(query: ['returnTo' => 'https://evil.example.net/']));
+        $controller->index(new Request());
         $this->assertSame([], $this->loginCalls->getArrayCopy());
+
+        $controller->index(new Request(query: ['reauth' => '1']));
+        $this->assertSame(
+            [['ForceAuthn' => true, 'ReturnTo' => Module::getModuleURL('ucomfa/')]],
+            $this->loginCalls->getArrayCopy(),
+        );
     }
 
 

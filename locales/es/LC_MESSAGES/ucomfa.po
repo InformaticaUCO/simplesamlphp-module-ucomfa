@@ -226,9 +226,6 @@ msgstr "No configurado"
 msgid "Notification email (optional)"
 msgstr "Correo de aviso (opcional)"
 
-msgid "Once you register a Passkey or authenticator app, reload this page or sign in again."
-msgstr "Cuando registres una Passkey o una aplicación autenticadora, recarga esta página o inicia sesión de nuevo."
-
 msgid "Or enter this secret key manually"
 msgstr "O introduce esta clave secreta manualmente"
 

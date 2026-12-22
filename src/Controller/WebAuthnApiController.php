@@ -16,6 +16,7 @@ use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\Module\ucomfa\Service\TrustedDeviceService;
 use SimpleSAML\Session;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -103,7 +104,7 @@ final class WebAuthnApiController
 
         $label = trim(is_string($payload['label'] ?? null) ? $payload['label'] : '');
         if ($label === '') {
-            $label = 'Passkey';
+            $label = TrustedDeviceService::summarizeUserAgent($request->headers->get('User-Agent')) ?? 'Passkey';
         }
         $label = mb_substr($label, 0, 100);
 
@@ -149,7 +150,6 @@ final class WebAuthnApiController
 
         return (new JsonResponse([
             'status' => 'ok',
-            'recoveryCodesGenerated' => $newCodes !== null,
             'redirectUrl' => Module::getModuleURL('ucomfa/'),
             'recoveryCodes' => $newCodes,
         ]))->setCache(['no_store' => true]);
@@ -175,7 +175,7 @@ final class WebAuthnApiController
 
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         $uid = $this->services->config->extractUid($attributes);
-        if ($uid === null || $uid === '') {
+        if ($uid === null) {
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }
 
@@ -213,7 +213,7 @@ final class WebAuthnApiController
 
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         $uid = $this->services->config->extractUid($attributes);
-        if ($uid === null || $uid === '') {
+        if ($uid === null) {
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }
 
@@ -490,7 +490,7 @@ final class WebAuthnApiController
         /** @var array<string, mixed> $attributes */
         $attributes = $auth->getAttributes();
         $uid = $this->services->config->extractUid($attributes);
-        if ($uid === null || $uid === '') {
+        if ($uid === null) {
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }
 
@@ -572,8 +572,8 @@ final class WebAuthnApiController
      */
     private function loadPasswordlessState(string $authStateId): ?array
     {
-        $parsed = State::parseStateID($authStateId);
-        $rawId = is_string($parsed['id'] ?? null) && $parsed['id'] !== '' ? $parsed['id'] : $authStateId;
+        // Without the URL, State::loadState() throws on a wrong stage instead of redirecting
+        $rawId = State::parseStateID($authStateId)['id'];
 
         try {
             $state = State::loadState($rawId, Passkey::STAGE_LOGIN, true);
