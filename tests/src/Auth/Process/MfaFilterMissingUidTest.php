@@ -11,6 +11,8 @@ use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\Request;
 
+use function str_repeat;
+
 final class MfaFilterMissingUidTest extends MfaTestCase
 {
     private int $redirects = 0;
@@ -60,6 +62,24 @@ final class MfaFilterMissingUidTest extends MfaTestCase
         $this->filter(MfaConfig::MODE_REQUIRED)->process($state);
 
         $this->assertTrue($state[MfaFilter::STATE_COMPLETED]);
+    }
+
+
+    public function testUidLongerThanTheColumnIsRefusedInEveryModeAndForSkippedSources(): void
+    {
+        $uid = str_repeat('a', 129);
+        foreach ([MfaConfig::MODE_REQUIRED, MfaConfig::MODE_OPT_IN] as $mode) {
+            foreach (['userpass', 'passkey'] as $source) {
+                $state = ['Attributes' => ['uid' => [$uid]], 'Source' => ['auth' => $source]];
+                try {
+                    $this->filter($mode)->process($state);
+                    $this->fail("A uid that does not fit must not continue the login ({$mode}, {$source})");
+                } catch (SspException) {
+                    $this->assertArrayNotHasKey(MfaFilter::STATE_COMPLETED, $state);
+                }
+            }
+        }
+        $this->assertSame(0, $this->redirects);
     }
 
 

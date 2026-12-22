@@ -53,6 +53,8 @@ Without `--username` it uses the account and password of `config.php`; with it, 
 
 Identifiers and token hashes use a binary collation on every engine (`utf8mb4_bin` on MySQL/MariaDB), so `alice`, `Alice` and `alicé` are different users. Dates are stored in UTC.
 
+`uid_attribute` must name a canonical identifier of the directory that is unique, never reassigned and at most 128 characters long, such as `uid`. Do not use a mail address: its case may vary between systems, and each variant would be a different user. Values that are longer or not valid UTF-8 are refused with an error.
+
 Enable the module in `config/config.php`:
 
 ```php
