@@ -22,6 +22,7 @@ use function is_bool;
 use function is_int;
 use function is_string;
 use function max;
+use function mb_check_encoding;
 use function mb_strlen;
 use function preg_match;
 use function sprintf;
@@ -286,14 +287,17 @@ final readonly class MfaConfig
      * The user identifier: the first value of uid_attribute, trimmed but otherwise as the directory gives it.
      *
      * @param array<string, mixed> $attributes
-     * @throws \SimpleSAML\Error\Exception If it does not fit its column: without strict mode, MySQL/MariaDB would
-     *   truncate it into the uid of another user.
+     * @throws \SimpleSAML\Error\Exception If it is too long or not UTF-8: without strict mode, MySQL/MariaDB
+     *   would alter it, maybe into the uid of another user.
      */
     public function extractUid(array $attributes): ?string
     {
         $raw = $attributes[$this->uidAttribute] ?? null;
         $first = is_array($raw) ? (array_values($raw)[0] ?? null) : $raw;
         $uid = is_string($first) ? trim($first) : '';
+        if (!mb_check_encoding($uid, 'UTF-8')) {
+            throw new Error\Exception(sprintf('ucomfa: uid attribute "%s" is not valid UTF-8', $this->uidAttribute));
+        }
         if (mb_strlen($uid, 'UTF-8') > self::MAX_UID_LENGTH) {
             throw new Error\Exception(sprintf(
                 'ucomfa: uid attribute "%s" is longer than %d characters',
