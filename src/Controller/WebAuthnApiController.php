@@ -15,6 +15,7 @@ use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\TrustedDeviceService;
 use SimpleSAML\Session;
@@ -74,9 +75,7 @@ final class WebAuthnApiController
             $existing,
         );
 
-        $this->session->setData(self::SESSION_CHALLENGE_TYPE, $registrant['challengeKey'], $optionsJson, 300);
-
-        return new JsonResponse($this->decodeJson($optionsJson));
+        return $this->startCeremony($registrant['challengeKey'], $optionsJson);
     }
 
 
@@ -89,9 +88,8 @@ final class WebAuthnApiController
         $uid = $registrant['uid'];
         $config = $this->services->config;
 
-        $optionsJson = $this->session->getData(self::SESSION_CHALLENGE_TYPE, $registrant['challengeKey']);
-        $this->session->deleteData(self::SESSION_CHALLENGE_TYPE, $registrant['challengeKey']);
-        if (!is_string($optionsJson) || $optionsJson === '') {
+        $optionsJson = $this->takeCeremony($registrant['challengeKey']);
+        if ($optionsJson === null) {
             return new JsonResponse(['error' => 'Registration challenge expired'], Response::HTTP_BAD_REQUEST);
         }
 
@@ -178,9 +176,7 @@ final class WebAuthnApiController
         }
 
         $optionsJson = $this->services->webAuthn->createAuthenticationOptionsJson($request, $credentials);
-        $this->session->setData(self::SESSION_CHALLENGE_TYPE, 'auth:' . $stateId, $optionsJson, 300);
-
-        return new JsonResponse($this->decodeJson($optionsJson));
+        return $this->startCeremony('auth:' . $stateId, $optionsJson);
     }
 
 
@@ -198,9 +194,8 @@ final class WebAuthnApiController
         }
 
         $state = State::loadState($stateId, MfaFilter::STAGE_VERIFY, true);
-        $optionsJson = $this->session->getData(self::SESSION_CHALLENGE_TYPE, 'auth:' . $stateId);
-        $this->session->deleteData(self::SESSION_CHALLENGE_TYPE, 'auth:' . $stateId);
-        if (!is_array($state) || !is_string($optionsJson) || $optionsJson === '') {
+        $optionsJson = $this->takeCeremony('auth:' . $stateId);
+        if (!is_array($state) || $optionsJson === null) {
             return new JsonResponse(['error' => 'Authentication challenge expired'], Response::HTTP_BAD_REQUEST);
         }
 
@@ -210,9 +205,9 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }
 
-        $errorResponse = $this->verifyUserPasskey($uid, $credentialData, $optionsJson, $request);
-        if ($errorResponse !== null) {
-            return $errorResponse;
+        $passkey = $this->verifyPasskey($uid, $credentialData, $optionsJson, $request);
+        if ($passkey instanceof JsonResponse) {
+            return $passkey;
         }
 
         $marks = $this->services->sessionMark($this->session);
@@ -260,9 +255,7 @@ final class WebAuthnApiController
         }
 
         $optionsJson = $this->services->webAuthn->createAuthenticationOptionsJson($request);
-        $this->session->setData(self::SESSION_CHALLENGE_TYPE, 'pwdless:' . $authStateId, $optionsJson, 300);
-
-        return new JsonResponse($this->decodeJson($optionsJson));
+        return $this->startCeremony('pwdless:' . $authStateId, $optionsJson);
     }
 
 
@@ -280,9 +273,8 @@ final class WebAuthnApiController
         }
 
         $loaded = $this->loadPasswordlessState($authStateId);
-        $optionsJson = $this->session->getData(self::SESSION_CHALLENGE_TYPE, 'pwdless:' . $authStateId);
-        $this->session->deleteData(self::SESSION_CHALLENGE_TYPE, 'pwdless:' . $authStateId);
-        if ($loaded === null || !is_string($optionsJson) || $optionsJson === '') {
+        $optionsJson = $this->takeCeremony('pwdless:' . $authStateId);
+        if ($loaded === null || $optionsJson === null) {
             return new JsonResponse(['error' => 'Passkey login challenge expired'], Response::HTTP_BAD_REQUEST);
         }
 
@@ -290,24 +282,9 @@ final class WebAuthnApiController
         $source = $loaded['source'];
         $isInline = $source !== null;
 
-        try {
-            $responseJson = (string) json_encode($credentialData, JSON_THROW_ON_ERROR);
-            $rawId = $this->services->webAuthn->extractCredentialIdFromResponse($responseJson);
-            $encodedId = Base64UrlSafe::encodeUnpadded($rawId);
-            $stored = $this->services->repository->findWebAuthnCredentialById($encodedId);
-            if ($stored === null) {
-                return new JsonResponse(['error' => 'Passkey not recognized'], Response::HTTP_UNAUTHORIZED);
-            }
-
-            $updatedRecord = $this->services->webAuthn->verifyAuthentication(
-                $responseJson,
-                $optionsJson,
-                $stored->publicKeyRecord,
-                $request,
-                $stored->uid,
-            );
-        } catch (Throwable $e) {
-            return $this->internalError('Passkey verification failed', $e, Response::HTTP_UNAUTHORIZED);
+        $stored = $this->verifyPasskey(null, $credentialData, $optionsJson, $request);
+        if ($stored instanceof JsonResponse) {
+            return $stored;
         }
 
         if ($source === null) {
@@ -326,10 +303,6 @@ final class WebAuthnApiController
             );
         }
 
-        $this->services->repository->updateWebAuthnUsage(
-            id: $stored->id,
-            publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($updatedRecord),
-        );
         $this->services->repository->audit(
             $stored->uid,
             $stored->uid,
@@ -375,9 +348,7 @@ final class WebAuthnApiController
         }
 
         $optionsJson = $this->services->webAuthn->createAuthenticationOptionsJson($request, $credentials);
-        $this->session->setData(self::SESSION_CHALLENGE_TYPE, 'reauth:' . $uid, $optionsJson, 300);
-
-        return new JsonResponse($this->decodeJson($optionsJson));
+        return $this->startCeremony('reauth:' . $uid, $optionsJson);
     }
 
 
@@ -389,9 +360,8 @@ final class WebAuthnApiController
         }
         $uid = $portalAuth['uid'];
 
-        $optionsJson = $this->session->getData(self::SESSION_CHALLENGE_TYPE, 'reauth:' . $uid);
-        $this->session->deleteData(self::SESSION_CHALLENGE_TYPE, 'reauth:' . $uid);
-        if (!is_string($optionsJson) || $optionsJson === '') {
+        $optionsJson = $this->takeCeremony('reauth:' . $uid);
+        if ($optionsJson === null) {
             return new JsonResponse(['error' => 'Re-authentication challenge expired'], Response::HTTP_BAD_REQUEST);
         }
 
@@ -401,9 +371,9 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => 'Missing credential payload'], Response::HTTP_BAD_REQUEST);
         }
 
-        $errorResponse = $this->verifyUserPasskey($uid, $credentialData, $optionsJson, $request);
-        if ($errorResponse !== null) {
-            return $errorResponse;
+        $passkey = $this->verifyPasskey($uid, $credentialData, $optionsJson, $request);
+        if ($passkey instanceof JsonResponse) {
+            return $passkey;
         }
 
         $this->services->rateLimits->reset($uid);
@@ -592,29 +562,30 @@ final class WebAuthnApiController
 
 
     /**
+     * Verifies the browser's answer and stores the new state of the passkey. $uid is null in a passwordless login.
+     *
      * @param array<array-key, mixed> $credentialData
      */
-    private function verifyUserPasskey(
-        string $uid,
+    private function verifyPasskey(
+        ?string $uid,
         array $credentialData,
         string $optionsJson,
         Request $request,
-    ): ?JsonResponse {
+    ): WebAuthnCredential|JsonResponse {
         try {
-            $responseJson = (string) json_encode($credentialData, JSON_THROW_ON_ERROR);
-            $rawId = $this->services->webAuthn->extractCredentialIdFromResponse($responseJson);
-            $encodedId = Base64UrlSafe::encodeUnpadded($rawId);
-            $stored = $this->services->repository->findWebAuthnCredentialById($encodedId);
-            if ($stored === null || $stored->uid !== $uid) {
-                return new JsonResponse(['error' => 'Unknown Passkey for user'], Response::HTTP_UNAUTHORIZED);
+            // webauthn-lib rejects a response whose id and rawId differ
+            $id = $credentialData['id'] ?? null;
+            $stored = is_string($id) ? $this->services->repository->findWebAuthnCredentialById($id) : null;
+            if ($stored === null || ($uid !== null && $stored->uid !== $uid)) {
+                return new JsonResponse(['error' => 'Passkey not recognized'], Response::HTTP_UNAUTHORIZED);
             }
 
             $updatedRecord = $this->services->webAuthn->verifyAuthentication(
-                $responseJson,
+                (string) json_encode($credentialData, JSON_THROW_ON_ERROR),
                 $optionsJson,
                 $stored->publicKeyRecord,
                 $request,
-                $uid,
+                $stored->uid,
             );
         } catch (Throwable $e) {
             return $this->internalError('Passkey verification failed', $e, Response::HTTP_UNAUTHORIZED);
@@ -625,7 +596,27 @@ final class WebAuthnApiController
             publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($updatedRecord),
         );
 
-        return null;
+        return $stored;
+    }
+
+
+    private function startCeremony(string $key, string $optionsJson): JsonResponse
+    {
+        $this->session->setData(self::SESSION_CHALLENGE_TYPE, $key, $optionsJson, 300);
+
+        return new JsonResponse($this->decodeJson($optionsJson));
+    }
+
+
+    /**
+     * The options of a pending ceremony, usable only once.
+     */
+    private function takeCeremony(string $key): ?string
+    {
+        $optionsJson = $this->session->getData(self::SESSION_CHALLENGE_TYPE, $key);
+        $this->session->deleteData(self::SESSION_CHALLENGE_TYPE, $key);
+
+        return is_string($optionsJson) && $optionsJson !== '' ? $optionsJson : null;
     }
 
 

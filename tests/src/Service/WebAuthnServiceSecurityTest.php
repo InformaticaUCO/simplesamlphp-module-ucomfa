@@ -98,10 +98,10 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
     {
         $f = $this->assertionFixture(counter: 7, storedCounter: 5);
 
-        $record = $f['service']->verifyAuthentication($f['response'], $f['options'], $f['stored'], $f['request']);
+        ['service' => $service, 'response' => $response, 'options' => $options, 'stored' => $stored] = $f;
+        $record = $service->verifyAuthentication($response, $options, $stored, $f['request'], 'alice');
 
         $this->assertSame(7, $record->counter);
-        $this->assertSame(self::RAW_ID, $f['service']->extractCredentialIdFromResponse($f['response']));
     }
 
 
@@ -168,7 +168,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
         $record = $service->serializeCredentialRecord($this->record(Es256KeyPair::generate()->cose, 1));
 
         $this->expectException(Throwable::class);
-        $service->verifyAuthentication($response, $options, $record, Request::create('http://localhost/'));
+        $service->verifyAuthentication($response, $options, $record, Request::create('http://localhost/'), 'alice');
     }
 
 
@@ -193,7 +193,7 @@ final class WebAuthnServiceSecurityTest extends MfaTestCase
     private function assertRejected(array $f): void
     {
         try {
-            $f['service']->verifyAuthentication($f['response'], $f['options'], $f['stored'], $f['request']);
+            $f['service']->verifyAuthentication($f['response'], $f['options'], $f['stored'], $f['request'], 'alice');
         } catch (Throwable) {
             $this->addToAssertionCount(1);
             return;

@@ -499,9 +499,6 @@ msgstr "Se han revocado los dispositivos de confianza"
 msgid "Two-factor authentication"
 msgstr "Autenticación en dos pasos"
 
-msgid "Unknown Passkey for user"
-msgstr "Esa Passkey no pertenece a tu cuenta"
-
 msgid "Unused recovery codes"
 msgstr "Códigos de recuperación sin usar"
 

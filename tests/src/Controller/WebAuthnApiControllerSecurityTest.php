@@ -410,7 +410,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
             );
             $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
             if ($rawId !== 'cred-a') {
-                $this->assertStringContainsString('Unknown Passkey for user', (string) $response->getContent());
+                $this->assertStringContainsString('Passkey not recognized', (string) $response->getContent());
             }
             $this->assertNull($this->session->getData('ucomfa:webauthn_options', 'reauth:alice'));
         }
