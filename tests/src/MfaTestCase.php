@@ -98,7 +98,7 @@ abstract class MfaTestCase extends ClearStateTestCase
         $this->tempDbFiles[] = $dbFile;
 
         Configuration::clearInternalState();
-        $config = Configuration::loadFromArray([
+        $config = Configuration::loadFromArray($extra + [
             'module.enable' => ['admin' => true, 'ucomfa' => true],
             'language.default' => $language,
             'language.available' => ['en', 'es'],
@@ -108,7 +108,7 @@ abstract class MfaTestCase extends ClearStateTestCase
             'database.persistent' => false,
             'database.prefix' => $prefix,
             'metadata.sources' => [['type' => 'flatfile', 'directory' => dirname(__DIR__) . '/fixtures/metadata']],
-        ] + $extra, '[ARRAY]', 'simplesaml');
+        ], '[ARRAY]', 'simplesaml');
         Configuration::setPreLoadedConfig($config, 'config.php');
 
         return $config;

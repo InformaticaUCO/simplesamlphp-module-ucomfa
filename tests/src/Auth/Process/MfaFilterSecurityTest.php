@@ -51,21 +51,15 @@ final class MfaFilterSecurityTest extends MfaTestCase
     }
 
 
-    public function testSkipDecisionUsesAuthIdAndTheSourceSelectedThroughMultiAuth(): void
+    public function testSkipDecisionUsesAuthId(): void
     {
         $services = $this->createServices();
         $services->repository->saveTotp('alice', 'enc');
-        $session = Session::getSessionFromRequest();
-        $session->setData(MultiAuth::SESSION_SOURCE, 'multi', 'eid-cert');
-        $filter = $this->filter($services, $session);
+        $filter = $this->filter($services);
 
         $viaAuthId = ['Attributes' => ['uid' => ['alice']], 'AuthId' => 'eid-cert'];
         $filter->process($viaAuthId);
         $this->assertTrue($viaAuthId[MfaFilter::STATE_COMPLETED]);
-
-        $viaMultiAuth = ['Attributes' => ['uid' => ['alice']], 'AuthId' => 'multi'];
-        $filter->process($viaMultiAuth);
-        $this->assertTrue($viaMultiAuth[MfaFilter::STATE_COMPLETED]);
         $this->assertSame([], $this->redirects->getArrayCopy());
     }
 
@@ -75,7 +69,8 @@ final class MfaFilterSecurityTest extends MfaTestCase
         $services = $this->createServices();
         $services->repository->saveTotp('alice', 'enc');
         $session = Session::getSessionFromRequest();
-        $session->setData(MultiAuth::SESSION_SOURCE, 'multi', 'default-sp');
+        $session->setData(MultiAuth::SESSION_SOURCE, 'multi', 'eid-cert');
+        $this->configurePortalAuthSource();
         $filter = $this->filter($services, $session);
 
         foreach (
