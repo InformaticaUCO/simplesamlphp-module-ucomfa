@@ -62,6 +62,7 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
             'rp_id' => 'localhost',
             'allowed_origins' => ['http://localhost'],
             'encryption_key' => base64_encode('0123456789abcdef0123456789abcdef'),
+            'password_changed_attribute' => 'pwdChanged',
         ])), $this->sspConfig);
         $this->session = Session::getSessionFromRequest();
         $auth = $this->createStub(Simple::class);
@@ -92,6 +93,24 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
         } finally {
             $this->assertCount(1, $this->resumed);
         }
+    }
+
+
+    public function testPasskeyStillVerifiesAfterAPasswordChange(): void
+    {
+        $key = $this->storeCredential();
+        $state = [
+            'Attributes' => ['uid' => ['alice'], 'pwdChanged' => ['1700000001']],
+            'Source' => ['auth' => self::IDP_AUTH],
+        ];
+        $this->services->sessionMark($this->session)->record($state, 'alice');
+        $this->assertFalse($this->services->sessionMark($this->session)->isSatisfiedBy($state, 'alice'));
+
+        $this->loginSession($this->session, self::IDP_AUTH, 1700000002);
+        $response = $this->authVerify(State::saveState($state, MfaFilter::STAGE_VERIFY), $key);
+
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
+        $this->assertNotChallenged($state);
     }
 
 

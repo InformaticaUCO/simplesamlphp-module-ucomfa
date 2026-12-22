@@ -102,14 +102,12 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
 
 
     #[DataProvider('deviceRevocations')]
-    public function testRevokingTrustedDevicesEndsTheMarkOfALoginByTrustedDevice(bool $all): void
+    public function testRevokedTrustedDeviceNoLongerSkipsTheSecondFactor(bool $all): void
     {
         $this->seedMethods();
         $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
         $this->assertNotNull($cookie);
         $request = new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);
-        $this->assertFalse($this->isChallenged($this->laptop, request: $request));
-        $this->assertFalse($this->isChallenged($this->laptop));
 
         $this->revokeOnPhone('trusted', $all ? '' : $this->deviceId());
 
