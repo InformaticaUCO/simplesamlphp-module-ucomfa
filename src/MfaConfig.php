@@ -39,8 +39,6 @@ final readonly class MfaConfig
 
     public const string MODE_REQUIRED = 'required';
 
-    public const string MODE_REFEDS_ON_DEMAND = 'refeds-on-demand';
-
     public const array DEFAULT_RATE_LIMITS = [
         ['max_attempts' => 5, 'window_sec' => 900],
         ['max_attempts' => 10, 'window_sec' => 3600],
@@ -97,13 +95,7 @@ final readonly class MfaConfig
         public string $cronTag = 'daily',
         public int $auditRetentionDays = 365,
     ) {
-        if (
-            !in_array(
-                $this->enforcementMode,
-                [self::MODE_OPT_IN, self::MODE_REQUIRED, self::MODE_REFEDS_ON_DEMAND],
-                true,
-            )
-        ) {
+        if (!in_array($this->enforcementMode, [self::MODE_OPT_IN, self::MODE_REQUIRED], true)) {
             throw new InvalidArgumentException('Invalid enforcement mode: ' . $this->enforcementMode);
         }
         if ($this->trustedDeviceLifetimeDays < 1) {

@@ -66,7 +66,7 @@ final class MfaFilterTest extends MfaTestCase
     public function testRequiredAttributesAndRefedsMfaTriggerChallengeEvenWithoutEnrolledMethods(): void
     {
         $mfaConfig = $this->defaultMfaConfig(
-            enforcementMode: MfaConfig::MODE_REFEDS_ON_DEMAND,
+            enforcementMode: MfaConfig::MODE_OPT_IN,
             requiredAttributes: ['eduPersonAffiliation' => ['staff']],
             honorRefedsMfa: true,
         );
