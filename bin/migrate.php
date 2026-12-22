@@ -28,7 +28,7 @@ if (!class_exists(SchemaMigrator::class)) {
 }
 
 // getopt() ignores unknown options: the password would be exposed for nothing
-if (preg_grep('/^--?p/', array_slice($argv, 1)) !== []) {
+if (preg_grep('/^--?p/', array_slice((array) $_SERVER['argv'], 1)) !== []) {
     fwrite(STDERR, "The password is not accepted as an argument, where ps and the shell history expose it:\n"
         . "use UCOMFA_DB_PASSWORD or the prompt, and change it if it was real\n");
     exit(1);
