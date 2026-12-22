@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Auth\Process;
 
+use ReflectionClass;
+use ReflectionClassConstant;
 use SimpleSAML\Auth\ProcessingFilter;
+use SimpleSAML\Auth\Source;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Error;
 use SimpleSAML\Module;
+use SimpleSAML\Module\core\Auth\Source\AbstractSourceSelector;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\saml\Error\NoAuthnContext;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -97,14 +101,19 @@ class MfaFilter extends ProcessingFilter
             return;
         }
 
-        if ($this->shouldSkipAuthSource($state, $session, $config)) {
+        $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
+        $uid = $config->extractUid($attributes);
+
+        if (self::shouldSkipAuthSource($state, $config)) {
+            if ($uid !== null) {
+                // Behind MultiAuth, the state of the next SP no longer tells which source completed the login
+                $marks->record($state, $uid);
+            }
             $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
             $state[self::STATE_COMPLETED] = true;
             return;
         }
 
-        $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
-        $uid = $config->extractUid($attributes);
         if ($uid === null) {
             throw new Error\Exception('ucomfa: missing uid attribute "' . $config->uidAttribute . '" in state');
         }
@@ -158,7 +167,7 @@ class MfaFilter extends ProcessingFilter
     /**
      * @param array<string, mixed> $state
      */
-    private function shouldSkipAuthSource(array $state, Session $session, MfaConfig $config): bool
+    private static function shouldSkipAuthSource(array $state, MfaConfig $config): bool
     {
         $candidates = [];
 
@@ -173,13 +182,43 @@ class MfaFilter extends ProcessingFilter
             if (in_array($sourceId, $config->skipAuthSources, true)) {
                 return true;
             }
-            $selected = $session->getData(MultiAuth::SESSION_SOURCE, $sourceId);
-            if (is_string($selected) && in_array($selected, $config->skipAuthSources, true)) {
+        }
+
+        foreach ($config->skipAuthSources as $sourceId) {
+            if (self::isCompletedBy($sourceId, $state)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+
+    /**
+     * Whether $sourceId was the last AuthSource to save $state. MultiAuth::SESSION_SOURCE is no proof of it: it holds
+     * the source last clicked in any tab.
+     *
+     * @param array<mixed> $state
+     */
+    private static function isCompletedBy(string $sourceId, array $state): bool
+    {
+        // Avoids building sources that took no part in this login
+        if (!in_array($sourceId, $state, true)) {
+            return false;
+        }
+        $source = Source::getById($sourceId);
+        if ($source === null || $source instanceof MultiAuth || $source instanceof AbstractSourceSelector) {
+            return false;
+        }
+
+        $constants = (new ReflectionClass($source))->getConstants(ReflectionClassConstant::IS_PUBLIC);
+        $stage = $constants['STAGEID'] ?? null;
+        $authIdKey = $constants['AUTHID'] ?? null;
+
+        return is_string($stage)
+            && is_string($authIdKey)
+            && ($state[State::STAGE] ?? null) === $stage
+            && ($state[$authIdKey] ?? null) === $sourceId;
     }
 
 
