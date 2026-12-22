@@ -88,7 +88,10 @@ abstract class MfaTestCase extends ClearStateTestCase
     }
 
 
-    protected function loadSspConfig(string $language = 'en', string $prefix = ''): Configuration
+    /**
+     * @param array<string, mixed> $extra
+     */
+    protected function loadSspConfig(string $language = 'en', string $prefix = '', array $extra = []): Configuration
     {
         $dbFile = tempnam(sys_get_temp_dir(), 'ucomfa_db_');
         self::assertIsString($dbFile);
@@ -105,7 +108,7 @@ abstract class MfaTestCase extends ClearStateTestCase
             'database.persistent' => false,
             'database.prefix' => $prefix,
             'metadata.sources' => [['type' => 'flatfile', 'directory' => dirname(__DIR__) . '/fixtures/metadata']],
-        ], '[ARRAY]', 'simplesaml');
+        ] + $extra, '[ARRAY]', 'simplesaml');
         Configuration::setPreLoadedConfig($config, 'config.php');
 
         return $config;
