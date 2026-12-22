@@ -12,12 +12,6 @@ ucomfa-passkey-delegate:
     _controller: 'SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController::delegate'
   methods: [POST]
 
-ucomfa-passkey-complete-inline:
-  path: /passkey/complete-inline
-  defaults:
-    _controller: 'SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController::completeInline'
-  methods: [GET]
-
 ucomfa-api-passwordless-options:
   path: /api/webauthn/passwordless-options
   defaults:

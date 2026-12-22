@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Controller;
 
-use SimpleSAML\Auth\Source;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error;
@@ -43,20 +42,15 @@ final class PasskeyLoginController
     /** @var callable(string): array<string, mixed> */
     private $stateLoader;
 
-    /** @var callable(string): array<string, mixed> */
-    private $inlineStateLoader;
-
 
     /**
      * @param (callable(string): array<string, mixed>)|null $stateLoader
-     * @param (callable(string): array<string, mixed>)|null $inlineStateLoader
      */
     public function __construct(
         ?Configuration $sspConfig = null,
         ?MfaServiceFactory $services = null,
         ?Session $session = null,
         ?callable $stateLoader = null,
-        ?callable $inlineStateLoader = null,
     ) {
         $this->sspConfig = $sspConfig ?? Configuration::getInstance();
         $this->services = $services ?? new MfaServiceFactory();
@@ -64,12 +58,6 @@ final class PasskeyLoginController
         $this->stateLoader = $stateLoader ?? static function (string $stateId): array {
             /** @var array<string, mixed> $loaded */
             $loaded = State::loadState($stateId, Passkey::STAGE_LOGIN);
-
-            return $loaded;
-        };
-        $this->inlineStateLoader = $inlineStateLoader ?? static function (string $stateId): array {
-            /** @var array<string, mixed> $loaded */
-            $loaded = State::loadState($stateId, UserPassBase::STAGEID);
 
             return $loaded;
         };
@@ -89,13 +77,14 @@ final class PasskeyLoginController
             $uid = $state[self::STATE_VERIFIED_UID] ?? null;
             $attrs = $state[self::STATE_VERIFIED_ATTRS] ?? null;
             if (is_string($uid) && $uid !== '' && is_array($attrs)) {
-                $authId = is_string($state[Passkey::AUTHID_KEY] ?? null) ? $state[Passkey::AUTHID_KEY] : 'passkey';
-                $source = Source::getById($authId);
-                if (!$source instanceof Passkey) {
-                    throw new Error\Exception('Invalid Passkey AuthSource: ' . $authId);
-                }
+                $source = Passkey::ofState($state);
+                unset($state[self::STATE_VERIFIED_UID], $state[self::STATE_VERIFIED_ATTRS]);
+                unset($state[Passkey::AUTHID_KEY]);
 
-                return $this->buildFinalizeResponse($source, $state, $uid, $attrs);
+                return new RunnableResponse(
+                    [$source, 'finalizeLogin'],
+                    [$state, $uid, $attrs, $this->session, $this->services],
+                );
             }
         }
 
@@ -126,42 +115,5 @@ final class PasskeyLoginController
         }
 
         return MultiAuth::delegateAuthentication($source->getAuthId(), $state);
-    }
-
-
-    public function completeInline(Request $request): Response
-    {
-        $authStateId = $request->query->get('AuthState');
-        if (!is_string($authStateId) || $authStateId === '') {
-            throw new Error\BadRequest('Missing AuthState parameter.');
-        }
-
-        $state = ($this->inlineStateLoader)($authStateId);
-        $source = Passkey::forInlineState($state, $this->services->config);
-        if ($source === null) {
-            throw new Error\BadRequest('Passkey login is not enabled for this AuthSource.');
-        }
-        $uid = $state[self::STATE_VERIFIED_UID] ?? null;
-        $attrs = $state[self::STATE_VERIFIED_ATTRS] ?? null;
-        if (!is_string($uid) || $uid === '' || !is_array($attrs)) {
-            throw new Error\BadRequest('Passkey verification not completed.');
-        }
-
-        return $this->buildFinalizeResponse($source, $state, $uid, $attrs);
-    }
-
-
-    /**
-     * @param array<string, mixed> $state
-     * @param array<array-key, mixed> $attrs
-     */
-    private function buildFinalizeResponse(Passkey $source, array $state, string $uid, array $attrs): RunnableResponse
-    {
-        unset($state[self::STATE_VERIFIED_UID], $state[self::STATE_VERIFIED_ATTRS], $state[Passkey::AUTHID_KEY]);
-
-        return new RunnableResponse(
-            [$source, 'finalizeLogin'],
-            [$state, $uid, $attrs, $this->session, $this->services],
-        );
     }
 }

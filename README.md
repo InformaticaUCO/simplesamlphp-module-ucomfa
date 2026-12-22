@@ -164,7 +164,7 @@ Themes can skip the intermediate `/module.php/ucomfa/passkey/login` page by exec
 - Set `autocomplete="username webauthn"` on the username input to enable browser Passkey autofill (Conditional UI).
 - Generate a CSRF token for `PasskeyLoginController::CSRF_SCOPE` (`passkey_login`) via `CsrfService`.
 - Bind the login page's `UserPassBase` AuthSource to a Passkey AuthSource in `module_ucomfa.php`: `'inline_passkey_sources' => ['ldap-userpass' => 'passkey']`. Login states of any other AuthSource, and always of `core:AdminPassword`, are refused. The same binding decides the Passkey AuthSource used by `POST /module.php/ucomfa/passkey/delegate`; its `source` field is ignored. The bound Passkey AuthSource alone resolves the user: the `UserPassBase` source's own restrictions (search filter, allowed users, etc.) are not applied, so mirror them in the Passkey AuthSource.
-- Call `POST /module.php/ucomfa/api/webauthn/passwordless-options` and `POST /module.php/ucomfa/api/webauthn/passwordless-verify` with `{ authStateId, credential }`. When invoked against a bound `UserPassBase` login state, the API returns a `redirectUrl` pointing to `GET /module.php/ucomfa/passkey/complete-inline?AuthState=...` to finalize login with `REFEDS MFA` through the bound Passkey AuthSource.
+- Call `POST /module.php/ucomfa/api/webauthn/passwordless-options` and `POST /module.php/ucomfa/api/webauthn/passwordless-verify` with `{ authStateId, credential }`. When invoked against a bound `UserPassBase` login state, the API returns a `redirectUrl` that finalizes the login with `REFEDS MFA` through the bound Passkey AuthSource; after that, the `AuthState` no longer accepts a password.
 
 ## Local Development & Testing (Sandbox)
 

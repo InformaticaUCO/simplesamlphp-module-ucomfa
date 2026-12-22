@@ -7,7 +7,6 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 use RuntimeException;
 use SimpleSAML\Configuration;
 use SimpleSAML\HTTP\RunnableResponse;
-use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
@@ -40,12 +39,10 @@ final class PasskeyLoginControllerTest extends MfaTestCase
     }
 
 
-    public function testCompleteInlineReturnsRunnableResponseThatFinalizesRefedsMfa(): void
+    public function testCompleteFlagReturnsRunnableResponseThatFinalizesRefedsMfa(): void
     {
         $sspConfig = $this->loadSspConfig();
-        $services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
-            'inline_passkey_sources' => ['userpass' => 'passkey'],
-        ])), $sspConfig);
+        $services = $this->createServices(sspConfig: $sspConfig);
         $session = Session::getSessionFromRequest();
 
         $authSources = Configuration::loadFromArray([
@@ -71,7 +68,6 @@ final class PasskeyLoginControllerTest extends MfaTestCase
             PasskeyLoginController::STATE_VERIFIED_UID => 'alice',
             PasskeyLoginController::STATE_VERIFIED_ATTRS => $attrs,
             Passkey::AUTHID_KEY => 'passkey',
-            UserPassBase::AUTHID => 'userpass',
             'LoginCompletedHandler' => static function (array $completed) use (&$capturedState): void {
                 $capturedState = $completed;
                 throw new RuntimeException('completed');
@@ -82,10 +78,10 @@ final class PasskeyLoginControllerTest extends MfaTestCase
             sspConfig: $sspConfig,
             services: $services,
             session: $session,
-            inlineStateLoader: static fn (string $id): array => $state,
+            stateLoader: static fn (string $id): array => $state,
         );
 
-        $response = $controller->completeInline(new Request(query: ['AuthState' => 'auth-inline-1']));
+        $response = $controller->index(new Request(query: ['AuthState' => 'auth-inline-1', 'complete' => '1']));
         $this->assertInstanceOf(RunnableResponse::class, $response);
 
         try {

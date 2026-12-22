@@ -96,6 +96,18 @@ class Passkey extends Source
 
 
     /**
+     * @param array<mixed> $state A state saved for STAGE_LOGIN.
+     */
+    public static function ofState(array $state): self
+    {
+        $authId = $state[self::AUTHID_KEY] ?? null;
+        $source = is_string($authId) ? Source::getById($authId) : null;
+
+        return $source instanceof self ? $source : throw new Error\Exception('Invalid Passkey AuthSource');
+    }
+
+
+    /**
      * Returns the Passkey AuthSource that inline_passkey_sources binds to the UserPassBase login in $state.
      *
      * @param array<mixed> $state

@@ -6,9 +6,7 @@ namespace SimpleSAML\Module\ucomfa\Controller;
 
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use SimpleSAML\Auth\Simple;
-use SimpleSAML\Auth\Source;
 use SimpleSAML\Auth\State;
-use SimpleSAML\Error;
 use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\core\Auth\UserPassBase;
@@ -278,21 +276,11 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => 'Passkey login challenge expired'], Response::HTTP_BAD_REQUEST);
         }
 
-        $state = $loaded['state'];
-        $source = $loaded['source'];
-        $isInline = $source !== null;
+        ['state' => $state, 'source' => $source] = $loaded;
 
         $stored = $this->verifyPasskey(null, $credentialData, $optionsJson, $request);
         if ($stored instanceof JsonResponse) {
             return $stored;
-        }
-
-        if ($source === null) {
-            $authId = is_string($state[Passkey::AUTHID_KEY] ?? null) ? $state[Passkey::AUTHID_KEY] : 'passkey';
-            $source = Source::getById($authId);
-            if (!$source instanceof Passkey) {
-                throw new Error\Exception('Invalid Passkey AuthSource: ' . $authId);
-            }
         }
 
         $attributes = $source->resolveUserAttributes($stored->uid);
@@ -314,22 +302,15 @@ final class WebAuthnApiController
         $state[PasskeyLoginController::STATE_VERIFIED_UID] = $stored->uid;
         $state[PasskeyLoginController::STATE_VERIFIED_ATTRS] = $attributes;
 
-        if ($isInline) {
-            State::saveState($state, UserPassBase::STAGEID);
-            $redirectUrl = Module::getModuleURL('ucomfa/passkey/complete-inline', [
-                'AuthState' => $authStateId,
-            ]);
-        } else {
-            State::saveState($state, Passkey::STAGE_LOGIN);
-            $redirectUrl = Module::getModuleURL('ucomfa/passkey/login', [
-                'AuthState' => $authStateId,
-                'complete' => '1',
-            ]);
-        }
+        $state[Passkey::AUTHID_KEY] = $source->getAuthId();
+        State::saveState($state, Passkey::STAGE_LOGIN);
 
         return new JsonResponse([
             'status' => 'ok',
-            'redirectUrl' => $redirectUrl,
+            'redirectUrl' => Module::getModuleURL('ucomfa/passkey/login', [
+                'AuthState' => $authStateId,
+                'complete' => '1',
+            ]),
         ]);
     }
 
@@ -529,7 +510,9 @@ final class WebAuthnApiController
 
 
     /**
-     * @return array{state: array<string, mixed>, source: ?\SimpleSAML\Module\ucomfa\Auth\Source\Passkey}|null
+     * The pending login and the Passkey source that completes it: its own, or the one bound to a UserPassBase login.
+     *
+     * @return array{state: array<string, mixed>, source: \SimpleSAML\Module\ucomfa\Auth\Source\Passkey}|null
      */
     private function loadPasswordlessState(string $authStateId): ?array
     {
@@ -538,26 +521,19 @@ final class WebAuthnApiController
 
         try {
             $state = State::loadState($rawId, Passkey::STAGE_LOGIN, true);
-            if (is_array($state)) {
-                /** @var array<string, mixed> $state */
-                return ['state' => $state, 'source' => null];
-            }
+            $source = is_array($state) ? Passkey::ofState($state) : null;
         } catch (Throwable) {
             // State belongs to another stage (e.g. inline UserPassBase login); probe inline stage below.
+            try {
+                $state = State::loadState($rawId, UserPassBase::STAGEID, true);
+            } catch (Throwable) {
+                return null;
+            }
+            $source = is_array($state) ? Passkey::forInlineState($state, $this->services->config) : null;
         }
 
-        try {
-            $inlineState = State::loadState($rawId, UserPassBase::STAGEID, true);
-        } catch (Throwable) {
-            return null;
-        }
-        $source = is_array($inlineState) ? Passkey::forInlineState($inlineState, $this->services->config) : null;
-        if ($source === null) {
-            return null;
-        }
-
-        /** @var array<string, mixed> $inlineState */
-        return ['state' => $inlineState, 'source' => $source];
+        /** @var array<string, mixed>|null $state */
+        return $state !== null && $source !== null ? ['state' => $state, 'source' => $source] : null;
     }
 
 

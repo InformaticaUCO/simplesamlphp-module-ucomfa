@@ -589,7 +589,10 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
 
     public function testPasswordlessOptionsAcceptsPasskeyLoginStateAndBindsChallengeToIt(): void
     {
-        $state = ['Attributes' => []];
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+            'passkey' => ['ucomfa:Passkey', 'static_users' => []],
+        ]), 'authsources.php');
+        $state = ['Attributes' => [], Passkey::AUTHID_KEY => 'passkey'];
         $authStateId = State::saveState($state, Passkey::STAGE_LOGIN);
         $scope = PasskeyLoginController::CSRF_SCOPE;
 
