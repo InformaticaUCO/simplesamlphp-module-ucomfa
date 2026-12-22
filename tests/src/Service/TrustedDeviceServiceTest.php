@@ -68,6 +68,8 @@ final class TrustedDeviceServiceTest extends MfaTestCase
     public function testNoDeviceCookieAndNoAuditWhenTrustedDevicesAreDisabled(): void
     {
         $services = $this->createServices(new MfaConfig(
+            rpId: 'localhost',
+            allowedOrigins: ['http://localhost'],
             encryptionKey: base64_encode('0123456789abcdef0123456789abcdef'),
             trustedDeviceEnabled: false,
         ));

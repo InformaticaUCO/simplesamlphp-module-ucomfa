@@ -69,7 +69,6 @@ final class WebAuthnApiController
         $optionsJson = $this->services->webAuthn->createRegistrationOptionsJson(
             $uid,
             $displayName,
-            $request,
             $existing,
         );
 
@@ -105,7 +104,7 @@ final class WebAuthnApiController
 
         try {
             $responseJson = (string) json_encode($credentialData, JSON_THROW_ON_ERROR);
-            $record = $this->services->webAuthn->verifyRegistration($responseJson, $optionsJson, $request);
+            $record = $this->services->webAuthn->verifyRegistration($responseJson, $optionsJson);
         } catch (Throwable $e) {
             return $this->internalError('Passkey registration failed', $e, Response::HTTP_BAD_REQUEST);
         }
@@ -173,7 +172,7 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => 'No Passkeys enrolled'], Response::HTTP_BAD_REQUEST);
         }
 
-        $optionsJson = $this->services->webAuthn->createAuthenticationOptionsJson($request, $credentials);
+        $optionsJson = $this->services->webAuthn->createAuthenticationOptionsJson($credentials);
         return $this->startCeremony('auth:' . $stateId, $optionsJson);
     }
 
@@ -203,7 +202,7 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }
 
-        $passkey = $this->verifyPasskey($uid, $credentialData, $optionsJson, $request);
+        $passkey = $this->verifyPasskey($uid, $credentialData, $optionsJson);
         if ($passkey instanceof JsonResponse) {
             return $passkey;
         }
@@ -252,7 +251,7 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => 'Authentication state expired'], Response::HTTP_BAD_REQUEST);
         }
 
-        $optionsJson = $this->services->webAuthn->createAuthenticationOptionsJson($request);
+        $optionsJson = $this->services->webAuthn->createAuthenticationOptionsJson();
         return $this->startCeremony('pwdless:' . $authStateId, $optionsJson);
     }
 
@@ -278,7 +277,7 @@ final class WebAuthnApiController
 
         ['state' => $state, 'source' => $source] = $loaded;
 
-        $stored = $this->verifyPasskey(null, $credentialData, $optionsJson, $request);
+        $stored = $this->verifyPasskey(null, $credentialData, $optionsJson);
         if ($stored instanceof JsonResponse) {
             return $stored;
         }
@@ -328,7 +327,7 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => 'No Passkeys enrolled'], Response::HTTP_BAD_REQUEST);
         }
 
-        $optionsJson = $this->services->webAuthn->createAuthenticationOptionsJson($request, $credentials);
+        $optionsJson = $this->services->webAuthn->createAuthenticationOptionsJson($credentials);
         return $this->startCeremony('reauth:' . $uid, $optionsJson);
     }
 
@@ -352,7 +351,7 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => 'Missing credential payload'], Response::HTTP_BAD_REQUEST);
         }
 
-        $passkey = $this->verifyPasskey($uid, $credentialData, $optionsJson, $request);
+        $passkey = $this->verifyPasskey($uid, $credentialData, $optionsJson);
         if ($passkey instanceof JsonResponse) {
             return $passkey;
         }
@@ -546,7 +545,6 @@ final class WebAuthnApiController
         ?string $uid,
         array $credentialData,
         string $optionsJson,
-        Request $request,
     ): WebAuthnCredential|JsonResponse {
         try {
             // webauthn-lib rejects a response whose id and rawId differ
@@ -560,7 +558,6 @@ final class WebAuthnApiController
                 (string) json_encode($credentialData, JSON_THROW_ON_ERROR),
                 $optionsJson,
                 $stored->publicKeyRecord,
-                $request,
                 $stored->uid,
             );
         } catch (Throwable $e) {

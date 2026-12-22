@@ -308,7 +308,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
         try {
             $this->adminController()->reset($forwarded());
         } finally {
-            Request::setTrustedProxies([], -1);
+            Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
         }
 
         $ips = array_map(

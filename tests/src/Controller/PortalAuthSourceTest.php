@@ -133,6 +133,7 @@ final class PortalAuthSourceTest extends MfaTestCase
         return new MfaServiceFactory(
             new MfaConfig(
                 rpId: 'localhost',
+                allowedOrigins: ['http://localhost'],
                 authSource: $authSource,
                 encryptionKey: base64_encode('0123456789abcdef0123456789abcdef'),
             ),

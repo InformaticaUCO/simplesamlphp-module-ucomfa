@@ -15,13 +15,15 @@ $config = [
         'issuer' => '',
     ],
 
-    // WebAuthn Relying Party ID (domain without port/scheme; empty = current HTTP host)
+    // Required. WebAuthn Relying Party ID: domain of the IdP, without scheme or port, e.g. 'idp.example.org'.
+    // Changing it later invalidates every registered passkey
     'rp_id' => '',
 
     // WebAuthn Relying Party display name
     'rp_name' => 'SimpleSAMLphp Identity Provider',
 
-    // Optional explicit allowed origins for WebAuthn (empty = current request origin)
+    // Required. Origins the IdP is served from, with scheme and any non-default port,
+    // e.g. ['https://idp.example.org']
     'allowed_origins' => [],
 
     // saml:SP AuthSource of the self-service portal (/module.php/ucomfa/) whose 'idp' is the entityID of this

@@ -44,6 +44,8 @@ final class MfaFilterSamlResponseTest extends MfaTestCase
             'authproc.idp' => [80 => ['class' => 'ucomfa:MfaFilter']],
         ] + $this->loadSspConfig()->toArray(), '[ARRAY]', 'simplesaml'), 'config.php');
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+            'rp_id' => 'localhost',
+            'allowed_origins' => ['http://localhost'],
             'encryption_key' => base64_encode('0123456789abcdef0123456789abcdef'),
         ]), 'module_ucomfa.php');
         $this->configurePortalAuthSource();

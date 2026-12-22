@@ -27,8 +27,8 @@ corresponding property in section 5 does not hold either.
 
 | Assumption | Why it matters |
 | --- | --- |
-| `rp_id` and `allowed_origins` are set explicitly | Left empty they fall back to the request's `Host` and origin. The browser and the authenticator still bind credentials to the rpId, so this is not a bypass, but a hostname change then invalidates every stored passkey at once and sends users to the recovery paths. |
-| `trustedProxies` is configured in SimpleSAMLphp when behind a reverse proxy | Otherwise `Host` and the client IP are whatever reaches PHP: audit records the proxy's address for everyone, or a forged one. |
+| `rp_id` and `allowed_origins` match the IdP, and `rp_id` does not change | The module refuses to run without them, but cannot tell whether they are right. Browser and authenticator bind each credential to the rpId, so a wrong value is not a bypass, but changing it invalidates every stored passkey at once and sends users to the recovery paths. |
+| Behind a reverse proxy, the web server restores `REMOTE_ADDR` and `HTTPS`, trusting only that proxy | SimpleSAMLphp has no setting for it. Otherwise audit records the proxy's address for everyone, or a forged one, and the trusted-device cookie may lack `Secure`. |
 | `uid_attribute` names a canonical directory identifier | The module takes the uid as the directory gives it, trimmed, and compares it with a binary collation: `alice`, `Alice` and `alicé` are different users. With `ldap:Ldap` the value comes from the directory, so this holds. Pointing it at a mail address, or deriving it from what the user typed, breaks it. A uid of more than 128 characters, or not valid UTF-8, is refused, since a database without strict mode would alter it, maybe into another user's. |
 | `MFA_ENCRYPTION_KEY` is constant and backed up | Losing it makes every stored TOTP secret undecryptable. There is no re-encryption command: rotating the key means re-enrolling every user. |
 | The schema is migrated with an account that may create tables | A partially migrated schema is not a safe state. |

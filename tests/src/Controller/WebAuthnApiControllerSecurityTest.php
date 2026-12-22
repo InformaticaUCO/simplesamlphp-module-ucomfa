@@ -160,7 +160,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
 
     private function storeChallenge(string $key, WebAuthnApiController $by): string
     {
-        $options = $this->services->webAuthn->createAuthenticationOptionsJson(new Request());
+        $options = $this->services->webAuthn->createAuthenticationOptionsJson();
         $this->session->setData('ucomfa:webauthn_options', $key, $options, 300);
 
         return $options;

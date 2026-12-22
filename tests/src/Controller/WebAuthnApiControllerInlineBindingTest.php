@@ -155,7 +155,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
     {
         foreach (['admin', 'other-userpass'] as $authId) {
             $authStateId = $this->inlineState($authId);
-            $options = $this->services->webAuthn->createAuthenticationOptionsJson(Request::create('/api'));
+            $options = $this->services->webAuthn->createAuthenticationOptionsJson();
             $this->session->setData('ucomfa:webauthn_options', 'pwdless:' . $authStateId, $options, 300);
 
             $response = $this->controller->passwordlessVerify($this->request([
@@ -190,7 +190,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
             ])), $this->sspConfig);
             $this->controller = new WebAuthnApiController($this->services, $this->session);
             $authStateId = State::saveState($state, UserPassBase::STAGEID);
-            $options = $this->services->webAuthn->createAuthenticationOptionsJson(Request::create('/api'));
+            $options = $this->services->webAuthn->createAuthenticationOptionsJson();
             $this->session->setData('ucomfa:webauthn_options', 'pwdless:' . $authStateId, $options, 300);
 
             $responses = [
