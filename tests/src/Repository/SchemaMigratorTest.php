@@ -11,6 +11,7 @@ use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\Module\ucomfa\Service\RateLimitService;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -60,7 +61,7 @@ final class SchemaMigratorTest extends MfaTestCase
             $this->assertStringNotContainsString('CURRENT_TIMESTAMP', $joined, $driver);
             $this->assertSame(1, preg_match('/\breason TEXT NULL\b/', $joined), $driver);
             $this->assertSame(1, preg_match(
-                '/CREATE TABLE IF NOT EXISTS mfa_schema_version \(version INTEGER NOT NULL\)/',
+                '/CREATE TABLE IF NOT EXISTS mfa_schema_version \(version INTEGER NOT NULL PRIMARY KEY\)/',
                 implode("\n", SchemaMigrator::statementsForDriver($driver, static fn (string $t): string => $t)),
             ), $driver);
         }
@@ -177,7 +178,7 @@ final class SchemaMigratorTest extends MfaTestCase
     {
         $sspConfig = $this->loadSspConfig();
         $services = $this->createServices(sspConfig: $sspConfig);
-        $services->rateLimits->attempt('alice');
+        RateLimitService::cacheAdapter(MfaServiceFactory::connection($sspConfig), 'mfa_rate_limit_cache')->createTable();
 
         $services->repository->queryAuditLog();
 
