@@ -1,0 +1,15 @@
+{# A theme with its own markup: only the ids and attributes documented in the README #}
+<form method="post" action="{{ formURL }}">
+    <input name="username" value="{{ username }}" autocomplete="username webauthn">
+    <input name="password" type="password">
+</form>
+{% if passkey is defined %}
+    <div role="status"><p id="ucomfa-login-status" hidden></p></div>
+    <button id="ucomfa-login-passkey" type="button" hidden
+            data-options-url="{{ passkey.optionsUrl }}"
+            data-verify-url="{{ passkey.verifyUrl }}"
+            data-csrf-token="{{ passkey.csrfToken }}"
+            data-auth-state-id="{{ passkey.authStateId }}">Go</button>
+    {% include "@ucomfa/_js_messages.twig" %}
+    <script src="{{ asset('js/webauthn.js', 'ucomfa') }}" defer></script>
+{% endif %}

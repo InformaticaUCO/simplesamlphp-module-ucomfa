@@ -11,6 +11,7 @@ use ReflectionClassConstant;
 use SimpleSAML\Auth\ProcessingFilter;
 use SimpleSAML\Auth\Source;
 use SimpleSAML\Auth\State;
+use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\Logger;
 use SimpleSAML\Module;
@@ -19,6 +20,7 @@ use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\saml\Error\NoAuthnContext;
 use SimpleSAML\Module\saml\Error\NoPassive;
 use SimpleSAML\Module\ucomfa\Auth\LoginRefusal;
+use SimpleSAML\Module\ucomfa\Auth\Source\Login;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\SessionMarkService;
@@ -111,7 +113,7 @@ class MfaFilter extends ProcessingFilter
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         $uid = $config->extractUid($attributes);
 
-        if (self::shouldSkipAuthSource($state, $config)) {
+        if (self::shouldSkipAuthSource($state, $config, $session)) {
             if ($uid !== null) {
                 // Behind MultiAuth, the state of the next SP no longer tells which source completed the login
                 self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid));
@@ -229,7 +231,7 @@ class MfaFilter extends ProcessingFilter
     /**
      * @param array<mixed> $state
      */
-    private static function shouldSkipAuthSource(array $state, MfaConfig $config): bool
+    private static function shouldSkipAuthSource(array $state, MfaConfig $config, Session $session): bool
     {
         $candidates = [];
 
@@ -242,6 +244,7 @@ class MfaFilter extends ProcessingFilter
 
         foreach ($candidates as $sourceId) {
             if (in_array($sourceId, $config->skipAuthSources, true)) {
+                self::refuseSkippingLogin($sourceId, $session);
                 return true;
             }
         }
@@ -253,6 +256,21 @@ class MfaFilter extends ProcessingFilter
         }
 
         return false;
+    }
+
+
+    /**
+     * ucomfa:Login refuses it too, but a session may be open since before it was listed.
+     */
+    private static function refuseSkippingLogin(string $sourceId, Session $session): void
+    {
+        if (
+            Login::completedSessionOf($sourceId, $session)
+            || (Configuration::getOptionalConfig('authsources.php')->hasValue($sourceId)
+                && Source::getById($sourceId) instanceof Login)
+        ) {
+            throw Login::skipError($sourceId);
+        }
     }
 
 

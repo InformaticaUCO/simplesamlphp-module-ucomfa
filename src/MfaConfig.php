@@ -67,7 +67,6 @@ final readonly class MfaConfig
      * @param list<string> $adminAllowedEntitlements
      * @param array<string, string> $selfRecoveryLabels
      * @param array<string, array{user: string, eid: string, strip_prefix: bool}> $selfRecoveryMatchAttributes
-     * @param array<string, string> $inlinePasskeySources UserPassBase AuthSource id => Passkey AuthSource id
      * @param list<array{max_attempts: int, window_sec: int}> $rateLimits
      */
     public function __construct(
@@ -102,7 +101,6 @@ final readonly class MfaConfig
         public array $selfRecoveryLabels = [],
         public string $totpIssuer = '',
         public array $selfRecoveryMatchAttributes = [],
-        public array $inlinePasskeySources = [],
         public int $sessionMfaLifetime = 28800,
         public string $cronTag = 'daily',
         public int $auditRetentionDays = 365,
@@ -192,7 +190,6 @@ final readonly class MfaConfig
                 $selfRecovery['match_attributes'] ?? [],
                 $selfRecoveryMatchAttribute,
             ),
-            inlinePasskeySources: self::stringMap($cfg->getOptionalArray('inline_passkey_sources', [])),
             sessionMfaLifetime: $cfg->getOptionalInteger('session_mfa_lifetime', 28800),
             cronTag: $cfg->getOptionalString('cron_tag', 'daily'),
             // An explicit null disables the purge, unlike a missing option

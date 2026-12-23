@@ -7,12 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 use OTPHP\TOTP;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use SimpleSAML\Auth\Simple;
-use SimpleSAML\Auth\State;
-use SimpleSAML\Configuration;
-use SimpleSAML\Module\core\Auth\UserPassBase;
-use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
-use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
@@ -224,43 +219,6 @@ final class WebAuthnApiControllerTest extends MfaTestCase
         ]));
 
         $this->assertSame('Chrome on Linux', $services->repository->listWebAuthnCredentials('alice')[0]->label);
-    }
-
-
-    public function testPasswordlessOptionsLoadsInlineUserPassBaseState(): void
-    {
-        $sspConfig = $this->loadSspConfig();
-        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
-            'passkey' => ['ucomfa:Passkey', 'static_users' => []],
-        ]), 'authsources.php');
-        $services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
-            'rp_id' => 'localhost',
-            'allowed_origins' => ['http://localhost'],
-            'encryption_key' => self::ENCRYPTION_KEY,
-            'inline_passkey_sources' => ['userpass' => 'passkey'],
-        ])), $sspConfig);
-        $session = Session::getSessionFromRequest();
-
-        $state = ['Attributes' => [], UserPassBase::AUTHID => 'userpass'];
-        $authStateId = State::saveState($state, UserPassBase::STAGEID);
-        $csrfToken = $services->csrf($session)->token(PasskeyLoginController::CSRF_SCOPE);
-
-        $controller = new WebAuthnApiController($services, $session);
-        $resp = $controller->passwordlessOptions(Request::create(
-            '/api/webauthn/passwordless-options',
-            'POST',
-            server: [
-                'HTTP_X_CSRF_TOKEN' => $csrfToken,
-                'CONTENT_TYPE' => 'application/json',
-            ],
-            content: (string) json_encode(['authStateId' => $authStateId], JSON_THROW_ON_ERROR),
-        ));
-
-        $this->assertSame(Response::HTTP_OK, $resp->getStatusCode());
-        $data = $this->decodeJsonResponse($resp);
-        $this->assertIsString($data['challenge'] ?? null);
-        $this->assertNotSame('', $data['challenge']);
-        $this->assertSame('localhost', $data['rpId'] ?? null);
     }
 
 

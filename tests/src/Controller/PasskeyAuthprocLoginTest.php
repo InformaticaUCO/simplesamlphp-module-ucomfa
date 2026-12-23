@@ -11,7 +11,7 @@ use SimpleSAML\Auth\ProcessingChain;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Module;
-use SimpleSAML\Module\core\Auth\UserPassBase;
+use SimpleSAML\Module\ucomfa\Auth\Source\Login;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
@@ -78,7 +78,6 @@ final class PasskeyAuthprocLoginTest extends MfaTestCase
             'rp_id' => 'localhost',
             'allowed_origins' => ['http://localhost'],
             'encryption_key' => self::ENCRYPTION_KEY,
-            'inline_passkey_sources' => ['userpass' => 'passkey'],
         ]);
         Configuration::setPreLoadedConfig($module, 'module_ucomfa.php');
         $this->services = $this->createServices(
@@ -256,7 +255,7 @@ final class PasskeyAuthprocLoginTest extends MfaTestCase
     public static function entryPoints(): iterable
     {
         yield '/passkey/login' => [Passkey::STAGE_LOGIN];
-        yield 'inline' => [UserPassBase::STAGEID];
+        yield '/login' => [Login::STAGE_LOGIN];
     }
 
 
@@ -281,6 +280,7 @@ final class PasskeyAuthprocLoginTest extends MfaTestCase
     private function useFilter(array $filter): void
     {
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+            'login' => ['ucomfa:Login', 'password_source' => 'userpass', 'passkey_source' => 'passkey'],
             'userpass' => [UserPassStub::class],
             'passkey' => ['ucomfa:Passkey', 'authproc' => [10 => $filter], 'required_attributes' => ['mail']],
             'ldap' => [
@@ -300,7 +300,7 @@ final class PasskeyAuthprocLoginTest extends MfaTestCase
         ];
         $state += $stage === Passkey::STAGE_LOGIN
             ? [Passkey::AUTHID_KEY => 'passkey']
-            : [UserPassBase::AUTHID => 'userpass'];
+            : [Login::AUTHID_KEY => 'login'];
         $stateId = State::saveState($state, $stage);
         $this->controller()->passwordlessOptions($this->request(['authStateId' => $stateId]));
         $options = $this->session->getData('ucomfa:webauthn_options', 'pwdless:' . $stateId);

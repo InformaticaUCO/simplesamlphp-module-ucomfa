@@ -12,12 +12,10 @@ use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Logger;
-use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
-use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\NotifierInterface;
 use SimpleSAML\Session;
@@ -335,15 +333,8 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([
             'passkey' => ['ucomfa:Passkey', 'static_users' => []],
         ]), 'authsources.php');
-        $this->services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
-            'rp_id' => 'localhost',
-            'allowed_origins' => ['http://localhost'],
-            'encryption_key' => self::ENCRYPTION_KEY,
-            'inline_passkey_sources' => ['userpass' => 'passkey'],
-        ])), $this->sspConfig);
-        $this->controller = $this->controllerFor('alice');
-        $empty = ['Attributes' => [], UserPassBase::AUTHID => 'userpass'];
-        $authStateId = State::saveState($empty, UserPassBase::STAGEID);
+        $empty = ['Attributes' => [], Passkey::AUTHID_KEY => 'passkey'];
+        $authStateId = State::saveState($empty, Passkey::STAGE_LOGIN);
         $scope = PasskeyLoginController::CSRF_SCOPE;
 
         $this->assertSame(
@@ -382,7 +373,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
             $this->assertNull($this->session->getData('ucomfa:webauthn_options', 'pwdless:' . $authStateId));
         }
         $this->assertSame([], $this->services->repository->queryAuditLog());
-        $state = State::loadState($authStateId, UserPassBase::STAGEID);
+        $state = State::loadState($authStateId, Passkey::STAGE_LOGIN);
         $this->assertArrayNotHasKey(PasskeyLoginController::STATE_VERIFIED_UID, $state);
     }
 

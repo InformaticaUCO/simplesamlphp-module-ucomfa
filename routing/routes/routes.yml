@@ -6,11 +6,11 @@ ucomfa-passkey-login:
     _controller: 'SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController::index'
   methods: [GET]
 
-ucomfa-passkey-delegate:
-  path: /passkey/delegate
+ucomfa-login:
+  path: /login
   defaults:
-    _controller: 'SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController::delegate'
-  methods: [POST]
+    _controller: 'SimpleSAML\Module\ucomfa\Controller\LoginController::index'
+  methods: [GET, POST]
 
 ucomfa-api-passwordless-options:
   path: /api/webauthn/passwordless-options

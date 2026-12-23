@@ -49,12 +49,8 @@ $config = [
     'encryption_key' => (string) (getenv('MFA_ENCRYPTION_KEY') ?: ''),
 
     // AuthSources that are two factors by themselves and bypass MfaFilter. Behind MultiAuth, list the source
-    // itself, not the MultiAuth one. See "Skipping MFA for strong AuthSources" in the README.
+    // itself, not the MultiAuth one. A ucomfa:Login source is refused, also through its MultiAuth. See "Skipping MFA for strong AuthSources" in the README.
     'skip_auth_sources' => ['passkey'],
-
-    // Inline Passkey login on a theme's login page: UserPassBase AuthSource id => Passkey AuthSource id
-    // that may complete its login, e.g. ['ldap-userpass' => 'passkey']. core:AdminPassword is always refused.
-    'inline_passkey_sources' => [],
 
     // "Remember this device" trusted cookie settings
     'trusted_device' => [

@@ -1,13 +1,9 @@
 const { test, expect } = require('@playwright/test');
+const {
+  portal, openPortalWithPassword, expectPortal, codesDialog, enrollPasskey,
+} = require('./helpers');
 
-const portal = '/simplesaml/module.php/ucomfa/';
-
-async function openPortalWithPassword(page) {
-  await page.goto(portal);
-  await page.getByLabel('Username').fill('employee');
-  await page.getByLabel('Password').fill('employeepass');
-  await page.getByRole('button', { name: 'Login' }).click();
-}
+let authenticator;
 
 // IdP-initiated, because default-sp has no way to ask for an authentication source
 async function openPortalWithPasskey(page, baseURL) {
@@ -20,45 +16,16 @@ async function openPortalWithPasskey(page, baseURL) {
   await page.goto(sso.href);
 }
 
-async function expectPortal(page) {
-  await expect(page.getByRole('heading', { name: 'My MFA Settings' })).toBeVisible();
-}
-
 async function verifySecondFactor(page) {
   await expect(page.getByRole('heading', { name: 'Two-factor authentication' })).toBeVisible();
+  await authenticator.touch();
   await page.getByRole('button', { name: 'Verify with Passkey' }).click();
 }
 
 const passkeyRow = (page) => page.getByRole('row', { name: 'E2E passkey' });
-const codesDialog = (page) => page.getByRole('dialog', { name: 'Recovery Codes' });
 
-test.beforeEach(async ({ page, context }) => {
-  await page.goto('/simplesaml/module.php/ucomfa/admin?uid=employee');
-  await page.getByLabel('Password').fill('admin');
-  await page.getByRole('button', { name: 'Login' }).click();
-  await page.getByLabel('Reason').fill('E2E');
-  await page.getByRole('button', { name: 'Execute reset' }).click();
-  await expect(page.getByText('MFA reset completed')).toBeVisible();
-  await context.clearCookies();
-
-  const cdp = await context.newCDPSession(page);
-  await cdp.send('WebAuthn.enable');
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
-
-  await openPortalWithPassword(page);
-  await expectPortal(page);
-  await page.getByPlaceholder('Device name').fill('E2E passkey');
-  await page.getByRole('button', { name: 'Add Passkey' }).click();
-  await expect(codesDialog(page)).toBeVisible();
+test.beforeEach(async ({ page }) => {
+  authenticator = await enrollPasskey(page);
 });
 
 test('the first passkey shows the recovery codes and is listed', async ({ page }) => {
@@ -76,6 +43,7 @@ test('password login with the passkey as second factor reaches the SP', async ({
 
 test('passwordless login reaches the SP', async ({ page, context, baseURL }) => {
   await context.clearCookies();
+  await authenticator.touch();
   await openPortalWithPasskey(page, baseURL);
   await expectPortal(page);
   // Only the passkey source sets this display name
@@ -100,12 +68,14 @@ test('revoking a passkey asks for it again and then it no longer logs in', async
   await page.getByRole('checkbox', { name: 'Remember this device' }).check();
   await verifySecondFactor(page);
   await expectPortal(page);
+  await authenticator.release();
 
   // A trusted device skips the second factor, so this session has no recent MFA verification
   await context.clearCookies({ name: /^(?!SSP_MFA_TRUST$)/ });
   await openPortalWithPassword(page);
   await expect(page.getByText('requires a recent MFA verification')).toBeVisible();
 
+  await authenticator.touch();
   const reauth = page.waitForResponse('**/api/reauth/webauthn-verify');
   await passkeyRow(page).getByRole('button', { name: 'Remove' }).click();
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -115,6 +85,7 @@ test('revoking a passkey asks for it again and then it no longer logs in', async
 
   // The authenticator still holds the credential that the server has forgotten
   await context.clearCookies();
+  await authenticator.touch();
   await openPortalWithPasskey(page, baseURL);
   await expect(page.getByText('Passkey not recognized')).toBeVisible();
   await page.goto(portal);
