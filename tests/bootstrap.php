@@ -13,6 +13,13 @@ if (!is_link($linkPath)) {
     @symlink('../../../..', $linkPath);
 }
 
+// SimpleSAMLphp keeps the logging handler of the first message, whichever test logs it; Infection stops at any stderr
+SimpleSAML\Configuration::setPreLoadedConfig(SimpleSAML\Configuration::loadFromArray([
+    'logging.handler' => SimpleSAML\Test\Module\ucomfa\Support\NullLoggingHandler::class,
+]));
+SimpleSAML\Logger::debug('ucomfa tests');
+SimpleSAML\Configuration::clearInternalState();
+
 // Lets tests move the clock of the rate limiter and its cache; real time until ClockMock::withClockMock() is enabled
 foreach (
     [

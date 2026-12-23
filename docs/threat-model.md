@@ -30,6 +30,7 @@ corresponding property in section 5 does not hold either.
 | `rp_id` and `allowed_origins` match the IdP | The module refuses to run without them, but cannot tell whether they are right. A wrong value is not a bypass: passkeys just do not work. |
 | Behind a reverse proxy, the web server restores `REMOTE_ADDR` and `HTTPS`, trusting only that proxy | SimpleSAMLphp has no setting for it. Otherwise audit records the proxy's address for everyone, or a forged one, and the trusted-device cookie may lack `Secure`. |
 | `uid_attribute` names a canonical directory identifier | The module takes the uid as the directory gives it, trimmed, and compares it with a binary collation: `alice`, `Alice` and `alicé` are different users. With `ldap:Ldap` the value comes from the directory, so this holds. Pointing it at a mail address, or deriving it from what the user typed, breaks it. A uid of more than 128 characters, or not valid UTF-8, is refused, since a database without strict mode would alter it, maybe into another user's. |
+| The `authproc` of `ucomfa:Passkey` finds only active accounts, one per uid, and its `required_attributes` come from the directory | A passkey outlives the account it was enrolled for, and a filter that finds nobody does not fail: a required attribute without a value is all that refuses that login. A constant, a value built from the uid, or a query that also finds disabled accounts, lets them in. |
 | `MFA_ENCRYPTION_KEY` is constant and backed up | The module refuses to run without a valid key, but cannot tell whether it is the one that encrypted the secrets. Losing it makes every stored TOTP secret undecryptable. There is no re-encryption command: rotating the key means re-enrolling every user. |
 | The schema is migrated with an account that may create tables | A partially migrated schema is not a safe state. |
 | Attribute release is governed by the federation and the IdP's own `authproc` | This module asserts an authentication context; it releases no user attributes and makes no decision about which SP may see what. |
@@ -76,13 +77,19 @@ When two of these conflict, the earlier one wins.
 
 ## 5. Properties that must always hold
 
-1. No path lets one person authenticate as another.
+1. No path lets one person authenticate as another. In a passwordless login with
+   `authproc`, the uid is always the one stored with the passkey, whatever the filters
+   do, and they pass nothing but attributes to the login.
 2. No path reaches a service without MFA where policy or the SP requires it.
 3. Every failure — database down, decryption failure, missing attribute,
    rate-limiter error — refuses the login. Never fail open. An attempt that cannot
    be counted is an error too: the counts live in a cache, which by itself would
    ignore a failed read or write (`DatabaseFailureTest`). When the database fails in
    `MfaFilter` or `/verify`, the SP gets a SAML error; its cause only goes to the log.
+   A passwordless login is refused too if an `authproc` filter of `ucomfa:Passkey`
+   fails or needs to show a page, and it leaves no use of the passkey, audit entry or
+   verified state (`PasskeyAuthprocLoginTest`). A filter that redirects without
+   honouring `isPassive` can still show its own page.
 4. Factors are independent: adding, replacing or recovering a factor requires a
    factor, not just the password (REFEDS §3.2).
 5. A password change invalidates shortcuts, never factors. A remembered-device

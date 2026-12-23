@@ -9,7 +9,7 @@ Before deploying, read the [threat model](docs/threat-model.md): what the module
 
 ## Features
 
-- **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource with independent LDAP or static user resolution).
+- **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource, which gets the user attributes from LDAP, SQL or any other directory through SimpleSAMLphp filters).
 - **TOTP (`spomky-labs/otphp` + `bacon/bacon-qr-code`)**: Secrets encrypted at rest with libsodium's `crypto_secretbox` (XSalsa20-Poly1305, `MFA_ENCRYPTION_KEY`) and strict anti-replay timestep tracking. Optional `totp.issuer` (overrides `organization` in authenticator apps).
 - **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method.
 - **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use. The term is fixed: the device is forgotten `lifetime_days` after the box was ticked, however often it is used. Each new device is audited (`trusted_device_added`).
@@ -142,22 +142,72 @@ The eID AuthSource must release the attribute set in `match_attribute` (or the `
 
 ### Passwordless Passkey AuthSource (`ucomfa:Passkey`)
 
-Only needed for **passwordless** Passkey login (not required if Passkeys are only used as 2FA). It resolves user attributes from LDAP (or `static_users` for dev/testing) and emits `REFEDS MFA` directly:
+Only needed for **passwordless** Passkey login (not required if Passkeys are only used as 2FA). It emits `REFEDS MFA` directly. Once the Passkey is verified, it runs its own list of [authentication processing filters](https://simplesamlphp.org/docs/stable/simplesamlphp-authproc.html), `authproc`, which start with the uid of its owner in `uid_attribute` and add the other attributes.
+
+With LDAP or Active Directory, install and enable [`simplesamlphp/simplesamlphp-module-ldap`](https://github.com/simplesamlphp/simplesamlphp-module-ldap) and reuse the connection of an `ldap:Ldap` AuthSource:
 
 ```php
-$config['passkey'] = [
-    'ucomfa:Passkey',
-    'connection_string' => 'ldaps://ldap.example.org:636',
-    'encryption' => 'ssl',
-    'version' => 3,
+'ldap-userpass' => [
+    'ldap:Ldap',
+    'connection_string' => 'ldaps://ldap.example.org',
+    'search.enable' => true,
     'search.base' => ['ou=people,dc=example,dc=org'],
-    'search.scope' => 'sub',
     'search.attributes' => ['uid'],
-    'search.filter' => '(objectClass=person)',
-    'search.username' => null,
-    'search.password' => null,
-];
+    'search.username' => 'cn=reader,dc=example,dc=org',
+    'search.password' => getenv('LDAP_READER_PASSWORD'),
+    'options' => ['network_timeout' => 3, 'timeout' => 5, 'referrals' => false],
+],
+'passkey' => [
+    'ucomfa:Passkey',
+    'authproc' => [
+        10 => [
+            'class' => 'ldap:AttributeAddFromLDAP',
+            'authsource' => 'ldap-userpass',
+            // accountStatus is an example: use what marks a disabled account in your directory
+            'search.filter' => '(&(uid=%uid%)(objectClass=person)(!(accountStatus=disabled)))',
+            'attributes' => ['mail', 'displayName'],
+        ],
+    ],
+    'required_attributes' => ['mail'],
+],
 ```
+
+With SQL, a REST API or anything else, use `core:PHP` or a filter of another module:
+
+```php
+'passkey' => [
+    'ucomfa:Passkey',
+    'authproc' => [
+        10 => [
+            'class' => 'core:PHP',
+            'code' => '
+                $db = new \PDO("mysql:host=db.example.org;dbname=people", "reader", getenv("PEOPLE_DB_PASSWORD"));
+                $query = $db->prepare("SELECT mail, name FROM people WHERE uid = ? AND active = 1");
+                $query->execute([$attributes["uid"][0]]);
+                $person = $query->fetch(\PDO::FETCH_ASSOC);
+                if ($person !== false) {
+                    $attributes["mail"] = [$person["mail"]];
+                    $attributes["displayName"] = [$person["name"]];
+                }
+            ',
+        ],
+    ],
+    'required_attributes' => ['mail'],
+],
+```
+
+- **`required_attributes` is what refuses unknown and disabled users**, since a filter that finds nobody does not fail. Each one needs a non-empty value. List at least one attribute besides `uid_attribute` that every user has and that comes from the directory: a constant, or a value built from the uid, would let in users who no longer exist. The query must exclude disabled accounts.
+- If a filter fails, the login is refused and the cause is only in the log. Filters that show a page are not supported: those that honour `isPassive` are refused in the same way, but others redirect, and the browser gets their page although the login is still refused. `core:Cardinality` is one of them, and its page names the attributes; throw an exception from `core:PHP` instead.
+- Only the attributes are kept, as lists of strings, and `uid_attribute` is always the uid of the owner of the Passkey. The filters in `authproc.idp` run later, as in any other login.
+- `ldap:AttributeAddFromLDAP` merges the attributes of every entry it finds, so `search.filter` must match one person at most. It needs an explicit list in `attributes`; `null` does not return them all.
+- `authsource` must be an `ldap:Ldap` source. Its `search.base` and search account are only inherited with `search.enable = true`; otherwise set them in the filter, or every user is refused.
+- Set `timeout` in the `options` of the `ldap:Ldap` source: without it, a server that accepts the connection but does not answer blocks the request. `options` replaces the defaults, so list the three keys.
+- In OpenLDAP, a condition on an attribute that the schema does not define matches nobody, not even with `!`, so every user is refused.
+- `ldap:AttributeAddFromLDAP` finds nobody if the uid contains `%`.
+- Do not use the `DEBUG` log level in production: SimpleSAMLphp writes the settings of the filters to the log, passwords included.
+- `core:PHP` runs code from the configuration. Pass the uid to the queries as a bound parameter.
+- Users who exist only in an external IdP (CAS, SAML) or in RADIUS, with nowhere to look them up, cannot sign in without a password. Their Passkeys still work as a second factor.
+- For testing only, `static_users` (`['alice' => ['uid' => ['alice'], 'mail' => ['alice@example.org']]]`) replaces `authproc` and `required_attributes`.
 
 ### Using REFEDS MFA with `multiauth:MultiAuth`
 
@@ -235,7 +285,7 @@ Themes can skip the intermediate `/module.php/ucomfa/passkey/login` page by exec
 
 - Set `autocomplete="username webauthn"` on the username input to enable browser Passkey autofill (Conditional UI).
 - Generate a CSRF token for `PasskeyLoginController::CSRF_SCOPE` (`passkey_login`) via `CsrfService`.
-- Bind the login page's `UserPassBase` AuthSource to a Passkey AuthSource in `module_ucomfa.php`: `'inline_passkey_sources' => ['ldap-userpass' => 'passkey']`. Login states of any other AuthSource, and always of `core:AdminPassword`, are refused. The same binding decides the Passkey AuthSource used by `POST /module.php/ucomfa/passkey/delegate`; its `source` field is ignored. The bound Passkey AuthSource alone resolves the user: the `UserPassBase` source's own restrictions (search filter, allowed users, etc.) are not applied, so mirror them in the Passkey AuthSource.
+- Bind the login page's `UserPassBase` AuthSource to a Passkey AuthSource in `module_ucomfa.php`: `'inline_passkey_sources' => ['ldap-userpass' => 'passkey']`. Login states of any other AuthSource, and always of `core:AdminPassword`, are refused. The same binding decides the Passkey AuthSource used by `POST /module.php/ucomfa/passkey/delegate`; its `source` field is ignored. The bound Passkey AuthSource alone resolves the user: the `UserPassBase` source's own restrictions (search filter, allowed users, etc.) are not applied, so mirror them in the `authproc` of the Passkey AuthSource.
 - Call `POST /module.php/ucomfa/api/webauthn/passwordless-options` and `POST /module.php/ucomfa/api/webauthn/passwordless-verify` with `{ authStateId, credential }`. When invoked against a bound `UserPassBase` login state, the API returns a `redirectUrl` that finalizes the login with `REFEDS MFA` through the bound Passkey AuthSource; after that, the `AuthState` no longer accepts a password.
 
 ## Local Development & Testing (Sandbox)
