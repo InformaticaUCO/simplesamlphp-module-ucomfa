@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
+use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
@@ -140,16 +141,24 @@ final class DatabaseFailureTest extends MfaTestCase
             'missing' => [''],
             '31 bytes' => [base64_encode(str_repeat('k', 31))],
             '33 bytes' => [base64_encode(str_repeat('k', 33))],
-            'another key' => [base64_encode(str_repeat('k', 32))],
         ];
     }
 
 
     #[DataProvider('unusableKeys')]
-    public function testATotpThatCannotBeDecryptedIsAnErrorAndNotAMissingMethod(string $key): void
+    public function testTheModuleRefusesToRunWithoutAUsableKey(string $key): void
+    {
+        $this->expectException(ConfigurationError::class);
+        $this->expectExceptionMessage('encryption_key');
+
+        $this->createServices(self::configWithKey($key), $this->sspConfig);
+    }
+
+
+    public function testATotpThatCannotBeDecryptedIsAnErrorAndNotAMissingMethod(): void
     {
         $this->services = $this->createServices(
-            new MfaConfig(rpId: 'localhost', allowedOrigins: ['http://localhost'], encryptionKey: $key),
+            self::configWithKey(base64_encode(str_repeat('k', 32))),
             $this->sspConfig,
         );
 
@@ -159,6 +168,12 @@ final class DatabaseFailureTest extends MfaTestCase
         }
         $this->assertTrue($this->services->repository->hasAnyMethod('alice'));
         $this->assertNothingVerified();
+    }
+
+
+    private static function configWithKey(string $key): MfaConfig
+    {
+        return new MfaConfig(rpId: 'localhost', allowedOrigins: ['http://localhost'], encryptionKey: $key);
     }
 
 
