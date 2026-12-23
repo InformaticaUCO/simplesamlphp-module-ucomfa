@@ -277,17 +277,31 @@ final class WebAuthnApiController
 
         ['state' => $state, 'source' => $source] = $loaded;
 
-        $stored = $this->verifyPasskey(null, $credentialData, $optionsJson);
-        if ($stored instanceof JsonResponse) {
-            return $stored;
+        $checked = $this->checkPasskey(null, $credentialData, $optionsJson);
+        if ($checked instanceof JsonResponse) {
+            return $checked;
         }
 
-        $attributes = $source->resolveUserAttributes($stored->uid);
+        try {
+            $attributes = $source->resolveUserAttributes($checked['stored']->uid);
+        } catch (Throwable $e) {
+            return $this->internalError(
+                'Sign-in is temporarily unavailable. Please try again later.',
+                $e,
+                Response::HTTP_SERVICE_UNAVAILABLE,
+            );
+        }
         if ($attributes === null) {
             return new JsonResponse(
                 ['error' => 'Account is unavailable or disabled in directory'],
                 Response::HTTP_FORBIDDEN,
             );
+        }
+
+        // Checked again: the passkey may have been used or removed while the directory answered
+        $stored = $this->verifyPasskey($checked['stored']->uid, $credentialData, $optionsJson);
+        if ($stored instanceof JsonResponse) {
+            return $stored;
         }
 
         $this->services->repository->audit(
@@ -540,15 +554,40 @@ final class WebAuthnApiController
 
 
     /**
-     * Verifies the browser's answer and stores the new state of the passkey. $uid is null in a passwordless login.
+     * Verifies the browser's answer and stores the new state of the passkey.
      *
      * @param array<array-key, mixed> $credentialData
      */
     private function verifyPasskey(
-        ?string $uid,
+        string $uid,
         array $credentialData,
         string $optionsJson,
     ): WebAuthnCredential|JsonResponse {
+        $checked = $this->checkPasskey($uid, $credentialData, $optionsJson);
+        if ($checked instanceof JsonResponse) {
+            return $checked;
+        }
+
+        $this->services->repository->updateWebAuthnUsage(
+            id: $checked['stored']->id,
+            publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($checked['updated']),
+        );
+
+        return $checked['stored'];
+    }
+
+
+    /**
+     * Verifies the browser's answer without storing anything. $uid is null in a passwordless login.
+     *
+     * @param array<array-key, mixed> $credentialData
+     * @return array{
+     *     stored: \SimpleSAML\Module\ucomfa\Model\WebAuthnCredential,
+     *     updated: \Webauthn\CredentialRecord,
+     * }|\Symfony\Component\HttpFoundation\JsonResponse
+     */
+    private function checkPasskey(?string $uid, array $credentialData, string $optionsJson): array|JsonResponse
+    {
         try {
             // webauthn-lib rejects a response whose id and rawId differ
             $id = $credentialData['id'] ?? null;
@@ -557,7 +596,7 @@ final class WebAuthnApiController
                 return new JsonResponse(['error' => 'Passkey not recognized'], Response::HTTP_UNAUTHORIZED);
             }
 
-            $updatedRecord = $this->services->webAuthn->verifyAuthentication(
+            $updated = $this->services->webAuthn->verifyAuthentication(
                 (string) json_encode($credentialData, JSON_THROW_ON_ERROR),
                 $optionsJson,
                 $stored->publicKeyRecord,
@@ -567,12 +606,7 @@ final class WebAuthnApiController
             return $this->internalError('Passkey verification failed', $e, Response::HTTP_UNAUTHORIZED);
         }
 
-        $this->services->repository->updateWebAuthnUsage(
-            id: $stored->id,
-            publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($updatedRecord),
-        );
-
-        return $stored;
+        return ['stored' => $stored, 'updated' => $updated];
     }
 
 
@@ -598,7 +632,7 @@ final class WebAuthnApiController
 
     private function internalError(string $error, Throwable $e, int $status): JsonResponse
     {
-        Logger::warning('ucomfa: ' . $error . ': ' . $e->getMessage());
+        Logger::warning('ucomfa: ' . $error . ': ' . $e::class . ': ' . $e->getMessage());
 
         return new JsonResponse(['error' => $error], $status);
     }

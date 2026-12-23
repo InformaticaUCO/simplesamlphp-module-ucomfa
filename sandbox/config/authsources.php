@@ -3,20 +3,27 @@
 // Runs after the sandbox's authsources.php.
 $config['passkey'] = [
     'ucomfa:Passkey',
-    'static_users' => [
-        'student' => [
-            'uid' => ['student'],
-            'eduPersonAffiliation' => ['student'],
-            'mail' => ['student@example.org'],
-            'displayName' => ['Student User'],
-        ],
-        'employee' => [
-            'uid' => ['employee'],
-            'eduPersonAffiliation' => ['employee'],
-            'mail' => ['employee@example.org'],
-            'displayName' => ['Employee User'],
+    'authproc' => [
+        10 => [
+            'class' => 'core:PHP',
+            'code' => '
+                $directory = [
+                    "student" => [
+                        "eduPersonAffiliation" => ["student"],
+                        "mail" => ["student@example.org"],
+                        "displayName" => ["Student User"],
+                    ],
+                    "employee" => [
+                        "eduPersonAffiliation" => ["employee"],
+                        "mail" => ["employee@example.org"],
+                        "displayName" => ["Employee User"],
+                    ],
+                ];
+                $attributes += $directory[$attributes["uid"][0]] ?? [];
+            ',
         ],
     ],
+    'required_attributes' => ['mail'],
 ];
 
 // For tests/e2e/xss.spec.js

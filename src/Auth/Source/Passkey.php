@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Auth\Source;
 
+use SimpleSAML\Auth\ProcessingChain;
 use SimpleSAML\Auth\Source;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
@@ -12,40 +13,55 @@ use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\core\Auth\Source\AdminPassword;
 use SimpleSAML\Module\core\Auth\UserPassBase;
-use SimpleSAML\Module\ldap\Connector\Ldap;
-use SimpleSAML\Module\ldap\Connector\LdapHelpers;
-use SimpleSAML\Module\ldap\ConnectorInterface;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Utils;
-use Symfony\Component\Ldap\Adapter\ExtLdap\Query;
 
-use function array_map;
+use function array_diff;
+use function array_filter;
+use function array_keys;
 use function array_values;
-use function base64_encode;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_string;
+use function str_starts_with;
 
 /**
- * Passwordless Passkey AuthSource resolving user attributes from configurable LDAP or static users.
+ * Passwordless Passkey AuthSource. Its own authproc filters add the user's attributes (or static_users, for testing).
  */
 class Passkey extends Source
 {
-    use LdapHelpers;
-
-
     public const string STAGE_LOGIN = 'ucomfa:passkey';
 
     public const string AUTHID_KEY = 'ucomfa:passkey:AuthId';
 
+    /** Not `idp`: those filters run later, on the login itself */
+    private const string AUTHPROC_MODE = 'ucomfa:passkey';
+
+    /** Options of the LDAP lookup this source used to do itself, besides search.* */
+    private const array REMOVED_OPTIONS = [
+        'connection_string',
+        'encryption',
+        'version',
+        'extension',
+        'debug',
+        'options',
+        'timeout',
+        'attributes',
+        'attributes.binary',
+    ];
+
 
     private Configuration $sourceConfig;
 
-    private ?ConnectorInterface $connectorOverride = null;
+    private string $uidAttribute;
+
+    /** @var array<string> */
+    private array $requiredAttributes = [];
 
     /** @var (callable(string): void)|null */
     private $redirectHandler = null;
@@ -60,17 +76,16 @@ class Passkey extends Source
     {
         parent::__construct($info, $config);
         $this->sourceConfig = Configuration::loadFromArray($config, 'authsources[' . $this->authId . ']');
+        $this->uidAttribute = MfaConfig::fromConfiguration()->uidAttribute;
+        $this->checkConfiguration();
     }
 
 
     /**
      * @param (callable(string): void)|null $redirectHandler
      */
-    public function setTestDoubles(
-        ?ConnectorInterface $connector = null,
-        ?callable $redirectHandler = null,
-    ): void {
-        $this->connectorOverride = $connector;
+    public function setTestDoubles(?callable $redirectHandler = null): void
+    {
         $this->redirectHandler = $redirectHandler;
     }
 
@@ -135,15 +150,15 @@ class Passkey extends Source
 
 
     /**
-     * Resolves the authenticated user's attributes from static_users or inline LDAP config.
+     * Resolves the attributes of the user who owns the Passkey.
      *
-     * @return array<string, list<mixed>>|null Null when the user does not exist or is excluded by filter.
+     * @return array<string, list<mixed>>|null Null when the user is not in static_users or lacks a required attribute.
+     * @throws \Throwable Anything that a filter throws, also PHP errors.
      */
     public function resolveUserAttributes(string $uid): ?array
     {
-        $staticUsers = $this->sourceConfig->getOptionalArray('static_users', []);
-        if ($staticUsers !== []) {
-            $entry = $staticUsers[$uid] ?? null;
+        if ($this->sourceConfig->hasValue('static_users')) {
+            $entry = $this->sourceConfig->getArray('static_users')[$uid] ?? null;
             if (!is_array($entry)) {
                 return null;
             }
@@ -157,48 +172,16 @@ class Passkey extends Source
             return $normalized;
         }
 
-        $connector = $this->connectorOverride ?? $this->buildLdapConnector();
-        $searchUsername = $this->sourceConfig->getOptionalString('search.username', null);
-        $searchPassword = $this->sourceConfig->getOptionalString('search.password', null);
+        return $this->runAuthproc($uid);
+    }
 
-        try {
-            $connector->bind($searchUsername, $searchPassword);
-        } catch (Error\Error $e) {
-            Logger::warning('ucomfa: Passkey LDAP search bind failed: ' . $e->getMessage());
-            return null;
-        }
 
-        $filter = $this->buildSearchFilter($uid);
-        $searchBase = $this->sourceConfig->getArrayizeString('search.base');
-        $searchScope = $this->sourceConfig->getOptionalString('search.scope', Query::SCOPE_SUB);
-        $timeout = $this->sourceConfig->getOptionalInteger('timeout', 3);
-        $rawAttributes = $this->sourceConfig->getOptionalValue('attributes', ['*']);
-        $attributes = is_array($rawAttributes) ? $rawAttributes : ['*'];
-
-        $entry = $connector->search(
-            $searchBase,
-            $filter,
-            [
-                'scope' => $searchScope,
-                'timeout' => $timeout,
-                'filter' => $attributes,
-            ],
-            true,
-        );
-        if ($entry === null) {
-            return null;
-        }
-
-        $binaries = $this->sourceConfig->getOptionalArray('attributes.binary', []);
-        $result = [];
-        foreach ($entry->getAttributes() as $name => $values) {
-            $values = is_array($values) ? array_values($values) : [$values];
-            $result[(string) $name] = in_array($name, $binaries, true)
-                ? array_map(static fn (mixed $v): mixed => is_string($v) ? base64_encode($v) : $v, $values)
-                : $values;
-        }
-
-        return $result;
+    /**
+     * What a filter that paused the chain to show a page would return to.
+     */
+    public static function refuseResumedLookup(): never
+    {
+        throw new Error\Exception('A filter of a Passkey AuthSource cannot show a page');
     }
 
 
@@ -238,42 +221,105 @@ class Passkey extends Source
     }
 
 
-    private function buildLdapConnector(): ConnectorInterface
+    private function checkConfiguration(): void
     {
-        return new Ldap(
-            connection_strings: $this->sourceConfig->getString('connection_string'),
-            encryption: $this->sourceConfig->getOptionalString('encryption', 'ssl'),
-            version: $this->sourceConfig->getOptionalInteger('version', 3),
-            extension: $this->sourceConfig->getOptionalString('extension', 'ext_ldap'),
-            debug: $this->sourceConfig->getOptionalBoolean('debug', false),
-            options: $this->sourceConfig->getOptionalArray('options', [
-                'network_timeout' => 3,
-                'referrals' => false,
-            ]),
+        foreach (array_keys($this->sourceConfig->toArray()) as $option) {
+            $option = (string) $option;
+            if (in_array($option, self::REMOVED_OPTIONS, true) || str_starts_with($option, 'search.')) {
+                throw $this->configurationError(
+                    'option "' . $option
+                    . '" is no longer supported: use an ldap:AttributeAddFromLDAP filter in authproc',
+                );
+            }
+        }
+
+        $hasAuthproc = $this->sourceConfig->hasValue('authproc');
+        if ($hasAuthproc === $this->sourceConfig->hasValue('static_users')) {
+            throw $this->configurationError('needs either authproc or static_users');
+        }
+        if (!$hasAuthproc) {
+            return;
+        }
+        if (!is_array($this->sourceConfig->getValue('authproc'))) {
+            throw $this->configurationError('authproc must be an array');
+        }
+
+        $required = $this->sourceConfig->getOptionalValue('required_attributes', null);
+        $this->requiredAttributes = array_filter(
+            is_array($required) ? $required : [],
+            static fn (mixed $name): bool => is_string($name) && $name !== '',
+        );
+        if (
+            $this->requiredAttributes !== $required
+            || array_diff($this->requiredAttributes, [$this->uidAttribute]) === []
+        ) {
+            throw $this->configurationError(
+                'needs required_attributes with at least one attribute other than "' . $this->uidAttribute . '"',
+            );
+        }
+    }
+
+
+    private function configurationError(string $reason): Error\ConfigurationError
+    {
+        return new Error\ConfigurationError(
+            'ucomfa:Passkey "' . $this->authId . '" ' . $reason,
+            'authsources.php',
         );
     }
 
 
-    private function buildSearchFilter(string $username): string
+    /**
+     * @return array<string, list<string>>|null
+     */
+    private function runAuthproc(string $uid): ?array
     {
-        $searchAttributes = $this->sourceConfig->getOptionalArray('search.attributes', ['uid']);
-        $searchFilter = $this->sourceConfig->getOptionalString('search.filter', null);
+        $state = [
+            'Attributes' => [$this->uidAttribute => [$uid]],
+            'isPassive' => true,
+            'ReturnCall' => [self::class, 'refuseResumedLookup'],
+        ];
+        $chain = new ProcessingChain(
+            ['entityid' => $this->authId, 'authproc' => $this->sourceConfig->getArray('authproc')],
+            ['entityid' => 'ucomfa:Passkey'],
+            self::AUTHPROC_MODE,
+        );
+        $chain->processState($state);
 
-        $escaped = $this->escapeFilterValue($username);
-        $escapedValue = is_string($escaped) ? $escaped : '';
+        $attributes = self::stringLists($state['Attributes']);
+        $attributes[$this->uidAttribute] = [$uid];
 
-        $orParts = '';
-        foreach ($searchAttributes as $attr) {
-            if (is_string($attr) && $attr !== '') {
-                $orParts .= '(' . $attr . '=' . $escapedValue . ')';
+        foreach ($this->requiredAttributes as $name) {
+            if (MfaConfig::extractStringValues($attributes[$name] ?? null) === []) {
+                Logger::warning(
+                    'ucomfa: "' . $this->authId . '" refused a login: no value for required attribute "' . $name . '"',
+                );
+                return null;
             }
         }
-        $filter = '(|' . $orParts . ')';
 
-        if ($searchFilter !== null && $searchFilter !== '') {
-            $filter = '(&' . $filter . $searchFilter . ')';
+        return $attributes;
+    }
+
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private static function stringLists(mixed $attributes): array
+    {
+        $lists = [];
+        foreach (is_array($attributes) ? $attributes : [] as $name => $values) {
+            if (!is_string($name)) {
+                continue;
+            }
+            $lists[$name] = [];
+            foreach (is_array($values) ? $values : [$values] as $value) {
+                if (is_string($value) || is_int($value)) {
+                    $lists[$name][] = (string) $value;
+                }
+            }
         }
 
-        return $filter;
+        return $lists;
     }
 }

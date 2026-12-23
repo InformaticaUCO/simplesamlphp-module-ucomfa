@@ -193,7 +193,7 @@ jobs:
           - folder: src/Service
             min-msi: 91.47
           - folder: src/Auth
-            min-msi: 93.65
+            min-msi: 97.04
 
     steps:
       - name: Setup PHP

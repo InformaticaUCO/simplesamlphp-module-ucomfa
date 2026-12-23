@@ -454,6 +454,9 @@ msgstr "Vuelve a iniciar sesión para configurar la autenticación multifactor."
 msgid "Sign in with Passkey"
 msgstr "Iniciar sesión con Passkey"
 
+msgid "Sign-in is temporarily unavailable. Please try again later."
+msgstr "Ahora mismo no se puede iniciar sesión. Inténtalo de nuevo más tarde."
+
 msgid "Signed in as"
 msgstr "Sesión iniciada como"
 
