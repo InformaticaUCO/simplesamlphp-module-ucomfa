@@ -44,6 +44,15 @@ $config = [
         'honor_refeds_mfa' => true,
     ],
 
+    // Methods that users may register and use ('passkey', 'totp', 'recovery_codes'), not who needs MFA. Each rule in 'restrict' whose
+    // attributes match leaves only its 'allowed' ones. Every list needs 'passkey' or 'totp'. See "Allowed methods" in
+    // the README
+    'methods' => [
+        'allowed' => ['passkey', 'totp', 'recovery_codes'],
+        // Example: [['attributes' => ['eduPersonAffiliation' => ['staff']], 'allowed' => ['passkey']]]
+        'restrict' => [],
+    ],
+
     // 32-byte key (base64-encoded, optional 'base64:' prefix, or 64 hex chars) that encrypts the TOTP secrets.
     // Required. Recommended: set via MFA_ENCRYPTION_KEY environment variable.
     'encryption_key' => (string) (getenv('MFA_ENCRYPTION_KEY') ?: ''),

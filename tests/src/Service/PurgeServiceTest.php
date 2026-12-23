@@ -8,6 +8,7 @@ use PDO;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
@@ -105,7 +106,7 @@ final class PurgeServiceTest extends MfaTestCase
             'encryption_key' => base64_encode('0123456789abcdef0123456789abcdef'),
             'cron_tag' => 'nightly',
         ], '[ARRAY]'), 'module_ucomfa.php');
-        $this->services()->repository->insertTrustedDevice('alice', 'gone', null, null, time() - 1);
+        $this->services()->repository->insertTrustedDevice('alice', 'gone', null, null, time() - 1, MfaMethod::Totp);
 
         $summary = [];
         $croninfo = ['summary' => &$summary, 'tag' => 'daily'];
@@ -142,9 +143,33 @@ final class PurgeServiceTest extends MfaTestCase
     private function seed(MfaServiceFactory $services): void
     {
         $repo = $services->repository;
-        $repo->insertTrustedDevice('alice', 'expired', null, null, self::NOW - 1, self::NOW - 40 * self::DAY);
-        $repo->insertTrustedDevice('alice', 'at-now', null, null, self::NOW, self::NOW - 30 * self::DAY);
-        $repo->insertTrustedDevice('bob', 'valid', null, null, self::NOW + 1, self::NOW - 29 * self::DAY);
+        $repo->insertTrustedDevice(
+            'alice',
+            'expired',
+            null,
+            null,
+            self::NOW - 1,
+            MfaMethod::Totp,
+            self::NOW - 40 * self::DAY,
+        );
+        $repo->insertTrustedDevice(
+            'alice',
+            'at-now',
+            null,
+            null,
+            self::NOW,
+            MfaMethod::Totp,
+            self::NOW - 30 * self::DAY,
+        );
+        $repo->insertTrustedDevice(
+            'bob',
+            'valid',
+            null,
+            null,
+            self::NOW + 1,
+            MfaMethod::Totp,
+            self::NOW - 29 * self::DAY,
+        );
 
         $repo->audit('alice', 'alice', 'old', null, null, self::NOW - 30 * self::DAY - 1);
         $repo->audit('alice', 'alice', 'at-cutoff', null, null, self::NOW - 30 * self::DAY);

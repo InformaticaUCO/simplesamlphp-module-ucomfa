@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 use OTPHP\TOTP;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use SimpleSAML\Auth\Simple;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -158,7 +159,7 @@ final class WebAuthnApiControllerTest extends MfaTestCase
         ));
         $this->assertSame(Response::HTTP_OK, $okResp->getStatusCode());
         $this->assertSame(['status' => 'ok'], $this->decodeJsonResponse($okResp));
-        $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice'));
+        $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice', AllowedMethods::all()));
 
         // 2. Wrong codes return 401 and lock out with 429 once the shortest window is used up
         $bobSecret = $services->totp->generateSecret();
@@ -194,7 +195,7 @@ final class WebAuthnApiControllerTest extends MfaTestCase
             content: (string) json_encode(['code' => $bobValidCode], JSON_THROW_ON_ERROR),
         ));
         $this->assertSame(Response::HTTP_TOO_MANY_REQUESTS, $lockedResp->getStatusCode());
-        $this->assertFalse($services->reauth($session)->isRecentlyVerified('bob'));
+        $this->assertFalse($services->reauth($session)->isRecentlyVerified('bob', AllowedMethods::all()));
     }
 
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Repository;
 
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
@@ -87,7 +88,15 @@ final class MfaRepositoryTest extends MfaTestCase
         $this->assertSame(1, $repo->countRecoveryCodes('alice'));
 
         // Trusted devices
-        $repo->insertTrustedDevice('alice', 'tokhash1', 'Chrome on Linux', '127.0.0.1', 1700100000, 1700000000);
+        $repo->insertTrustedDevice(
+            'alice',
+            'tokhash1',
+            'Chrome on Linux',
+            '127.0.0.1',
+            1700100000,
+            MfaMethod::Totp,
+            1700000000,
+        );
         $dev = $repo->findValidTrustedDevice('alice', 'tokhash1', 1700000010);
         $this->assertNotNull($dev);
         $this->assertNull($repo->findValidTrustedDevice('alice', 'tokhash1', 1700200000));

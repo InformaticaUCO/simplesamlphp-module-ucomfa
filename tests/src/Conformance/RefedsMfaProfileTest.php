@@ -15,6 +15,7 @@ use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\SAML2\Constants;
 use SimpleSAML\Session;
@@ -620,7 +621,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
 
     private function trustedDevice(): Request
     {
-        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
+        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request(), MfaMethod::Totp);
         $this->assertNotNull($cookie);
 
         return new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);

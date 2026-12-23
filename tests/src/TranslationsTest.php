@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa;
 
 use Gettext\Loader\PoLoader;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 use function array_diff;
@@ -37,9 +38,12 @@ final class TranslationsTest extends TestCase
     }
 
 
-    public function testEveryTextOfTheLoginPageIsTranslatedToSpanish(): void
+    #[TestWith(['login'])]
+    #[TestWith(['verify'])]
+    #[TestWith(['portal/index'])]
+    public function testEveryTextOfThePageIsTranslatedToSpanish(string $page): void
     {
-        $template = (string) file_get_contents(dirname(__DIR__, 2) . '/templates/login.twig');
+        $template = (string) file_get_contents(dirname(__DIR__, 2) . '/templates/' . $page . '.twig');
         preg_match_all("/'([^']+)'\s*\|\s*trans/", $template, $msgids);
 
         // SimpleSAMLphp translates these

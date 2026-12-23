@@ -9,10 +9,12 @@ use SimpleSAML\Auth\Simple;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Logger;
 use SimpleSAML\Module;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Login;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\TrustedDeviceService;
@@ -123,7 +125,12 @@ final class WebAuthnApiController
         $this->services->notifier->notify($mail, $uid, 'passkey_added', $label);
 
         if ($registrant['state'] !== null) {
-            $stateId = $this->services->loginEnrollment($this->session)->complete($registrant['state'], $uid);
+            $stateId = $this->services->loginEnrollment($this->session)->complete(
+                $registrant['state'],
+                $uid,
+                MfaMethod::Passkey,
+                $request->getClientIp(),
+            );
 
             return new JsonResponse([
                 'status' => 'ok',
@@ -131,9 +138,12 @@ final class WebAuthnApiController
             ]);
         }
 
-        $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod($uid);
+        $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod(
+            $uid,
+            $this->services->portalMethods($this->session)->allowed($uid),
+        );
         if (!$registrant['hadMethods']) {
-            $this->services->reauth($this->session)->markVerified($uid);
+            $this->services->reauth($this->session)->markVerified($uid, MfaMethod::Passkey);
         }
 
         return (new JsonResponse([
@@ -165,6 +175,13 @@ final class WebAuthnApiController
         $uid = $this->services->config->extractUid($attributes);
         if ($uid === null) {
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $enrollment = $this->services->loginEnrollment($this->session);
+        $allowed = $this->services->config->methodsForLogin($state);
+        $needsChange = $enrollment->needsChange($uid, $allowed);
+        if (!$enrollment->acceptedMethods($allowed, $needsChange)->allows(MfaMethod::Passkey)) {
+            return self::refusedMethod();
         }
 
         $credentials = $this->services->repository->listWebAuthnCredentials($uid);
@@ -202,6 +219,13 @@ final class WebAuthnApiController
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }
 
+        $enrollment = $this->services->loginEnrollment($this->session);
+        $allowed = $this->services->config->methodsForLogin($state);
+        $needsChange = $enrollment->needsChange($uid, $allowed);
+        if (!$enrollment->acceptedMethods($allowed, $needsChange)->allows(MfaMethod::Passkey)) {
+            return self::refusedMethod();
+        }
+
         $passkey = $this->verifyPasskey($uid, $credentialData, $optionsJson);
         if ($passkey instanceof JsonResponse) {
             return $passkey;
@@ -209,16 +233,24 @@ final class WebAuthnApiController
 
         $marks = $this->services->sessionMark($this->session);
         $this->services->rateLimits->reset($uid);
-        $this->services->reauth($this->session)->markVerified($uid);
         $marks->bindState($state);
         $this->services->repository->audit($uid, $uid, 'mfa_verified', 'passkey', $request->getClientIp());
+        if ($needsChange || !$allowed->allows(MfaMethod::Passkey)) {
+            return new JsonResponse([
+                'status' => 'ok',
+                'redirectUrl' => Module::getModuleURL('ucomfa/verify', [
+                    'StateId' => $enrollment->startChange($state, $uid, MfaMethod::Passkey),
+                ]),
+            ]);
+        }
 
+        $this->services->reauth($this->session)->markVerified($uid, MfaMethod::Passkey);
         $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
         $state[MfaFilter::STATE_COMPLETED] = true;
         $cookie = empty($payload['rememberDevice'])
             ? null
-            : $this->services->trustedDevices->issueDeviceCookie($uid, $request);
-        $marks->record($state, $uid);
+            : $this->services->trustedDevices->issueDeviceCookie($uid, $request, MfaMethod::Passkey);
+        $marks->record($state, $uid, MfaMethod::Passkey);
         State::saveState($state, MfaFilter::STAGE_VERIFY);
 
         $response = new JsonResponse([
@@ -238,6 +270,9 @@ final class WebAuthnApiController
     {
         if (!$this->services->csrf($this->session)->isValidRequest($request, PasskeyLoginController::CSRF_SCOPE)) {
             return new JsonResponse(['error' => 'Invalid CSRF token'], Response::HTTP_FORBIDDEN);
+        }
+        if (!$this->services->config->methods->global->allows(MfaMethod::Passkey)) {
+            return self::refusedMethod();
         }
 
         $payload = $this->decodeJson($request->getContent());
@@ -260,6 +295,9 @@ final class WebAuthnApiController
     {
         if (!$this->services->csrf($this->session)->isValidRequest($request, PasskeyLoginController::CSRF_SCOPE)) {
             return new JsonResponse(['error' => 'Invalid CSRF token'], Response::HTTP_FORBIDDEN);
+        }
+        if (!$this->services->config->methods->global->allows(MfaMethod::Passkey)) {
+            return self::refusedMethod();
         }
 
         $payload = $this->decodeJson($request->getContent());
@@ -298,6 +336,13 @@ final class WebAuthnApiController
             );
         }
 
+        if (!$this->services->config->methodsForLogin(['Attributes' => $attributes])->allows(MfaMethod::Passkey)) {
+            return new JsonResponse(
+                ['error' => 'Your account cannot sign in with a Passkey. Use another sign-in method.'],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
+
         // Checked again: the passkey may have been used or removed while the directory answered
         $stored = $this->verifyPasskey($checked['stored']->uid, $credentialData, $optionsJson);
         if ($stored instanceof JsonResponse) {
@@ -330,7 +375,7 @@ final class WebAuthnApiController
 
     public function reauthOptions(Request $request): JsonResponse
     {
-        $portalAuth = $this->authenticatePortalRequest($request);
+        $portalAuth = $this->authenticatePortalRequest($request, MfaMethod::Passkey);
         if ($portalAuth instanceof JsonResponse) {
             return $portalAuth;
         }
@@ -348,7 +393,7 @@ final class WebAuthnApiController
 
     public function reauthVerify(Request $request): JsonResponse
     {
-        $portalAuth = $this->authenticatePortalRequest($request);
+        $portalAuth = $this->authenticatePortalRequest($request, MfaMethod::Passkey);
         if ($portalAuth instanceof JsonResponse) {
             return $portalAuth;
         }
@@ -371,7 +416,7 @@ final class WebAuthnApiController
         }
 
         $this->services->rateLimits->reset($uid);
-        $this->services->reauth($this->session)->markVerified($uid);
+        $this->services->reauth($this->session)->markVerified($uid, MfaMethod::Passkey);
         $this->services->repository->audit($uid, $uid, 'mfa_reauth', 'passkey', $request->getClientIp());
 
         return new JsonResponse(['status' => 'ok']);
@@ -380,7 +425,7 @@ final class WebAuthnApiController
 
     public function reauthTotpVerify(Request $request): JsonResponse
     {
-        $portalAuth = $this->authenticatePortalRequest($request);
+        $portalAuth = $this->authenticatePortalRequest($request, MfaMethod::Totp);
         if ($portalAuth instanceof JsonResponse) {
             return $portalAuth;
         }
@@ -421,7 +466,7 @@ final class WebAuthnApiController
         }
 
         $this->services->rateLimits->reset($uid);
-        $this->services->reauth($this->session)->markVerified($uid);
+        $this->services->reauth($this->session)->markVerified($uid, MfaMethod::Totp);
         $this->services->repository->audit($uid, $uid, 'mfa_reauth', 'totp', $request->getClientIp());
 
         return new JsonResponse(['status' => 'ok']);
@@ -429,9 +474,11 @@ final class WebAuthnApiController
 
 
     /**
+     * The portal user, if $method is allowed.
+     *
      * @return array{uid: string, attributes: array<mixed>}|\Symfony\Component\HttpFoundation\JsonResponse
      */
-    private function authenticatePortalRequest(Request $request): array|JsonResponse
+    private function authenticatePortalRequest(Request $request, MfaMethod $method): array|JsonResponse
     {
         if (!$this->services->csrf($this->session)->isValidRequest($request, 'portal')) {
             return new JsonResponse(['error' => 'Invalid CSRF token'], Response::HTTP_FORBIDDEN);
@@ -448,13 +495,16 @@ final class WebAuthnApiController
         if ($uid === null) {
             return new JsonResponse(['error' => 'Missing user identifier'], Response::HTTP_BAD_REQUEST);
         }
+        if (!$this->services->portalMethods($this->session)->allowed($uid)->allows($method)) {
+            return self::refusedMethod();
+        }
 
         return ['uid' => $uid, 'attributes' => $attributes];
     }
 
 
     /**
-     * Who registers a passkey: the user of a pending login enrolling its first method (with its stateId), or the
+     * Who registers a passkey: the user of a pending login enrolling a method (with its stateId), or the
      * portal user, who needs a recent MFA verification when another method already exists.
      *
      * @return array{
@@ -472,13 +522,14 @@ final class WebAuthnApiController
             return $this->authenticateEnrollment($request, $stateId);
         }
 
-        $portalAuth = $this->authenticatePortalRequest($request);
+        $portalAuth = $this->authenticatePortalRequest($request, MfaMethod::Passkey);
         if ($portalAuth instanceof JsonResponse) {
             return $portalAuth;
         }
         $uid = $portalAuth['uid'];
+        $allowed = $this->services->portalMethods($this->session)->allowed($uid);
         $hadMethods = $this->services->repository->hasAnyMethod($uid);
-        if ($hadMethods && !$this->services->reauth($this->session)->isRecentlyVerified($uid)) {
+        if ($hadMethods && !$this->services->reauth($this->session)->isRecentlyVerified($uid, $allowed)) {
             return new JsonResponse(['error' => 'Recent MFA verification required'], Response::HTTP_FORBIDDEN);
         }
 
@@ -509,6 +560,9 @@ final class WebAuthnApiController
         if (!is_array($state) || $uid === null) {
             return $refused;
         }
+        if (!$this->services->config->methodsForLogin($state)->allows(MfaMethod::Passkey)) {
+            return self::refusedMethod();
+        }
         /** @var array<string, mixed> $state */
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
 
@@ -519,6 +573,12 @@ final class WebAuthnApiController
             'state' => $state,
             'hadMethods' => false,
         ];
+    }
+
+
+    private static function refusedMethod(): JsonResponse
+    {
+        return new JsonResponse(['error' => AllowedMethods::REFUSED], Response::HTTP_FORBIDDEN);
     }
 
 

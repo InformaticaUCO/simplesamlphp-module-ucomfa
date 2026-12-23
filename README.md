@@ -12,7 +12,8 @@ Before deploying, read the [threat model](docs/threat-model.md): what the module
 - **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource, which gets the user attributes from LDAP, SQL or any other directory through SimpleSAMLphp filters).
 - **Login Page (`ucomfa:Login`)**: Username, password and Passkey on the same page, with Passkey suggestions in the username field (Conditional UI). It works with any theme.
 - **TOTP (`spomky-labs/otphp` + `bacon/bacon-qr-code`)**: Secrets encrypted at rest with libsodium's `crypto_secretbox` (XSalsa20-Poly1305, `MFA_ENCRYPTION_KEY`) and strict anti-replay timestep tracking. Optional `totp.issuer` (overrides `organization` in authenticator apps).
-- **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method.
+- **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method, unless they are not [allowed](#allowed-methods-methods).
+- **Allowed Methods (`methods`)**: Choose which of Passkeys, TOTP and recovery codes are accepted, for everyone or by attribute.
 - **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use. The term is fixed: the device is forgotten `lifetime_days` after the box was ticked, however often it is used. Each new device is audited (`trusted_device_added`).
 - **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` (emitting `REFEDS MFA` upon completion; a trusted device neither satisfies such a request nor emits it).
 - **Self-Service Portal & Inline Step-up UX**: Users manage multiple Passkeys, TOTP, recovery codes, and trusted devices from a single portal using native `<dialog>` modals (QR setup, recovery code generation/copy/download/print, and destructive action confirmation), 6-digit TOTP auto-submit, and inline MFA step-up verification (`/api/reauth/webauthn-options`, `/api/reauth/webauthn-verify`, `/api/reauth/totp-verify`) instead of forcing a full password re-login when the re-auth window expires.
@@ -63,7 +64,7 @@ SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on
 
 ### Database schema
 
-The module keeps its tables in the SimpleSAMLphp database (`database.dsn`, MySQL/MariaDB, PostgreSQL or SQLite) and records the schema version in `mfa_schema_version`. Each request that uses the module reads that version; if the schema is missing or outdated, the first request creates or upgrades it, which needs `CREATE` (and `INDEX` on MySQL/MariaDB). To run SimpleSAMLphp with an account limited to `SELECT`, `INSERT`, `UPDATE` and `DELETE`, migrate beforehand, and after each upgrade of the module, with an account that may create tables:
+The module keeps its tables in the SimpleSAMLphp database (`database.dsn`, MySQL/MariaDB, PostgreSQL or SQLite) and records the schema version in `mfa_schema_version`. Each request that uses the module reads that version; if the schema is missing or outdated, the first request creates or upgrades it, which needs `CREATE` and `ALTER` (and `INDEX` on MySQL/MariaDB; on PostgreSQL, the owner of the tables). To run SimpleSAMLphp with an account limited to `SELECT`, `INSERT`, `UPDATE` and `DELETE`, migrate beforehand, and after each upgrade of the module, with an account that may create and alter tables:
 
 ```bash
 UCOMFA_DB_PASSWORD=... php modules/ucomfa/bin/migrate.php --username=ADMIN_ACCOUNT
@@ -98,6 +99,42 @@ TOTP and recovery codes are limited per user, whatever the source IP, and the lo
 Once a user passes MFA, SSO to other SPs reuses it only within the same IdP authentication (AuthSource and `AuthnInstant`) and for at most `session_mfa_lifetime` seconds (default 28800, 8 h). Logging out, logging in again or a `ForceAuthn` request asks for the second factor again. So does removing a method, replacing the TOTP key or revoking a trusted device, in every session of the user; services already open stay open. After removing a method or replacing the TOTP key, the portal also asks for a new verification before the next change.
 
 Removing any Passkey or TOTP of an account, in the portal or from `/admin`, or replacing its TOTP key, also deletes its trusted devices; removing the last one deletes its recovery codes too. Recovery codes cannot be generated without a method, and enrolling the first one discards any codes or trusted devices left from before. The admin reset is written to the audit log before anything is deleted: if the audit fails, nothing is deleted.
+
+### Allowed Methods (`methods`)
+
+By default users may register and use Passkeys (`passkey`), an authenticator app (`totp`) and recovery codes (`recovery_codes`). `methods.allowed` limits them for everyone, and each rule in `methods.restrict` for the users with one of its attribute values:
+
+```php
+'methods' => [
+    'allowed' => ['passkey', 'totp', 'recovery_codes'],
+    'restrict' => [
+        [
+            'attributes' => ['eduPersonEntitlement' => ['urn:mace:example.org:admin']],
+            'allowed' => ['passkey'],
+        ],
+    ],
+],
+```
+
+A user gets the methods that are in `allowed` and in every rule that matches, so a rule never adds one. Attributes match as in `enforcement.required_attributes`.
+
+`methods` decides which methods are valid, not who needs MFA. To require it from the same users, add the attribute to `enforcement.required_attributes` too.
+
+| Setting | Result |
+|---|---|
+| Unknown method or option, a list with neither `passkey` nor `totp`, or a rule without `attributes` | Configuration error |
+| The rules leave a user with neither `passkey` nor `totp` | The login fails, also with `opt-in`, and the reason is logged |
+| `passkey` is not in `allowed` | `ucomfa:Passkey` is a configuration error when used; `ucomfa:Login` only offers the password |
+
+- **The attributes must reach `ucomfa:MfaFilter`**, for every SP, so remove them, if needed, in a later filter, and with passwordless logins the `authproc` of `ucomfa:Passkey` must add them too. If one is missing its rule does not match, and the user keeps **more** methods. Use attributes that are always released and that users cannot edit, with strings or integers as values: others do not match, and are logged.
+- The portal does not need the attributes: it applies the rules as they were at the user's last pass through `ucomfa:MfaFilter` in that session. A rule or attribute added later reaches an open portal session at its next pass; a change of `allowed` applies at once.
+- Users who have methods, but none allowed, verify one of them in the next login, also with `opt-in`, only to register an allowed one, without which they do not enter. A recovery code also works, if recovery codes are allowed. The change is audited as `mfa_method_changed` (`totp -> passkey`).
+- The old method is kept, and would work again in the same way if the user were left without an allowed one, for example by removing the last Passkey in the portal or after a partial helpdesk reset. Advise users to remove it after the change.
+- **Register an allowed method before joining a restricted group.** Until the first login after joining, the old method is enough to register the new one. Users without any method register the first one with only the password, so critical groups should do it before getting the attribute.
+- Methods that are not allowed stay in the portal as disabled, and can only be removed. A second factor verified with one of them, a trusted device included, is not accepted in later logins.
+- Without `recovery_codes`, none are created, shown or accepted. Whoever loses the only method then needs self-recovery or the helpdesk, so ask users to register two Passkeys. With `['totp']` alone there is no other way, since each account has one TOTP.
+- Devices trusted before upgrading the module do not say with which method, so they are ignored: those users verify once more.
+- AuthSources in `skip_auth_sources` are not affected, except `ucomfa:Passkey`, which counts as `passkey`.
 
 ### Password Changes
 
@@ -235,7 +272,7 @@ Set it as the `auth` of the hosted IdP, or as a source of `multiauth:MultiAuth`.
 
 #### Themes
 
-To change the page, copy `templates/login.twig` to `themes/<theme>/ucomfa/login.twig` in the module of your theme. It gets the variables of `core:loginuserpass.twig` (among them `errorcode`, `errorcodes` and `errorparams` for the error, and `forceUsername` if the user cannot change the username), `portalUrl` (the self-service portal) and, only if Passkeys are offered, `passkey`. The script stays in the module and finds these elements:
+To change the page, copy `templates/login.twig` to `themes/<theme>/ucomfa/login.twig` in the module of your theme. It gets the variables of `core:loginuserpass.twig` (among them `errorcode`, `errorcodes` and `errorparams` for the error, and `forceUsername` if the user cannot change the username), `portalUrl` (the self-service portal), `allowsPasskey` (whether `methods.allowed` has `passkey`) and, only if Passkeys are offered, `passkey`. The script stays in the module and finds these elements:
 
 | Element | Needs |
 |---|---|
@@ -342,9 +379,7 @@ tests/e2e/sandbox.sh
 vendor/bin/sandbox down
 ```
 
-The Playwright tests need Node 20+ and Google Chrome. They reset the MFA of the sandbox users `employee` and `hostile`, so they can be repeated on a running sandbox.
-
-A sandbox database left by an earlier version of the module is not converted: remove it with `vendor/bin/sandbox down -v` before `up`.
+The Playwright tests need Node 20+ and Google Chrome. They reset the MFA of the sandbox users `employee`, `changer` and `hostile`, so they can be repeated on a running sandbox.
 
 ## License
 

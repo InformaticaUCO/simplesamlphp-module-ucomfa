@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Auth\Source;
 use RuntimeException;
 use SimpleSAML\Error\Exception;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -100,7 +101,7 @@ final class PasskeyTest extends MfaTestCase
         $this->assertTrue($capturedState[MfaFilter::STATE_COMPLETED]);
         $this->assertSame('alice', $capturedState[MfaFilter::STATE_PASSKEY_UID] ?? null);
         $this->assertSame('passkey', $session->getData(MultiAuth::SESSION_SOURCE, 'multi'));
-        $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice'));
+        $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice', AllowedMethods::all()));
     }
 
 

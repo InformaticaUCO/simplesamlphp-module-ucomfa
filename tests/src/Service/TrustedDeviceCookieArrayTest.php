@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -15,6 +16,6 @@ final class TrustedDeviceCookieArrayTest extends MfaTestCase
         $services = $this->createServices();
         $request = new Request(cookies: ['SSP_MFA_TRUST' => ['x']]);
 
-        $this->assertNull($services->trustedDevices->validateAndRotate('alice', $request));
+        $this->assertNull($services->trustedDevices->validateAndRotate('alice', $request, AllowedMethods::all()));
     }
 }

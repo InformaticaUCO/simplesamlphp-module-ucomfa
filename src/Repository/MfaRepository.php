@@ -6,6 +6,8 @@ namespace SimpleSAML\Module\ucomfa\Repository;
 
 use PDO;
 use SimpleSAML\Database;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Model\AuditEntry;
 use SimpleSAML\Module\ucomfa\Model\TotpRecord;
 use SimpleSAML\Module\ucomfa\Model\TrustedDevice;
@@ -43,7 +45,17 @@ final class MfaRepository
 
     public function hasAnyMethod(string $uid): bool
     {
-        return $this->listWebAuthnCredentials($uid) !== [] || $this->getTotp($uid) !== null;
+        return $this->hasMethod($uid, AllowedMethods::all());
+    }
+
+
+    /**
+     * Whether $uid has a Passkey or a TOTP that is in $allowed.
+     */
+    public function hasMethod(string $uid, AllowedMethods $allowed): bool
+    {
+        return ($allowed->allows(MfaMethod::Passkey) && $this->listWebAuthnCredentials($uid) !== [])
+            || ($allowed->allows(MfaMethod::Totp) && $this->getTotp($uid) !== null);
     }
 
 
@@ -387,6 +399,7 @@ final class MfaRepository
         ?string $deviceLabel,
         ?string $ipAddress,
         int $expiresAtTimestamp,
+        MfaMethod $method,
         ?int $now = null,
     ): void {
         $table = $this->table('mfa_trusted_devices');
@@ -394,8 +407,9 @@ final class MfaRepository
         $expiresAt = gmdate('Y-m-d H:i:s', $expiresAtTimestamp);
 
         $this->db->write(
-            "INSERT INTO {$table} (uid, token_hash, device_label, ip_address, expires_at, last_used_at, created_at)
-             VALUES (:uid, :token_hash, :device_label, :ip_address, :expires_at, :last_used_at, :created_at)",
+            "INSERT INTO {$table}
+             (uid, token_hash, device_label, ip_address, expires_at, last_used_at, created_at, method)
+             VALUES (:uid, :token_hash, :device_label, :ip_address, :expires_at, :last_used_at, :created_at, :method)",
             [
                 'uid' => $uid,
                 'token_hash' => $tokenHash,
@@ -404,6 +418,7 @@ final class MfaRepository
                 'expires_at' => $expiresAt,
                 'last_used_at' => $createdAt,
                 'created_at' => $createdAt,
+                'method' => $method->value,
             ],
         );
     }
@@ -415,7 +430,7 @@ final class MfaRepository
         $nowStr = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $stmt = $this->db->readPrimary(
-            "SELECT id, device_label, ip_address, expires_at, created_at
+            "SELECT id, device_label, ip_address, expires_at, created_at, method
              FROM {$table}
              WHERE uid = :uid AND token_hash = :token_hash AND expires_at > :now",
             [
@@ -464,7 +479,7 @@ final class MfaRepository
         $nowStr = gmdate('Y-m-d H:i:s', $now ?? time());
 
         $stmt = $this->db->readPrimary(
-            "SELECT id, device_label, ip_address, expires_at, created_at
+            "SELECT id, device_label, ip_address, expires_at, created_at, method
              FROM {$table}
              WHERE uid = :uid AND expires_at > :now
              ORDER BY last_used_at DESC, id DESC",
@@ -668,6 +683,7 @@ final class MfaRepository
             ipAddress: self::nullableStr($row['ip_address']),
             expiresAt: self::str($row['expires_at']),
             createdAt: self::str($row['created_at']),
+            method: self::nullableStr($row['method']),
         );
     }
 

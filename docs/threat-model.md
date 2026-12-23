@@ -31,8 +31,9 @@ corresponding property in section 5 does not hold either.
 | Behind a reverse proxy, the web server restores `REMOTE_ADDR` and `HTTPS`, trusting only that proxy | SimpleSAMLphp has no setting for it. Otherwise audit records the proxy's address for everyone, or a forged one, and the trusted-device cookie may lack `Secure`. |
 | `uid_attribute` names a canonical directory identifier | The module takes the uid as the directory gives it, trimmed, and compares it with a binary collation: `alice`, `Alice` and `alicé` are different users. With `ldap:Ldap` the value comes from the directory, so this holds. Pointing it at a mail address, or deriving it from what the user typed, breaks it. A uid of more than 128 characters, or not valid UTF-8, is refused, since a database without strict mode would alter it, maybe into another user's. |
 | The `authproc` of `ucomfa:Passkey` finds only active accounts, one per uid, and its `required_attributes` come from the directory | A passkey outlives the account it was enrolled for, and a filter that finds nobody does not fail: a required attribute without a value is all that refuses that login. A constant, a value built from the uid, or a query that also finds disabled accounts, lets them in. |
+| The attributes in `methods.restrict` always reach `MfaFilter`, whatever the SP and also from the `authproc` of `ucomfa:Passkey`, and users cannot edit them | A rule whose attribute is missing does not match, so the user keeps more methods, in that login and in the portal, and the module cannot tell. A filter that drops it for some SP must run after `MfaFilter`. |
 | `MFA_ENCRYPTION_KEY` is constant and backed up | The module refuses to run without a valid key, but cannot tell whether it is the one that encrypted the secrets. Losing it makes every stored TOTP secret undecryptable. There is no re-encryption command: rotating the key means re-enrolling every user. |
-| The schema is migrated with an account that may create tables | A partially migrated schema is not a safe state. |
+| The schema is migrated with an account that may create and alter tables | A partially migrated schema is not a safe state. |
 | The `authproc` of the `passkey_source` of a `ucomfa:Login` repeats the restrictions of its `password_source` | Each source only applies its own: someone excluded from the password login could still enter with a passkey. |
 | Attribute release is governed by the federation and the IdP's own `authproc` | This module asserts an authentication context; it releases no user attributes and makes no decision about which SP may see what. |
 | Accounts are issued with their first factor | See the residual risk in section 7.2. |
@@ -108,7 +109,9 @@ When two of these conflict, the earlier one wins.
    verified state (`PasskeyAuthprocLoginTest`). A filter that redirects without
    honouring `isPassive` can still show its own page.
 4. Factors are independent: adding, replacing or recovering a factor requires a
-   factor, not just the password (REFEDS §3.2).
+   factor, not just the password (REFEDS §3.2). A user whose methods are no longer
+   allowed verifies one of them to enrol another, and until then the login gets no
+   assertion, mark or trusted device (`VerifyMethodsTest`).
 5. A password change invalidates shortcuts, never factors. A remembered-device
    cookie and a session mark are cached results of an earlier check and must not
    outlive the password they were granted under; a passkey, a TOTP secret and the
@@ -118,6 +121,14 @@ When two of these conflict, the earlier one wins.
    explicitly (section 7.1); what must never happen is an automatic reset as a side
    effect of a password change.
 6. The assertion means what section 6 says it means, and nothing more.
+7. A method that is not allowed neither authenticates nor can be registered, in any
+   page or API, and a session mark, re-authentication or trusted device obtained with
+   it is no longer accepted. The only exception is the change of method in invariant 4.
+   The rules are evaluated in one place (`MfaConfig::methodsForLogin`); the portal, whose
+   SP may lack the attributes, uses the result of the last pass through `MfaFilter` in
+   the session, and allows nothing if it has none and there are rules
+   (`PortalMethodsTest`). So a rule or attribute added later reaches an open portal
+   session at its next pass; the global list applies at once.
 
 ## 6. What the assertion promises
 
@@ -168,6 +179,13 @@ Two consequences: `notifications.enabled` is not optional in production, since t
 notification is the only detection control; and `required` is preferable to
 `opt-in`, because it closes the window at each user's next login instead of leaving
 it open for years.
+
+The same holds for someone added to a group in `methods.restrict`: without a method,
+the password is enough to enrol an allowed one, and with old ones, any of them is
+enough, whatever its strength. That is so whenever the user has no allowed method, not
+only the first time: also after removing the last passkey in the portal, or after a
+helpdesk reset that leaves the old one. Members of critical groups should enrol an
+allowed method before getting the attribute, and remove the old one.
 
 ### 7.3 A stolen trusted-device cookie skips the second factor
 

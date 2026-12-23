@@ -13,6 +13,7 @@ use SimpleSAML\Error;
 use SimpleSAML\Module\admin\Controller\Menu;
 use SimpleSAML\Module\ucomfa\Controller\AdminController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Model\AuditEntry;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\NotifierInterface;
@@ -132,7 +133,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
         $repo->insertWebAuthnCredential($uid, 'cred-' . $uid, '{}', 'key');
         $repo->saveTotp($uid, 'enc-' . $uid);
         $repo->replaceRecoveryCodes($uid, ['h1', 'h2']);
-        $repo->insertTrustedDevice($uid, 'hash-' . $uid, null, null, 4102444800);
+        $repo->insertTrustedDevice($uid, 'hash-' . $uid, null, null, 4102444800, MfaMethod::Totp);
     }
 
 

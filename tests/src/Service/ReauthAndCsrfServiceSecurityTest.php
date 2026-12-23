@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
+use SimpleSAML\Module\ucomfa\AllowedMethods;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\CsrfService;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -27,21 +29,35 @@ final class ReauthAndCsrfServiceSecurityTest extends MfaTestCase
     public function testReauthWindowBoundariesAreInclusiveAndPerUser(): void
     {
         $reauth = $this->createServices()->reauth(Session::getSessionFromRequest());
-        $reauth->markVerified('alice', self::NOW);
+        $reauth->markVerified('alice', MfaMethod::Totp, self::NOW);
 
-        $this->assertTrue($reauth->isRecentlyVerified('alice', self::NOW));
-        $this->assertTrue($reauth->isRecentlyVerified('alice', self::NOW + 600));
-        $this->assertFalse($reauth->isRecentlyVerified('alice', self::NOW + 601));
-        $this->assertFalse($reauth->isRecentlyVerified('bob', self::NOW));
+        $this->assertTrue($reauth->isRecentlyVerified('alice', AllowedMethods::all(), self::NOW));
+        $this->assertTrue($reauth->isRecentlyVerified('alice', AllowedMethods::all(), self::NOW + 600));
+        $this->assertFalse($reauth->isRecentlyVerified('alice', AllowedMethods::all(), self::NOW + 601));
+        $this->assertFalse($reauth->isRecentlyVerified('bob', AllowedMethods::all(), self::NOW));
+    }
+
+
+    public function testReauthIsOnlyValidWhileTheMethodVerifiedIsAllowed(): void
+    {
+        $session = Session::getSessionFromRequest();
+        $reauth = $this->createServices()->reauth($session);
+        $reauth->markVerified('alice', MfaMethod::Totp, self::NOW);
+
+        $this->assertTrue($reauth->isRecentlyVerified('alice', new AllowedMethods(MfaMethod::Totp), self::NOW));
+        $this->assertFalse($reauth->isRecentlyVerified('alice', new AllowedMethods(MfaMethod::Passkey), self::NOW));
+
+        $session->setData('ucomfa:reauth', 'alice', ['verifiedAt' => self::NOW, 'methods' => []]);
+        $this->assertFalse($reauth->isRecentlyVerified('alice', AllowedMethods::all(), self::NOW));
     }
 
 
     public function testReauthRejectsVerificationTimestampsInTheFuture(): void
     {
         $reauth = $this->createServices()->reauth(Session::getSessionFromRequest());
-        $reauth->markVerified('alice', self::NOW + 100);
+        $reauth->markVerified('alice', MfaMethod::Totp, self::NOW + 100);
 
-        $this->assertFalse($reauth->isRecentlyVerified('alice', self::NOW));
+        $this->assertFalse($reauth->isRecentlyVerified('alice', AllowedMethods::all(), self::NOW));
     }
 
 
@@ -50,9 +66,10 @@ final class ReauthAndCsrfServiceSecurityTest extends MfaTestCase
         $session = Session::getSessionFromRequest();
         $reauth = $this->createServices()->reauth($session);
 
-        foreach ([(string) self::NOW, ['verifiedAt' => (string) self::NOW, 'methods' => []]] as $mark) {
+        $stringTime = ['method' => 'totp', 'verifiedAt' => (string) self::NOW, 'methods' => []];
+        foreach ([(string) self::NOW, $stringTime] as $mark) {
             $session->setData('ucomfa:reauth', 'alice', $mark, Session::DATA_TIMEOUT_SESSION_END);
-            $this->assertFalse($reauth->isRecentlyVerified('alice', self::NOW));
+            $this->assertFalse($reauth->isRecentlyVerified('alice', AllowedMethods::all(), self::NOW));
         }
     }
 

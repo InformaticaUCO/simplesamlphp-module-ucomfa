@@ -21,9 +21,10 @@ use SimpleSAML\Module\saml\Error\NoAuthnContext;
 use SimpleSAML\Module\saml\Error\NoPassive;
 use SimpleSAML\Module\ucomfa\Auth\LoginRefusal;
 use SimpleSAML\Module\ucomfa\Auth\Source\Login;
+use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
-use SimpleSAML\Module\ucomfa\Service\SessionMarkService;
 use SimpleSAML\SAML2\Constants;
 use SimpleSAML\Session;
 use SimpleSAML\Utils;
@@ -105,18 +106,33 @@ class MfaFilter extends ProcessingFilter
         $request = $this->requestOverride ?? Request::createFromGlobals();
         $marks->restoreAuthnInstant($state);
 
+        $allowed = $config->methodsForLogin($state);
+
         if (!empty($state[self::STATE_COMPLETED])) {
-            $this->recordPasskeyLogin($state, $config, $marks);
+            $uid = $state[self::STATE_PASSKEY_UID] ?? null;
+            unset($state[self::STATE_PASSKEY_UID]);
+            if (is_string($uid)) {
+                $services->portalMethods($session)->record($state, $uid);
+                if (!$allowed->allows(MfaMethod::Passkey)) {
+                    State::throwException($state, LoginRefusal::onMethodNotAllowed($uid, $state, $config));
+                }
+                self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid, MfaMethod::Passkey));
+            }
             return;
         }
 
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         $uid = $config->extractUid($attributes);
+        if ($uid !== null) {
+            $services->portalMethods($session)->record($state, $uid);
+        }
 
-        if (self::shouldSkipAuthSource($state, $config, $session)) {
+        $skippedSource = self::skippedSource($state, $config, $session);
+        if ($skippedSource !== null) {
             if ($uid !== null) {
+                $method = self::isPasskeySource($skippedSource) ? MfaMethod::Passkey : null;
                 // Behind MultiAuth, the state of the next SP no longer tells which source completed the login
-                self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid));
+                self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid, $method));
             }
             $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
             $state[self::STATE_COMPLETED] = true;
@@ -125,6 +141,14 @@ class MfaFilter extends ProcessingFilter
 
         if ($uid === null) {
             throw new Error\Exception('ucomfa: missing uid attribute "' . $config->uidAttribute . '" in state');
+        }
+
+        // The mark of an external source is still valid
+        if (
+            !$allowed->hasPrimary()
+            && !self::usingDatabase($state, $config, static fn (): bool => $marks->isSatisfiedBy($state, $uid))
+        ) {
+            State::throwException($state, LoginRefusal::onNoMethodLeft($uid, $state, $config));
         }
 
         $hasEnrolled = self::usingDatabase(
@@ -166,6 +190,7 @@ class MfaFilter extends ProcessingFilter
                 static fn (): ?Cookie => $services->trustedDevices->validateAndRotate(
                     $uid,
                     $request,
+                    $allowed,
                     passwordChangedAt: $passwordChangedAt,
                 ),
             );
@@ -216,23 +241,14 @@ class MfaFilter extends ProcessingFilter
 
 
     /**
+     * The source in skip_auth_sources that completed the login, unless it is of Passkeys and they are not allowed.
+     *
      * @param array<mixed> $state
      */
-    private function recordPasskeyLogin(array &$state, MfaConfig $config, SessionMarkService $marks): void
+    private static function skippedSource(array $state, MfaConfig $config, Session $session): ?string
     {
-        $uid = $state[self::STATE_PASSKEY_UID] ?? null;
-        unset($state[self::STATE_PASSKEY_UID]);
-        if (is_string($uid)) {
-            self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid));
-        }
-    }
-
-
-    /**
-     * @param array<mixed> $state
-     */
-    private static function shouldSkipAuthSource(array $state, MfaConfig $config, Session $session): bool
-    {
+        $isAllowed = static fn (string $sourceId): bool => !self::isPasskeySource($sourceId)
+            || $config->methodsForLogin($state)->allows(MfaMethod::Passkey);
         $candidates = [];
 
         if (is_array($state['Source'] ?? null) && is_string($state['Source']['auth'] ?? null)) {
@@ -245,17 +261,33 @@ class MfaFilter extends ProcessingFilter
         foreach ($candidates as $sourceId) {
             if (in_array($sourceId, $config->skipAuthSources, true)) {
                 self::refuseSkippingLogin($sourceId, $session);
-                return true;
+                if ($isAllowed($sourceId)) {
+                    return $sourceId;
+                }
             }
         }
 
         foreach ($config->skipAuthSources as $sourceId) {
-            if (self::isCompletedBy($sourceId, $state)) {
-                return true;
+            if (self::isCompletedBy($sourceId, $state) && $isAllowed($sourceId)) {
+                return $sourceId;
             }
         }
 
-        return false;
+        return null;
+    }
+
+
+    private static function isPasskeySource(string $sourceId): bool
+    {
+        return self::configuredSource($sourceId) instanceof Passkey;
+    }
+
+
+    private static function configuredSource(string $sourceId): ?Source
+    {
+        return Configuration::getOptionalConfig('authsources.php')->hasValue($sourceId)
+            ? Source::getById($sourceId)
+            : null;
     }
 
 
@@ -266,8 +298,7 @@ class MfaFilter extends ProcessingFilter
     {
         if (
             Login::completedSessionOf($sourceId, $session)
-            || (Configuration::getOptionalConfig('authsources.php')->hasValue($sourceId)
-                && Source::getById($sourceId) instanceof Login)
+            || self::configuredSource($sourceId) instanceof Login
         ) {
             throw Login::skipError($sourceId);
         }

@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Auth\Source;
 use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\SAML2\Constants;
@@ -40,7 +41,7 @@ final class MfaFilterLoginTest extends LoginTestCase
     public function testAPasskeyIsRefedsMfaWithoutASecondFactor(): void
     {
         $state = $this->logInWithPasskey($this->start());
-        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
 
         $this->process($state);
 

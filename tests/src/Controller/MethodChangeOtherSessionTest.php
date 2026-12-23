@@ -9,10 +9,12 @@ use OTPHP\TOTP;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -105,7 +107,7 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
     public function testRevokedTrustedDeviceNoLongerSkipsTheSecondFactor(bool $all): void
     {
         $this->seedMethods();
-        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
+        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request(), MfaMethod::Totp);
         $this->assertNotNull($cookie);
         $request = new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);
 
@@ -127,11 +129,12 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
     public function testTrustingOrUsingADeviceKeepsTheMark(): void
     {
         $this->loginRememberingTheLaptop();
-        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
+        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request(), MfaMethod::Totp);
         $this->assertNotNull($cookie);
         $this->services->trustedDevices->validateAndRotate(
             'alice',
             new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]),
+            AllowedMethods::all(),
         );
 
         $this->assertFalse($this->isChallenged($this->laptop));
@@ -179,7 +182,7 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
         $this->useConfig($this->defaultMfaConfig(MfaConfig::MODE_REQUIRED));
         $this->services->repository->saveTotp('alice', 'enc');
 
-        $this->services->loginEnrollment($this->laptop)->complete($this->idpState(), 'alice');
+        $this->services->loginEnrollment($this->laptop)->complete($this->idpState(), 'alice', MfaMethod::Totp, null);
 
         $this->assertMarksHold();
     }
@@ -239,8 +242,8 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
 
     private function verify(Session $session): void
     {
-        $this->services->reauth($session)->markVerified('alice');
-        $this->services->sessionMark($session)->record($this->idpState(), 'alice');
+        $this->services->reauth($session)->markVerified('alice', MfaMethod::Totp);
+        $this->services->sessionMark($session)->record($this->idpState(), 'alice', MfaMethod::Totp);
     }
 
 

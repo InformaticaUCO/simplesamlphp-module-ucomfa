@@ -8,9 +8,11 @@ use OTPHP\TOTP;
 use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -81,9 +83,9 @@ final class FactorChangeReauthTest extends MfaTestCase
     public function testRegisterVerifyWithExistingMethodRequiresRecentReauth(): void
     {
         $this->services->repository->saveTotp('alice', 'enc');
-        $this->services->reauth($this->session)->markVerified('alice');
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp);
         $options = $this->json($this->api->registerOptions($this->apiRequest()));
-        $this->services->reauth($this->session)->markVerified('alice', time() - 601);
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp, time() - 601);
 
         $response = $this->api->registerVerify($this->apiRequest([
             'label' => 'Rogue key',
@@ -142,7 +144,7 @@ final class FactorChangeReauthTest extends MfaTestCase
     {
         $this->services->repository->saveTotp('alice', 'enc');
         $verifiedAt = time() - 500;
-        $this->services->reauth($this->session)->markVerified('alice', $verifiedAt);
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp, $verifiedAt);
 
         $start = $this->json($this->portal->totpSetup($this->totpStart()));
         $this->assertIsString($start['secret'] ?? null);
@@ -162,7 +164,7 @@ final class FactorChangeReauthTest extends MfaTestCase
     {
         $this->services->repository->saveTotp('alice', 'enc');
         $verifiedAt = time() - 500;
-        $this->services->reauth($this->session)->markVerified('alice', $verifiedAt);
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp, $verifiedAt);
 
         $response = $this->registerPasskey();
 
@@ -183,7 +185,7 @@ final class FactorChangeReauthTest extends MfaTestCase
         $this->assertSame('ok', $data['status'] ?? null);
         $this->assertIsString($data['redirectUrl'] ?? null);
         $this->assertStringNotContainsString('recovery-codes', $data['redirectUrl']);
-        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame(['passkey_added'], array_column($this->notifier->sent, 'event'));
     }
 
@@ -196,7 +198,7 @@ final class FactorChangeReauthTest extends MfaTestCase
 
         $this->json($this->portal->totpSetup($this->totpFinish(TOTP::createFromSecret($start['secret'])->now())));
 
-        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame(['totp_enabled'], array_column($this->notifier->sent, 'event'));
     }
 

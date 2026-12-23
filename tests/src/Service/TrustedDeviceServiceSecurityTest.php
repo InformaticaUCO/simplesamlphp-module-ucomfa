@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\TrustedDeviceService;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -29,7 +31,7 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
     public function testIssuedCookieIsHardenedRandomAndExpiresAfterConfiguredDays(): void
     {
         $services = $this->createServices();
-        $cookie = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
+        $cookie = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), MfaMethod::Totp, self::NOW);
 
         $this->assertNotNull($cookie);
         $this->assertSame('SSP_MFA_TRUST', $cookie->getName());
@@ -45,7 +47,7 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
     public function testOnlyTheHashOfTheTokenIsStoredAndBoundToTheUser(): void
     {
         $services = $this->createServices();
-        $cookie = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
+        $cookie = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), MfaMethod::Totp, self::NOW);
         $this->assertNotNull($cookie);
 
         $devices = $services->repository->listActiveTrustedDevices('alice', self::NOW);
@@ -60,29 +62,67 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
     }
 
 
+    public function testADeviceIsOnlyValidWithItsMethodAndAPrimaryOneAllowed(): void
+    {
+        $services = $this->createServices();
+        $services->repository->saveTotp('alice', 'enc');
+        $validate = function (MfaMethod $verified, AllowedMethods $allowed) use ($services): bool {
+            $cookie = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), $verified);
+            $request = new Request(cookies: [(string) $cookie?->getName() => (string) $cookie?->getValue()]);
+
+            return $services->trustedDevices->validateAndRotate('alice', $request, $allowed) !== null;
+        };
+
+        $this->assertTrue($validate(MfaMethod::RecoveryCodes, AllowedMethods::all()));
+        $this->assertTrue($validate(MfaMethod::Totp, new AllowedMethods(MfaMethod::Totp)));
+        $this->assertFalse($validate(MfaMethod::RecoveryCodes, new AllowedMethods(MfaMethod::Totp)));
+        $this->assertFalse($validate(
+            MfaMethod::RecoveryCodes,
+            new AllowedMethods(MfaMethod::Passkey, MfaMethod::RecoveryCodes),
+        ));
+    }
+
+
     public function testDeviceExpiresExactlyAtItsExpiryTimestamp(): void
     {
         $services = $this->createServices();
-        $cookie = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
+        $services->repository->saveTotp('alice', 'enc');
+        $cookie = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), MfaMethod::Totp, self::NOW);
         $this->assertNotNull($cookie);
         $incoming = new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);
         $expiry = self::NOW + (30 * self::DAY);
 
-        $this->assertNull($services->trustedDevices->validateAndRotate('alice', $incoming, $expiry));
-        $this->assertNull($services->trustedDevices->validateAndRotate('alice', $incoming, $expiry + 1));
-        $this->assertNotNull($services->trustedDevices->validateAndRotate('alice', $incoming, $expiry - 1));
+        $this->assertNull($services->trustedDevices->validateAndRotate(
+            'alice',
+            $incoming,
+            AllowedMethods::all(),
+            $expiry,
+        ));
+        $this->assertNull($services->trustedDevices->validateAndRotate(
+            'alice',
+            $incoming,
+            AllowedMethods::all(),
+            $expiry + 1,
+        ));
+        $this->assertNotNull($services->trustedDevices->validateAndRotate(
+            'alice',
+            $incoming,
+            AllowedMethods::all(),
+            $expiry - 1,
+        ));
     }
 
 
     public function testRotationKeepsTheOriginalExpiryAndInvalidatesTheOldToken(): void
     {
         $services = $this->createServices();
-        $first = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
+        $services->repository->saveTotp('alice', 'enc');
+        $first = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), MfaMethod::Totp, self::NOW);
         $this->assertNotNull($first);
         $incoming = new Request(cookies: [$first->getName() => (string) $first->getValue()]);
         $later = self::NOW + (10 * self::DAY);
 
-        $rotated = $services->trustedDevices->validateAndRotate('alice', $incoming, $later);
+        $rotated = $services->trustedDevices->validateAndRotate('alice', $incoming, AllowedMethods::all(), $later);
 
         $this->assertNotNull($rotated);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $rotated->getValue());
@@ -90,7 +130,12 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
         $this->assertTrue($rotated->isHttpOnly());
         $this->assertSame(Cookie::SAMESITE_LAX, $rotated->getSameSite());
         $this->assertCount(1, $services->repository->listActiveTrustedDevices('alice', $later));
-        $this->assertNull($services->trustedDevices->validateAndRotate('alice', $incoming, $later + 1));
+        $this->assertNull($services->trustedDevices->validateAndRotate(
+            'alice',
+            $incoming,
+            AllowedMethods::all(),
+            $later + 1,
+        ));
 
         $expiry = self::NOW + (30 * self::DAY);
         $this->assertCount(1, $services->repository->listActiveTrustedDevices('alice', $expiry - 1));
@@ -104,10 +149,21 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
         date_default_timezone_set('America/New_York');
         try {
             $services = $this->createServices();
-            $first = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
+            $services->repository->saveTotp('alice', 'enc');
+            $first = $services->trustedDevices->issueDeviceCookie(
+                'alice',
+                $this->request(),
+                MfaMethod::Totp,
+                self::NOW,
+            );
             $this->assertNotNull($first);
             $incoming = new Request(cookies: [$first->getName() => (string) $first->getValue()]);
-            $rotated = $services->trustedDevices->validateAndRotate('alice', $incoming, self::NOW + self::DAY);
+            $rotated = $services->trustedDevices->validateAndRotate(
+                'alice',
+                $incoming,
+                AllowedMethods::all(),
+                self::NOW + self::DAY,
+            );
         } finally {
             date_default_timezone_set($timezone);
         }
@@ -119,17 +175,24 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
     public function testMissingEmptyOrUnknownCookieIsRejected(): void
     {
         $services = $this->createServices();
-        $services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
+        $services->trustedDevices->issueDeviceCookie('alice', $this->request(), MfaMethod::Totp, self::NOW);
 
-        $this->assertNull($services->trustedDevices->validateAndRotate('alice', new Request(), self::NOW));
+        $this->assertNull($services->trustedDevices->validateAndRotate(
+            'alice',
+            new Request(),
+            AllowedMethods::all(),
+            self::NOW,
+        ));
         $this->assertNull($services->trustedDevices->validateAndRotate(
             'alice',
             new Request(cookies: ['SSP_MFA_TRUST' => '']),
+            AllowedMethods::all(),
             self::NOW,
         ));
         $this->assertNull($services->trustedDevices->validateAndRotate(
             'alice',
             new Request(cookies: ['SSP_MFA_TRUST' => str_repeat('a', 64)]),
+            AllowedMethods::all(),
             self::NOW,
         ));
     }
@@ -145,14 +208,24 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
         );
         $sspConfig = $this->loadSspConfig();
         $enabled = $this->createServices(sspConfig: $sspConfig);
-        $cookie = $enabled->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
+        $cookie = $enabled->trustedDevices->issueDeviceCookie('alice', $this->request(), MfaMethod::Totp, self::NOW);
         $this->assertNotNull($cookie);
 
         $services = $this->createServices($config, $sspConfig);
-        $this->assertNull($services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW));
+        $this->assertNull($services->trustedDevices->issueDeviceCookie(
+            'alice',
+            $this->request(),
+            MfaMethod::Totp,
+            self::NOW,
+        ));
         $this->assertCount(1, $services->repository->listActiveTrustedDevices('alice', self::NOW));
         $incoming = new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);
-        $this->assertNull($services->trustedDevices->validateAndRotate('alice', $incoming, self::NOW));
+        $this->assertNull($services->trustedDevices->validateAndRotate(
+            'alice',
+            $incoming,
+            AllowedMethods::all(),
+            self::NOW,
+        ));
     }
 
 
@@ -166,7 +239,7 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
             trustedDeviceLifetimeDays: 7,
         );
         $services = $this->createServices($config);
-        $cookie = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), self::NOW);
+        $cookie = $services->trustedDevices->issueDeviceCookie('alice', $this->request(), MfaMethod::Totp, self::NOW);
 
         $this->assertNotNull($cookie);
         $this->assertSame('CUSTOM_TRUST', $cookie->getName());

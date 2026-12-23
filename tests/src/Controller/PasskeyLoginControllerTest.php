@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 use RuntimeException;
 use SimpleSAML\Configuration;
 use SimpleSAML\HTTP\RunnableResponse;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
@@ -99,6 +100,6 @@ final class PasskeyLoginControllerTest extends MfaTestCase
         $this->assertArrayNotHasKey(PasskeyLoginController::STATE_VERIFIED_ATTRS, $capturedState);
         $this->assertArrayNotHasKey(Passkey::AUTHID_KEY, $capturedState);
         $this->assertSame('alice', $capturedState[MfaFilter::STATE_PASSKEY_UID] ?? null);
-        $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice'));
+        $this->assertTrue($services->reauth($session)->isRecentlyVerified('alice', AllowedMethods::all()));
     }
 }

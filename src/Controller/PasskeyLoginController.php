@@ -64,6 +64,8 @@ final class PasskeyLoginController
 
     public function index(Request $request): Response
     {
+        Passkey::checkIsAllowed($this->services->config);
+
         $authStateId = $request->query->get('AuthState');
         if (!is_string($authStateId) || $authStateId === '') {
             throw new Error\BadRequest('Missing AuthState parameter.');

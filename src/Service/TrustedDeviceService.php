@@ -6,7 +6,9 @@ namespace SimpleSAML\Module\ucomfa\Service;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,7 +34,7 @@ final class TrustedDeviceService
     }
 
 
-    public function issueDeviceCookie(string $uid, Request $request, ?int $now = null): ?Cookie
+    public function issueDeviceCookie(string $uid, Request $request, MfaMethod $verified, ?int $now = null): ?Cookie
     {
         if (!$this->config->trustedDeviceEnabled) {
             return null;
@@ -50,6 +52,7 @@ final class TrustedDeviceService
             deviceLabel: $label,
             ipAddress: $request->getClientIp(),
             expiresAtTimestamp: $expiresAt,
+            method: $verified,
             now: $current,
         );
         $this->repository->audit($uid, $uid, 'trusted_device_added', $label, $request->getClientIp(), $current);
@@ -60,11 +63,13 @@ final class TrustedDeviceService
 
     /**
      * Validates the incoming cookie for $uid and rotates the token on success, keeping the original expiry.
-     * A device remembered before $passwordChangedAt is refused.
+     * Refuses a device remembered before $passwordChangedAt or with a method that is not in $allowed, and also any
+     * device if $uid has no Passkey or TOTP in $allowed.
      */
     public function validateAndRotate(
         string $uid,
         Request $request,
+        AllowedMethods $allowed,
         ?int $now = null,
         ?int $passwordChangedAt = null,
     ): ?Cookie {
@@ -81,7 +86,11 @@ final class TrustedDeviceService
         $current = $now ?? time();
         $tokenHash = hash('sha256', $rawCookie);
         $record = $this->repository->findValidTrustedDevice($uid, $tokenHash, $current);
-        if ($record === null) {
+        if (
+            $record === null
+            || !$allowed->allowsValue($record->method)
+            || !$this->repository->hasMethod($uid, $allowed)
+        ) {
             return null;
         }
         if ($passwordChangedAt !== null && $passwordChangedAt > self::timestamp($record->createdAt)) {

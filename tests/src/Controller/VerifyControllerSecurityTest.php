@@ -7,9 +7,11 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 use OTPHP\TOTP;
 use SimpleSAML\Configuration;
 use SimpleSAML\Error\BadRequest;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -90,7 +92,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
 
         $this->assertSame('RESUMED', $resp->getContent());
         $this->assertTrue($this->services->sessionMark($this->session)->isSatisfiedBy($this->state, 'alice'));
-        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame(['mfa_verified'], array_column($this->services->repository->queryAuditLog('alice'), 'action'));
         $this->assertSame('totp', $this->services->repository->queryAuditLog('alice')[0]->reason);
         $this->assertSame([], $this->notifier->sent);
@@ -141,7 +143,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
         $this->assertSame([], $this->resumed);
         $this->assertNull($this->services->repository->getTotp('alice')?->lastTimestep);
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
     }
 
 
@@ -236,7 +238,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
 
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $resp->getStatusCode());
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame([], $this->notifier->sent);
     }
 
@@ -391,7 +393,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
 
     public function testVerifiedSessionResumesWithRefedsMfa(): void
     {
-        $this->services->sessionMark($this->session)->record($this->state, 'alice');
+        $this->services->sessionMark($this->session)->record($this->state, 'alice', MfaMethod::Totp);
         $controller = $this->controller();
 
         $resp = $controller->index(new Request(query: ['StateId' => 'st']));
@@ -403,7 +405,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
 
     public function testNotVerifiedSessionFlagOfAnotherUserDoesNotResume(): void
     {
-        $this->services->sessionMark($this->session)->record($this->state, 'mallory');
+        $this->services->sessionMark($this->session)->record($this->state, 'mallory', MfaMethod::Totp);
         $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', false);
         $controller = $this->controller();
 

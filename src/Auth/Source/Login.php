@@ -13,6 +13,7 @@ use SimpleSAML\Module\core\Auth\Source\AdminPassword;
 use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\SAML2\Constants;
 use SimpleSAML\Session;
 use SimpleSAML\Utils;
@@ -175,7 +176,10 @@ class Login extends Source
     public function passkeySource(array $state): ?Passkey
     {
         // A Passkey could belong to another user
-        return self::forcedUsername($state) === null ? $this->configuredPasskeySource() : null;
+        return self::forcedUsername($state) === null
+            && MfaConfig::fromConfiguration()->methods->global->allows(MfaMethod::Passkey)
+                ? $this->configuredPasskeySource()
+                : null;
     }
 
 

@@ -12,10 +12,12 @@ use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Logger;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\NotifierInterface;
 use SimpleSAML\Session;
@@ -216,7 +218,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
     public function testRegisterOptionsExcludeExistingCredentialsAndBindChallengeToUser(): void
     {
         $this->storeCredential('alice', 'cred-a');
-        $this->services->reauth($this->session)->markVerified('alice');
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp);
 
         $data = $this->data($this->controller->registerOptions($this->request('portal')));
 
@@ -321,7 +323,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
 
 
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $state = State::loadState($stateId, MfaFilter::STAGE_VERIFY);
         $this->assertArrayNotHasKey(MfaFilter::STATE_COMPLETED, $state);
         $this->assertSame([], $this->services->repository->queryAuditLog());
@@ -407,7 +409,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
             }
             $this->assertNull($this->session->getData('ucomfa:webauthn_options', 'reauth:alice'));
         }
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame([], $this->services->repository->queryAuditLog());
     }
 
@@ -418,7 +420,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
             'passkey' => ['ucomfa:Passkey', 'static_users' => []],
         ]), 'authsources.php');
         $this->storeCredential('alice', 'cred-a');
-        $this->services->reauth($this->session)->markVerified('alice');
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp);
         $authState = [Passkey::AUTHID_KEY => 'passkey'];
         $authStateId = State::saveState($authState, Passkey::STAGE_LOGIN);
         Logger::setCaptureLog();
@@ -503,7 +505,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
 
         $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
         $this->assertSame(['error' => 'TOTP is not configured'], $this->data($response));
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
     }
 
 
@@ -518,7 +520,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
 
         $this->assertSame(Response::HTTP_OK, $first->getStatusCode());
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $replay->getStatusCode());
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertNotNull($this->services->repository->getTotp('alice')?->lastTimestep);
         $entries = $this->services->repository->queryAuditLog();
         // The replay is a failure, audited since A3
@@ -560,7 +562,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
         ));
 
         $this->assertSame(Response::HTTP_TOO_MANY_REQUESTS, $bad()->getStatusCode());
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
     }
 
 

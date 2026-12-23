@@ -1,3 +1,4 @@
+const { createHmac } = require('node:crypto');
 const { expect } = require('@playwright/test');
 
 const portal = '/simplesaml/module.php/ucomfa/';
@@ -33,10 +34,10 @@ async function addAuthenticator(page) {
   return { touch: () => presence(true), release: () => presence(false) };
 }
 
-async function openPortalWithPassword(page) {
+async function openPortalWithPassword(page, username = 'employee', password = 'employeepass') {
   await page.goto(portal);
-  await page.getByLabel('Username').fill('employee');
-  await page.getByLabel('Password').fill('employeepass');
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Login' }).click();
 }
 
@@ -61,6 +62,20 @@ async function enrollPasskey(page) {
   return authenticator;
 }
 
+/** The code of an authenticator app; `ahead` skips time steps, since each one is accepted only once. */
+function totpCode(secret, ahead = 0) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = [...secret].map((char) => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + ahead));
+  const hash = createHmac('sha1', key).update(step).digest();
+  const number = hash.readUInt32BE(hash[19] & 15) & 0x7fffffff;
+
+  return String(number % 1000000).padStart(6, '0');
+}
+
 module.exports = {
   portal, resetMfa, addAuthenticator, openPortalWithPassword, expectPortal, codesDialog, enrollPasskey,
+  totpCode,
 };

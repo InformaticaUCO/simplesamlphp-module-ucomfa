@@ -100,6 +100,29 @@ final class ConcurrencyTest extends MfaTestCase
     }
 
 
+    public function testTheFirstRequestsAfterAnUpgradeMigrateAtTheSameTime(): void
+    {
+        for ($round = 0; $round < 3; $round++) {
+            $this->prefix = 't' . bin2hex(random_bytes(4)) . '_';
+            $db = Database::getInstance(self::configuration($this->dsn, $this->prefix));
+            self::createVersion1($db);
+            $devices = $db->applyPrefix('mfa_trusted_devices');
+            $db->write(
+                "INSERT INTO {$devices} (uid, token_hash, device_label, expires_at, created_at)"
+                . " VALUES ('alice', 'hash', 'Firefox on Linux', '2100-01-01 00:00:00', '2026-01-01 00:00:00')",
+            );
+
+            $this->assertSame(array_fill(0, self::REQUESTS, 'ok'), $this->inParallel('migrate'));
+
+            $table = $db->applyPrefix('mfa_schema_version');
+            $versions = $db->readPrimary("SELECT version FROM {$table}")->fetchAll(PDO::FETCH_COLUMN);
+            $this->assertSame([SchemaMigrator::VERSION], array_map('intval', $versions));
+            $rows = $db->readPrimary("SELECT uid, device_label, method FROM {$devices}")->fetchAll(PDO::FETCH_ASSOC);
+            $this->assertSame([['uid' => 'alice', 'device_label' => 'Firefox on Linux', 'method' => null]], $rows);
+        }
+    }
+
+
     public function testARecoveryCodeIsAcceptedOnlyOnce(): void
     {
         $services = $this->createServices(sspConfig: self::configuration($this->dsn, $this->prefix));
@@ -111,6 +134,15 @@ final class ConcurrencyTest extends MfaTestCase
                 array_count_values($this->inParallel('recover', $code)),
             );
         }
+    }
+
+
+    private static function createVersion1(Database $db): void
+    {
+        foreach (SchemaMigrator::statementsForDriver($db->getDriver(), $db->applyPrefix(...)) as $sql) {
+            $db->write($sql);
+        }
+        $db->write('INSERT INTO ' . $db->applyPrefix('mfa_schema_version') . ' (version) VALUES (1)');
     }
 
 

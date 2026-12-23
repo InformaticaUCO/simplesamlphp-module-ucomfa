@@ -13,3 +13,8 @@ if (!isset($config['authproc.idp']) || !is_array($config['authproc.idp'])) {
 $config['authproc.idp'][80] = [
     'class' => 'ucomfa:MfaFilter',
 ];
+// The portal must apply methods.restrict without getting the attribute
+$config['authproc.idp'][90] = [
+    'class' => 'core:PHP',
+    'code' => 'unset($attributes["mfaGroup"]);',
+];

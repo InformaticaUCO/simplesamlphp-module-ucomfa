@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Auth\Process;
 
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\SentCookies;
@@ -66,7 +67,7 @@ final class MfaFilterCookieTest extends MfaTestCase
         $https = ['HTTPS' => 'on'];
         $services = $this->createServices();
         $services->repository->saveTotp('alice', 'enc');
-        $cookie = $services->trustedDevices->issueDeviceCookie('alice', new Request(server: $https));
+        $cookie = $services->trustedDevices->issueDeviceCookie('alice', new Request(server: $https), MfaMethod::Totp);
         $this->assertNotNull($cookie);
         $value = (string) $cookie->getValue();
         $cfg = [];

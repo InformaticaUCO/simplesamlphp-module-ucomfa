@@ -15,6 +15,7 @@ final readonly class TrustedDevice
         public ?string $ipAddress,
         public string $expiresAt,
         public string $createdAt,
+        public ?string $method,
     ) {
     }
 }

@@ -11,6 +11,7 @@ use SimpleSAML\Auth\ProcessingChain;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Module;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Source\Login;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
@@ -169,7 +170,7 @@ final class PasskeyAuthprocLoginTest extends MfaTestCase
         $this->assertArrayNotHasKey(PasskeyLoginController::STATE_VERIFIED_UID, $state);
         $this->assertArrayNotHasKey(PasskeyLoginController::STATE_VERIFIED_ATTRS, $state);
         $this->assertSame([], $state['Attributes'] ?? null);
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame(400, $this->verify($stateId)->getStatusCode(), 'The challenge was used twice');
     }
 

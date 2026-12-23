@@ -12,9 +12,11 @@ use SimpleSAML\Database;
 use SimpleSAML\Error\BadRequest;
 use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Error\NotFound;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\SelfRecoveryController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -67,7 +69,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         $services = $this->services();
         $this->enrollAll($services);
         $this->session->setData(MfaFilter::SESSION_MFA_TYPE, 'alice', true);
-        $services->reauth($this->session)->markVerified('alice');
+        $services->reauth($this->session)->markVerified('alice', MfaMethod::Totp);
         $controller = $this->controller($services);
 
         $resp = $controller->index($this->post($services));
@@ -78,7 +80,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         $this->assertSame(0, $services->repository->countRecoveryCodes('alice'));
         $this->assertSame([], $services->repository->listActiveTrustedDevices('alice'));
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertFalse($services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame(
             ['self_recovery'],
             array_column($services->repository->queryAuditLog('alice'), 'action'),
@@ -500,7 +502,15 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
         $services->repository->saveTotp('alice', 'enc');
         $services->repository->insertWebAuthnCredential('alice', 'cred', '{}', 'Key');
         $services->recoveryCodes->generateForUser('alice');
-        $services->repository->insertTrustedDevice('alice', 'hash', null, null, 4102444800, 1700000000);
+        $services->repository->insertTrustedDevice(
+            'alice',
+            'hash',
+            null,
+            null,
+            4102444800,
+            MfaMethod::Totp,
+            1700000000,
+        );
     }
 
 

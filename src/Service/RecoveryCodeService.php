@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Service;
 
+use SimpleSAML\Module\ucomfa\AllowedMethods;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
@@ -57,11 +59,11 @@ final class RecoveryCodeService
     /**
      * Ensures the user has recovery codes when enrolling their first MFA method.
      *
-     * @return list<string>|null Newly generated codes if none existed, or null if already present.
+     * @return list<string>|null Newly generated codes, or null if there were some already or they are not in $allowed.
      */
-    public function ensureOnFirstMethod(string $uid, ?int $now = null): ?array
+    public function ensureOnFirstMethod(string $uid, AllowedMethods $allowed, ?int $now = null): ?array
     {
-        if ($this->repository->countRecoveryCodes($uid) > 0) {
+        if (!$allowed->allows(MfaMethod::RecoveryCodes) || $this->repository->countRecoveryCodes($uid) > 0) {
             return null;
         }
 

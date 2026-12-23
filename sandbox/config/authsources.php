@@ -34,6 +34,15 @@ $config['example-userpass']['users']['hostile:hostilepass'] = [
     'displayName' => [$hostile],
 ];
 
+// For tests/e2e/methods.spec.js: the same user before and after joining a group that must use Passkeys
+foreach (['changer' => [], 'changer-restricted' => ['mfaGroup' => ['passkey-only']]] as $username => $group) {
+    $config['example-userpass']['users'][$username . ':changerpass'] = $group + [
+        'uid' => ['changer'],
+        'mail' => ['changer@example.org'],
+        'displayName' => ['Changer User'],
+    ];
+}
+
 $config['login'] = [
     'ucomfa:Login',
     'password_source' => 'example-userpass',

@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Auth\Process;
 
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -134,7 +135,7 @@ final class MfaFilterTest extends MfaTestCase
         $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $skipState['saml:AuthnContextClassRef']);
 
         // 2. Trusted device cookie
-        $cookie = $services->trustedDevices->issueDeviceCookie('alice', new Request());
+        $cookie = $services->trustedDevices->issueDeviceCookie('alice', new Request(), MfaMethod::Totp);
         self::assertNotNull($cookie);
         $trustedReq = new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);
         $filter->setTestDoubles(

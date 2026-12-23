@@ -14,6 +14,11 @@ $config = [
         'required_attributes' => [],
         'honor_refeds_mfa' => true,
     ],
+    'methods' => [
+        'restrict' => [
+            ['attributes' => ['mfaGroup' => ['passkey-only']], 'allowed' => ['passkey']],
+        ],
+    ],
     'encryption_key' => (string) (getenv('MFA_ENCRYPTION_KEY') ?: ''),
     'skip_auth_sources' => ['passkey'],
     'trusted_device' => [

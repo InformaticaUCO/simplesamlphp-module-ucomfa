@@ -2,7 +2,7 @@
 <?php
 
 /**
- * Creates or upgrades the ucomfa tables, so that the account of SimpleSAMLphp needs no CREATE.
+ * Creates or upgrades the ucomfa tables, so that the account of SimpleSAMLphp needs no CREATE or ALTER.
  *
  * Usage: bin/migrate.php [--username=ADMIN]   (password in UCOMFA_DB_PASSWORD, or asked for)
  */
