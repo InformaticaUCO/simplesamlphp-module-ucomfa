@@ -10,11 +10,13 @@ use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Error\ConfigurationError;
+use SimpleSAML\Module\saml\Error as SamlError;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\SAML2\Constants;
 use SimpleSAML\Session;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -64,6 +66,8 @@ final class DatabaseFailureTest extends MfaTestCase
             'TOTP unreadable' => ['nothing', 'DROP TABLE mfa_totp'],
             'trusted devices unreadable, with a mark' => ['mark', 'DROP TABLE mfa_trusted_devices'],
             'trusted devices unreadable, with the cookie' => ['cookie', 'DROP TABLE mfa_trusted_devices'],
+            'mark of a skipped source not written' => ['skipped source', 'DROP TABLE mfa_webauthn_credentials'],
+            'mark of a passkey login not written' => ['passkey login', 'DROP TABLE mfa_webauthn_credentials'],
             'token not rotated' => ['cookie', self::failing('UPDATE', 'mfa_trusted_devices')],
             'read-only, without the schema' => ['nothing', 'DROP TABLE mfa_schema_version', 'PRAGMA query_only = ON'],
         ];
@@ -75,7 +79,12 @@ final class DatabaseFailureTest extends MfaTestCase
     {
         $login = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH]];
         $request = new Request();
-        if ($shortcut === 'mark') {
+        if ($shortcut === 'skipped source') {
+            $login['Source'] = ['auth' => 'eid-cert'];
+            $this->loginSession($this->session, 'eid-cert');
+        } elseif ($shortcut === 'passkey login') {
+            $login += [MfaFilter::STATE_COMPLETED => true, MfaFilter::STATE_PASSKEY_UID => 'alice'];
+        } elseif ($shortcut === 'mark') {
             $this->services->sessionMark($this->session)->record($login, 'alice');
         } elseif ($shortcut === 'cookie') {
             $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', $request);
@@ -96,10 +105,36 @@ final class DatabaseFailureTest extends MfaTestCase
                 $error = $e;
             }
 
-            $this->assertNotNull($error, $mode);
-            $this->assertArrayNotHasKey(MfaFilter::STATE_COMPLETED, $state, $mode);
+            $this->assertInstanceOf(SamlError::class, $error, $mode);
+            $this->assertSame(Constants::STATUS_AUTHN_FAILED, $error->getSubStatus(), $mode);
+            $this->assertNull($error->getPrevious(), $mode);
             $this->assertArrayNotHasKey('saml:AuthnContextClassRef', $state, $mode);
+            if ($shortcut !== 'passkey login') {
+                $this->assertArrayNotHasKey(MfaFilter::STATE_COMPLETED, $state, $mode);
+            }
         }
+    }
+
+
+    /** The migration creates the tables of the rate limiter through a connection of their libraries. */
+    public function testTheFilterRefusesTheLoginIfTheConnectionOfTheMigrationFails(): void
+    {
+        $this->breakDatabase('DROP TABLE mfa_schema_version', 'DROP TABLE mfa_rate_limit_cache');
+        $unreachable = Configuration::loadFromArray([
+            'database.dsn' => self::UNREACHABLE_DSN,
+        ] + $this->sspConfig->toArray());
+        $config = [];
+        $filter = new MfaFilter($config, null);
+        $filter->setTestDoubles(new MfaServiceFactory(
+            $this->defaultMfaConfig(),
+            Database::getInstance($this->sspConfig),
+            sspConfig: $unreachable,
+        ), $this->session, new Request(), static fn () => null);
+        $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH]];
+
+        $this->expectException(SamlError::class);
+        $this->expectExceptionMessage('AuthnFailed');
+        $filter->process($state);
     }
 
 
@@ -125,9 +160,8 @@ final class DatabaseFailureTest extends MfaTestCase
         $this->breakDatabase(...$failure);
         $code = TOTP::createFromSecret($this->secret)->now();
 
-        foreach (['verify', 'reauth'] as $endpoint) {
-            $this->assertInstanceOf(Throwable::class, $this->submit($endpoint, $code), $endpoint);
-        }
+        $this->assertInstanceOf(SamlError::class, $this->submit('verify', $code));
+        $this->assertInstanceOf(Throwable::class, $this->submit('reauth', $code));
         $this->assertNothingVerified();
     }
 
@@ -174,13 +208,6 @@ final class DatabaseFailureTest extends MfaTestCase
     private static function configWithKey(string $key): MfaConfig
     {
         return new MfaConfig(rpId: 'localhost', allowedOrigins: ['http://localhost'], encryptionKey: $key);
-    }
-
-
-    private static function failing(string $operation, string $table): string
-    {
-        return "CREATE TRIGGER fail_{$operation}_{$table} BEFORE {$operation} ON {$table}"
-            . " BEGIN SELECT RAISE(ABORT, 'disk full'); END";
     }
 
 
@@ -233,7 +260,7 @@ final class DatabaseFailureTest extends MfaTestCase
             'csrf_token' => $this->services->csrf($this->session)->token('verify'),
             'method' => 'totp',
             'code' => $code,
-        ]));
+        ]))->sendContent();
     }
 
 

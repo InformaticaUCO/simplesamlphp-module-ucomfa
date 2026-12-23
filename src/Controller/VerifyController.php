@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Controller;
 
+use Exception;
 use SimpleSAML\Auth\ProcessingChain;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
@@ -12,12 +13,12 @@ use SimpleSAML\HTTP\RunnableResponse;
 use SimpleSAML\Locale\Translate;
 use SimpleSAML\Module;
 use SimpleSAML\Module\saml\Error as SamlError;
+use SimpleSAML\Module\ucomfa\Auth\LoginRefusal;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\CsrfService;
 use SimpleSAML\Module\ucomfa\Service\LoginEnrollmentService;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
-use SimpleSAML\SAML2\Constants;
 use SimpleSAML\Session;
 use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -41,6 +42,9 @@ final class VerifyController
 
     private Configuration $sspConfig;
 
+    private readonly ?MfaServiceFactory $injectedServices;
+
+    /** Set by index(): building them needs the database. */
     private MfaServiceFactory $services;
 
     private Session $session;
@@ -64,7 +68,7 @@ final class VerifyController
         ?callable $resumeHandler = null,
     ) {
         $this->sspConfig = $sspConfig ?? Configuration::getInstance();
-        $this->services = $services ?? new MfaServiceFactory();
+        $this->injectedServices = $services;
         $this->session = $session ?? Session::getSessionFromRequest();
         $this->stateLoader = $stateLoader ?? static function (string $stateId): array {
             /** @var array<string, mixed> $loaded */
@@ -81,6 +85,23 @@ final class VerifyController
     {
         $stateId = $this->extractStateId($request);
         $state = ($this->stateLoader)($stateId);
+        $config = $this->injectedServices->config ?? MfaConfig::fromConfiguration();
+        try {
+            $this->services = $this->injectedServices ?? new MfaServiceFactory($config);
+
+            return $this->challenge($request, $stateId, $state);
+        } catch (Exception $e) {
+            return $this->refuse($state, LoginRefusal::onDatabaseFailure($e, $state, $config) ?? throw $e);
+        }
+    }
+
+
+    /**
+     * @param array<string, mixed> $state
+     */
+    private function challenge(Request $request, string $stateId, array $state): Response
+    {
+        $config = $this->services->config;
         $marks = $this->services->sessionMark($this->session);
 
         $completed = !empty($state[MfaFilter::STATE_COMPLETED]);
@@ -89,7 +110,6 @@ final class VerifyController
             throw new Error\NoState();
         }
 
-        $config = $this->services->config;
         $attributes = is_array($state['Attributes'] ?? null) ? $state['Attributes'] : [];
         $uid = $config->extractUid($attributes);
         if ($uid === null) {
@@ -105,7 +125,11 @@ final class VerifyController
             && ($request->request->all()['method'] ?? null) === 'cancel'
             && $this->services->csrf($this->session)->isValidRequest($request, self::CSRF_SCOPE)
         ) {
-            return $this->cancel($state);
+            return $this->refuse($state, LoginRefusal::error(
+                $state,
+                $config,
+                'The user did not complete the second factor',
+            ));
         }
 
         $mail = $config->extractFirstAttribute($attributes, $config->mailAttribute) ?? '';
@@ -349,13 +373,9 @@ final class VerifyController
      *
      * @param array<string, mixed> $state
      */
-    private function cancel(array $state): Response
+    private function refuse(array $state, SamlError $error): Response
     {
         State::deleteState($state);
-        $subStatus = MfaFilter::isRefedsMfaRequested($state, $this->services->config)
-            ? Constants::STATUS_NO_AUTHN_CONTEXT
-            : Constants::STATUS_AUTHN_FAILED;
-        $error = new SamlError(Constants::STATUS_RESPONDER, $subStatus, 'The user did not complete the second factor');
 
         return new RunnableResponse([State::class, 'throwException'], [$state, $error]);
     }

@@ -8,6 +8,7 @@ use Locale;
 use ReflectionProperty;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
+use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
@@ -18,6 +19,7 @@ use Symfony\Component\PasswordHasher\Hasher\NativePasswordHasher;
 use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 use function dirname;
+use function implode;
 use function sys_get_temp_dir;
 use function tempnam;
 use function time;
@@ -32,6 +34,8 @@ abstract class MfaTestCase extends ClearStateTestCase
     protected const string ENCRYPTION_KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 
     protected const string IDP_AUTH = 'idp-userpass';
+
+    protected const string UNREACHABLE_DSN = 'sqlite:' . __DIR__ . '/missing-folder/mfa.sqlite';
 
     protected const string HOSTED_IDP = 'http://localhost/simplesaml/idp';
 
@@ -193,5 +197,31 @@ abstract class MfaTestCase extends ClearStateTestCase
             adminAllowedEntitlements: ['urn:mace:example.org:mfa:admin'],
             selfRecoveryLabels: $selfRecoveryLabels,
         );
+    }
+
+
+    /**
+     * @param callable(): void $run
+     */
+    protected function captureLog(callable $run): string
+    {
+        Logger::setCaptureLog();
+        Logger::clearCapturedLog();
+        try {
+            $run();
+
+            return implode("\n", Logger::getCapturedLog());
+        } finally {
+            Logger::setCaptureLog(false);
+            Logger::clearCapturedLog();
+        }
+    }
+
+
+    /** SQL (SQLite) that makes every $operation on $table fail from now on. */
+    protected static function failing(string $operation, string $table): string
+    {
+        return "CREATE TRIGGER fail_{$operation}_{$table} BEFORE {$operation} ON {$table}"
+            . " BEGIN SELECT RAISE(ABORT, 'disk full'); END";
     }
 }

@@ -18,7 +18,6 @@ use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\Support\SamlMessageSent;
 
 use function base64_decode;
-use function base64_encode;
 use function is_string;
 
 /**
@@ -36,16 +35,13 @@ abstract class SamlResponseTestCase extends MfaTestCase
         parent::setUp();
         // SSP caches which modules are enabled, and this test enables more than the others
         Module::$module_info = [];
-        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+        $this->loadSspConfig();
+        $this->configureSsp([
             'enable.saml20-idp' => true,
             'module.enable' => ['exampleauth' => true, 'saml' => true, 'ucomfa' => true],
             'authproc.idp' => [80 => ['class' => 'ucomfa:MfaFilter']],
-        ] + $this->loadSspConfig()->toArray(), '[ARRAY]', 'simplesaml'), 'config.php');
-        Configuration::setPreLoadedConfig(Configuration::loadFromArray([
-            'rp_id' => 'localhost',
-            'allowed_origins' => ['http://localhost'],
-            'encryption_key' => base64_encode('0123456789abcdef0123456789abcdef'),
-        ]), 'module_ucomfa.php');
+        ]);
+        $this->configureModule();
         $this->configurePortalAuthSource();
         ContainerSingleton::setContainer(new class extends MockContainer {
             /** @param array<mixed> $data */
@@ -68,6 +64,39 @@ abstract class SamlResponseTestCase extends MfaTestCase
         ContainerSingleton::setContainer(ContainerSingleton::initSspContainer());
         Module::$module_info = [];
         parent::tearDown();
+    }
+
+
+    /**
+     * @param array<string, mixed> $extra
+     */
+    protected function configureModule(array $extra = []): void
+    {
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray($extra + [
+            'rp_id' => 'localhost',
+            'allowed_origins' => ['http://localhost'],
+            'encryption_key' => self::ENCRYPTION_KEY,
+        ]), 'module_ucomfa.php');
+    }
+
+
+    /** From here on, the module cannot connect to its database. */
+    protected function takeDatabaseDown(): void
+    {
+        $this->configureSsp(['database.dsn' => self::UNREACHABLE_DSN]);
+    }
+
+
+    /**
+     * @param array<string, mixed> $changes
+     */
+    protected function configureSsp(array $changes): void
+    {
+        Configuration::setPreLoadedConfig(Configuration::loadFromArray(
+            $changes + Configuration::getInstance()->toArray(),
+            '[ARRAY]',
+            'simplesaml',
+        ), 'config.php');
     }
 
 
@@ -120,5 +149,24 @@ abstract class SamlResponseTestCase extends MfaTestCase
         }
 
         return null;
+    }
+
+
+    /**
+     * @phpstan-assert !null $response
+     */
+    protected function assertError(string $subStatus, ?DOMXPath $response): void
+    {
+        $this->assertNotNull($response, 'The SP got no answer.');
+        $this->assertSame(
+            Constants::STATUS_RESPONDER,
+            $response->evaluate('string(/samlp:Response/samlp:Status/samlp:StatusCode/@Value)'),
+        );
+        $this->assertSame(
+            $subStatus,
+            $response->evaluate('string(/samlp:Response/samlp:Status/samlp:StatusCode/samlp:StatusCode/@Value)'),
+        );
+        $this->assertSame('_request', $response->evaluate('string(/samlp:Response/@InResponseTo)'));
+        $this->assertSame(0.0, $response->evaluate('count(//saml:Assertion)'));
     }
 }

@@ -201,6 +201,7 @@ Listing an AuthSource means that it is two factors by itself (e.g. a smart card 
 - The profile is not met with `honor_refeds_mfa = false`, which ignores these requests, nor with a single-factor AuthSource in `skip_auth_sources`: the module asserts `https://refeds.org/profile/mfa` for the sources listed there without checking anything.
 - A request with `IsPassive` that needs the second factor, or enrolling one, is answered with a `NoPassive` error; a trusted device or an MFA already verified in the session still work.
 - A user who cannot pass the second factor can cancel: the SP gets `NoAuthnContext` if it requested the profile, `AuthnFailed` otherwise.
+- If the module's database fails, `ucomfa:MfaFilter` and `/verify` refuse the login for everyone, also users without MFA, and the SP gets the same errors. The cause is only in the SimpleSAMLphp log: `ucomfa: login refused, the database is unavailable`.
 
 ### Delegated Helpdesk Panel with MFA
 

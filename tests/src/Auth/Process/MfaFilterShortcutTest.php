@@ -8,7 +8,6 @@ use ArrayObject;
 use OTPHP\TOTP;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Configuration;
-use SimpleSAML\Logger;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -20,7 +19,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 use function base64_encode;
 use function count;
-use function implode;
 use function time;
 
 /** What the trusted-device cookie and the session mark, which only skip the second factor, may not do. */
@@ -388,23 +386,5 @@ final class MfaFilterShortcutTest extends MfaTestCase
             'code' => TOTP::createFromSecret($this->secret)->now(),
         ]));
         $this->assertSame('RESUMED', $response->getContent());
-    }
-
-
-    /**
-     * @param callable(): void $run
-     */
-    private function captureLog(callable $run): string
-    {
-        Logger::setCaptureLog();
-        Logger::clearCapturedLog();
-        try {
-            $run();
-
-            return implode("\n", Logger::getCapturedLog());
-        } finally {
-            Logger::setCaptureLog(false);
-            Logger::clearCapturedLog();
-        }
     }
 }
