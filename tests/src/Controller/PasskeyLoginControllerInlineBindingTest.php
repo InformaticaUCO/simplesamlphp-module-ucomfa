@@ -100,6 +100,7 @@ final class PasskeyLoginControllerInlineBindingTest extends MfaTestCase
         $mfaConfig = MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'rp_id' => 'localhost',
             'allowed_origins' => ['http://localhost'],
+            'encryption_key' => self::ENCRYPTION_KEY,
             'inline_passkey_sources' => $inline,
         ]));
 

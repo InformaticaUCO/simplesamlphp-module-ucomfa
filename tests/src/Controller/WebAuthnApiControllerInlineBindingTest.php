@@ -75,6 +75,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
         $mfaConfig = MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'rp_id' => 'localhost',
             'allowed_origins' => ['http://localhost'],
+            'encryption_key' => self::ENCRYPTION_KEY,
             'inline_passkey_sources' => ['userpass' => 'bound', 'admin' => 'bound'],
         ]));
         $this->services = $this->createServices($mfaConfig, $this->sspConfig);
@@ -193,6 +194,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
             $this->services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
                 'rp_id' => 'localhost',
                 'allowed_origins' => ['http://localhost'],
+                'encryption_key' => self::ENCRYPTION_KEY,
                 'inline_passkey_sources' => $inline,
             ])), $this->sspConfig);
             $this->controller = new WebAuthnApiController($this->services, $this->session);

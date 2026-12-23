@@ -236,6 +236,7 @@ final class WebAuthnApiControllerTest extends MfaTestCase
         $services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'rp_id' => 'localhost',
             'allowed_origins' => ['http://localhost'],
+            'encryption_key' => self::ENCRYPTION_KEY,
             'inline_passkey_sources' => ['userpass' => 'passkey'],
         ])), $sspConfig);
         $session = Session::getSessionFromRequest();

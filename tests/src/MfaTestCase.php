@@ -14,7 +14,6 @@ use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\Support\NullLoggingHandler;
 use SimpleSAML\TestUtils\ClearStateTestCase;
 
-use function base64_encode;
 use function dirname;
 use function sys_get_temp_dir;
 use function tempnam;
@@ -26,6 +25,9 @@ use function unlink;
  */
 abstract class MfaTestCase extends ClearStateTestCase
 {
+    /** base64 of 0123456789abcdef0123456789abcdef */
+    protected const string ENCRYPTION_KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
+
     protected const string IDP_AUTH = 'idp-userpass';
 
     protected const string HOSTED_IDP = 'http://localhost/simplesaml/idp';
@@ -165,7 +167,7 @@ abstract class MfaTestCase extends ClearStateTestCase
             enforcementMode: $enforcementMode,
             requiredAttributes: $requiredAttributes,
             honorRefedsMfa: $honorRefedsMfa,
-            encryptionKey: base64_encode('0123456789abcdef0123456789abcdef'),
+            encryptionKey: self::ENCRYPTION_KEY,
             skipAuthSources: ['passkey', 'eid-cert'],
             trustedDeviceEnabled: true,
             trustedDeviceCookieName: 'SSP_MFA_TRUST',

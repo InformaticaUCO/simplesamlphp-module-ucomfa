@@ -15,7 +15,12 @@ require_once dirname(__DIR__, 3) . '/vendor/autoload.php';
 
 $config = ConcurrencyTest::configuration((string) getenv('UCOMFA_TEST_DSN'), (string) getenv('PREFIX'));
 $db = Database::getInstance($config);
-$services = new MfaServiceFactory(new MfaConfig(rpId: 'localhost', allowedOrigins: ['http://localhost']), $db, sspConfig: $config);
+$mfaConfig = new MfaConfig(
+    rpId: 'localhost',
+    allowedOrigins: ['http://localhost'],
+    encryptionKey: base64_encode(str_repeat('k', 32)),
+);
+$services = new MfaServiceFactory($mfaConfig, $db, sspConfig: $config);
 
 $wait = (float) getenv('START') - microtime(true);
 if ($wait > 0) {

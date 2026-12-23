@@ -57,6 +57,7 @@ final class StateStageTest extends MfaTestCase
         $this->services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'rp_id' => 'localhost',
             'allowed_origins' => ['http://localhost'],
+            'encryption_key' => self::ENCRYPTION_KEY,
             'enforcement' => ['mode' => 'required'],
             'self_recovery' => ['enabled' => true, 'auth_sources' => ['eid', 'eid2']],
             'inline_passkey_sources' => ['userpass' => 'passkey'],

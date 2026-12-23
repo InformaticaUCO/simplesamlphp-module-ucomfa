@@ -69,6 +69,7 @@ final class MfaServiceFactorySecurityTest extends MfaTestCase
         return new MfaConfig(
             rpId: 'localhost',
             allowedOrigins: ['http://localhost'],
+            encryptionKey: self::ENCRYPTION_KEY,
             notificationsEnabled: $notificationsEnabled,
             notificationsFrom: 'invalid',
         );

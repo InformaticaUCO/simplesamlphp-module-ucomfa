@@ -45,7 +45,7 @@ $config = [
     ],
 
     // 32-byte key (base64-encoded, optional 'base64:' prefix, or 64 hex chars) that encrypts the TOTP secrets.
-    // Recommended: set via MFA_ENCRYPTION_KEY environment variable.
+    // Required. Recommended: set via MFA_ENCRYPTION_KEY environment variable.
     'encryption_key' => (string) (getenv('MFA_ENCRYPTION_KEY') ?: ''),
 
     // AuthSources that are two factors by themselves and bypass MfaFilter. Behind MultiAuth, list the source

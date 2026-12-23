@@ -195,6 +195,7 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
         $this->useConfig(new MfaConfig(
             rpId: 'localhost',
             allowedOrigins: ['http://localhost'],
+            encryptionKey: self::ENCRYPTION_KEY,
             enforcementMode: MfaConfig::MODE_REQUIRED,
         ));
 

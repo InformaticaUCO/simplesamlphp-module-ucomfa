@@ -34,6 +34,7 @@ final class PasskeySessionMarkTest extends MfaTestCase
         $config = MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'rp_id' => 'localhost',
             'allowed_origins' => ['http://localhost'],
+            'encryption_key' => self::ENCRYPTION_KEY,
             'session_mfa_lifetime' => 60,
         ]));
         $this->services = $this->createServices($config);
