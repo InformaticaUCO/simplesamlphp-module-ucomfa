@@ -9,6 +9,7 @@ use OTPHP\TOTP;
 use ReflectionClass;
 use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
+use SimpleSAML\Error\NoState;
 use SimpleSAML\IdP;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
@@ -360,6 +361,38 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     }
 
 
+    public function testSection426AUserWhoCannotPassMfaCanReturnToTheService(): void
+    {
+        $this->assertChallenged($this->request([self::MFA]));
+        $this->assertStringContainsString('value="cancel"', $this->page());
+        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->cancel());
+
+        $this->enrollTotp();
+        $this->assertChallenged($this->request([self::MFA]));
+        for ($i = 0; $i < 6; $i++) {
+            $this->assertNull($this->totp('000000'));
+        }
+        $this->assertStringContainsString('value="cancel"', $this->page());
+        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->cancel());
+
+        // The SP did not request the profile, so its error does not apply
+        $this->assertChallenged($this->request([]));
+        $this->assertError(Constants::STATUS_AUTHN_FAILED, $this->cancel());
+    }
+
+
+    public function testACancelledLoginCannotBeResumed(): void
+    {
+        $secret = $this->enrollTotp();
+        $this->assertChallenged($this->request([self::MFA]));
+        $this->assertNull($this->cancel('forged'));
+        $this->assertNotNull($this->cancel());
+
+        $this->expectException(NoState::class);
+        $this->totp($this->code($secret));
+    }
+
+
     #[Clause('4.3', 'SAML binding', 'Met: `AuthnContextClassRef`, `AuthnInstant` and second-level `NoAuthnContext`.')]
     public function testSection43TheSamlBindingIsUsed(): void
     {
@@ -420,6 +453,28 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
                 'method' => 'totp',
                 'code' => $code,
             ]));
+        });
+    }
+
+
+    private function page(): string
+    {
+        $page = $this->verify()->index(new Request(query: ['StateId' => $this->challenge]));
+        $this->assertInstanceOf(Template::class, $page);
+
+        return $page->getContents();
+    }
+
+
+    /** Gives up on the challenge: the SAML response, or null if the user stays on the page. */
+    private function cancel(?string $csrfToken = null): ?DOMXPath
+    {
+        return $this->sentBy(function () use ($csrfToken): void {
+            $this->verify()->index(Request::create('/verify', 'POST', [
+                'StateId' => $this->challenge,
+                'csrf_token' => $csrfToken ?? $this->services->csrf($this->session)->token('verify'),
+                'method' => 'cancel',
+            ]))->sendContent();
         });
     }
 
@@ -567,8 +622,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
      */
     private function assertError(string $subStatus, ?DOMXPath $response): void
     {
-        $this->assertNull($this->challenge, 'The user was shown a page.');
-        $this->assertNotNull($response);
+        $this->assertNotNull($response, 'The SP got no answer.');
         $this->assertSame(
             Constants::STATUS_RESPONDER,
             $response->evaluate('string(/samlp:Response/samlp:Status/samlp:StatusCode/@Value)'),
