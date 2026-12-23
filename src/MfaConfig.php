@@ -229,7 +229,7 @@ final readonly class MfaConfig
     /**
      * Checks whether any configured required_attributes rule matches the user's attributes.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<mixed> $attributes
      */
     public function matchesRequiredAttributes(array $attributes): bool
     {
@@ -250,7 +250,7 @@ final readonly class MfaConfig
     /**
      * Checks whether a user authenticated through admin.auth_source is authorized for /admin.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<mixed> $attributes
      */
     public function isAdminAuthorized(string $uid, array $attributes): bool
     {
@@ -287,7 +287,7 @@ final readonly class MfaConfig
     /**
      * The user identifier: the first value of uid_attribute, trimmed but otherwise as the directory gives it.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<mixed> $attributes
      * @throws \SimpleSAML\Error\Exception If it is too long or not UTF-8: without strict mode, MySQL/MariaDB
      *   would alter it, maybe into the uid of another user.
      */
@@ -312,7 +312,7 @@ final readonly class MfaConfig
 
 
     /**
-     * @param array<string, mixed> $attributes
+     * @param array<mixed> $attributes
      */
     public function extractFirstAttribute(array $attributes, string $attributeName): ?string
     {
@@ -325,7 +325,7 @@ final readonly class MfaConfig
      * The latest Unix timestamp in password_changed_attribute, or null without the setting or a value.
      * A malformed value gives PASSWORD_CHANGE_UNKNOWN, later than any shortcut.
      *
-     * @param array<string, mixed> $attributes
+     * @param array<mixed> $attributes
      */
     public function passwordChangedAt(array $attributes): ?int
     {

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
 use PDO;
+use PDOException;
+use ReflectionProperty;
+use RuntimeException;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -150,7 +153,8 @@ final class RateLimitServiceSecurityTest extends MfaTestCase
 
     public function testEveryWindowKeepsItsOwnCount(): void
     {
-        foreach ([[[2, 60], [2, 120]], [[2, 60], [3, 60]]] as $windows) {
+        // The last two read the same, 2160, without a separator
+        foreach ([[[2, 60], [2, 120]], [[2, 60], [3, 60]], [[2, 160], [21, 60]]] as $windows) {
             $rl = $this->rateLimits(array_map(
                 static fn (array $w): array => ['max_attempts' => $w[0], 'window_sec' => $w[1]],
                 $windows,
@@ -171,6 +175,38 @@ final class RateLimitServiceSecurityTest extends MfaTestCase
             ->read("SELECT name FROM sqlite_master WHERE name LIKE 'uco_mfa_rate_limit_%' ORDER BY name")
             ->fetchAll(PDO::FETCH_COLUMN);
         $this->assertSame(['uco_mfa_rate_limit_cache', 'uco_mfa_rate_limit_locks'], $tables);
+    }
+
+
+    public function testAnUnusableTableIsReportedWithItsCause(): void
+    {
+        $sspConfig = $this->loadSspConfig();
+        $rl = $this->rateLimits(sspConfig: $sspConfig);
+        Database::getInstance($sspConfig)->write('ALTER TABLE mfa_rate_limit_cache RENAME COLUMN item_data TO gone');
+
+        try {
+            $rl->attempt('alice');
+            $this->fail('Expected RuntimeException');
+        } catch (RuntimeException $e) {
+            $this->assertSame('ucomfa: the rate limiter cannot use its table', $e->getMessage());
+            $this->assertInstanceOf(PDOException::class, $e->getPrevious());
+        }
+    }
+
+
+    public function testTheCredentialsOfTheDatabaseAreUsed(): void
+    {
+        $connection = ['dsn' => 'sqlite::memory:', 'username' => 'mfa', 'password' => 'secret', 'options' => [1 => 2]];
+
+        $cache = RateLimitService::cacheAdapter($connection, 'cache');
+
+        foreach ([$cache, RateLimitService::lockStore($connection, 'locks')] as $store) {
+            $used = [];
+            foreach (['username', 'password', 'connectionOptions'] as $property) {
+                $used[] = (new ReflectionProperty($store, $property))->getValue($store);
+            }
+            $this->assertSame(['mfa', 'secret', [1 => 2]], $used);
+        }
     }
 
 

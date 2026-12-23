@@ -2,7 +2,8 @@
     "$schema": "vendor/infection/infection/resources/schema.json",
     "tmpDir": "build/infection/tmp",
     "initialTestsPhpOptions": "-d error_log=/dev/null",
-    "timeout": 120,
+    // Above the duration of the whole suite: Infection leaves the mutations that reach it out of the score
+    "timeout": 600,
     "source": {
         "directories": ["src"]
     },

@@ -17,6 +17,7 @@ use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use SimpleSAML\Test\Module\ucomfa\Support\AuthIdOnlySource;
 use Symfony\Component\HttpFoundation\Request;
 
 /** Behind MultiAuth, skip_auth_sources applies to the source that completed the login, not to the one clicked. */
@@ -145,6 +146,14 @@ final class MfaFilterMultiAuthTest extends MfaTestCase
     }
 
 
+    public function testSourceThatDoesNotDeclareItsStageIsChallenged(): void
+    {
+        $this->configure(['authid-only']);
+
+        $this->assertChallenged([AuthIdOnlySource::AUTHID => 'authid-only'] + $this->idpState());
+    }
+
+
     /**
      * @param list<string> $skipAuthSources
      */
@@ -168,6 +177,7 @@ final class MfaFilterMultiAuthTest extends MfaTestCase
             'userpass-sms' => $userPass,
             'passkey' => ['ucomfa:Passkey', 'static_users' => ['alice' => ['uid' => ['alice']]]],
             'eid-cert' => ['exampleauth:UserClick', 'users' => ['alice' => ['uid' => ['alice']]]],
+            'authid-only' => [AuthIdOnlySource::class],
             'no-stage' => ['exampleauth:StaticSource', 'uid' => ['alice']],
         ]), 'authsources.php');
         $this->services = $this->createServices(

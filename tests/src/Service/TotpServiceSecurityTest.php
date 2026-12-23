@@ -63,6 +63,19 @@ final class TotpServiceSecurityTest extends MfaTestCase
     }
 
 
+    public function testCodeSharedByBothAdjacentTimestepsCountsAsTheOlderOne(): void
+    {
+        $step = 56295194;
+        $secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+        [$service] = $this->fixture($step * 30);
+        $code = TOTP::createFromSecret($secret)->at(($step - 1) * 30);
+        $this->assertSame($code, TOTP::createFromSecret($secret)->at(($step + 1) * 30));
+
+        $this->assertSame($step - 1, $service->verifyCode($secret, $code));
+        $this->assertNull($service->verifyCode($secret, $code, $step));
+    }
+
+
     public function testCodeOfAnotherSecretIsRejected(): void
     {
         [$service, $secret] = $this->fixture();

@@ -48,13 +48,13 @@ final class VerifyController
     /** @var callable(string): array<string, mixed> */
     private $stateLoader;
 
-    /** @var callable(array<string, mixed>): \Symfony\Component\HttpFoundation\Response */
+    /** @var callable(array<mixed>): \Symfony\Component\HttpFoundation\Response */
     private $resumeHandler;
 
 
     /**
      * @param (callable(string): array<string, mixed>)|null $stateLoader
-     * @param (callable(array<string, mixed>): \Symfony\Component\HttpFoundation\Response)|null $resumeHandler
+     * @param (callable(array<mixed>): \Symfony\Component\HttpFoundation\Response)|null $resumeHandler
      */
     public function __construct(
         ?Configuration $sspConfig = null,

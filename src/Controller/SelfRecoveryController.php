@@ -184,7 +184,7 @@ final class SelfRecoveryController
 
 
     /**
-     * @return array{0: string, 1: array<string, mixed>, 2: string}
+     * @return array{0: string, 1: array<mixed>, 2: string}
      */
     private function resolveTargetIdentity(string $stateId): array
     {

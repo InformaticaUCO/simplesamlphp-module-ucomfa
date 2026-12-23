@@ -247,6 +247,7 @@ vendor/bin/phpcs
 vendor/bin/phpstan analyse -c phpstan.neon --no-progress
 vendor/bin/phpstan analyse -c phpstan-dev.neon --no-progress
 vendor/bin/phpunit
+vendor/bin/infection --only-covering-test-cases src/Service src/Auth
 
 # End-to-end tests against live SimpleSAMLphp + MariaDB
 vendor/bin/sandbox up

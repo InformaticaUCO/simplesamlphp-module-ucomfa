@@ -23,9 +23,9 @@ use SimpleSAML\Session;
 use SimpleSAML\Utils;
 use Symfony\Component\Ldap\Adapter\ExtLdap\Query;
 
-use function array_intersect;
-use function array_keys;
 use function array_map;
+use function array_values;
+use function base64_encode;
 use function in_array;
 use function is_array;
 use function is_string;
@@ -169,7 +169,7 @@ class Passkey extends Source
         }
 
         $filter = $this->buildSearchFilter($uid);
-        $searchBase = $this->sourceConfig->getArray('search.base');
+        $searchBase = $this->sourceConfig->getArrayizeString('search.base');
         $searchScope = $this->sourceConfig->getOptionalString('search.scope', Query::SCOPE_SUB);
         $timeout = $this->sourceConfig->getOptionalInteger('timeout', 3);
         $rawAttributes = $this->sourceConfig->getOptionalValue('attributes', ['*']);
@@ -189,13 +189,13 @@ class Passkey extends Source
             return null;
         }
 
-        $result = $entry->getAttributes();
-        $binaries = array_intersect(
-            array_keys($result),
-            $this->sourceConfig->getOptionalArray('attributes.binary', []),
-        );
-        foreach ($binaries as $binary) {
-            $result[$binary] = array_map('base64_encode', $result[$binary]);
+        $binaries = $this->sourceConfig->getOptionalArray('attributes.binary', []);
+        $result = [];
+        foreach ($entry->getAttributes() as $name => $values) {
+            $values = is_array($values) ? array_values($values) : [$values];
+            $result[(string) $name] = in_array($name, $binaries, true)
+                ? array_map(static fn (mixed $v): mixed => is_string($v) ? base64_encode($v) : $v, $values)
+                : $values;
         }
 
         return $result;

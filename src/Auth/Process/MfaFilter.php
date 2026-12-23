@@ -193,7 +193,7 @@ class MfaFilter extends ProcessingFilter
 
 
     /**
-     * @param array<string, mixed> $state
+     * @param array<mixed> $state
      */
     private static function shouldSkipAuthSource(array $state, MfaConfig $config): bool
     {
@@ -251,8 +251,8 @@ class MfaFilter extends ProcessingFilter
 
 
     /**
-     * @param array<string, mixed> $state
-     * @param array<string, mixed> $attributes
+     * @param array<mixed> $state
+     * @param array<mixed> $attributes
      */
     public static function policyRequiresMfa(array $state, array $attributes, MfaConfig $config): bool
     {

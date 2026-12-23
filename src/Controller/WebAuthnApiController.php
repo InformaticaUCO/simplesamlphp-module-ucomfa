@@ -415,7 +415,7 @@ final class WebAuthnApiController
 
 
     /**
-     * @return array{uid: string, attributes: array<string, mixed>}|\Symfony\Component\HttpFoundation\JsonResponse
+     * @return array{uid: string, attributes: array<mixed>}|\Symfony\Component\HttpFoundation\JsonResponse
      */
     private function authenticatePortalRequest(Request $request): array|JsonResponse
     {
@@ -445,7 +445,7 @@ final class WebAuthnApiController
      *
      * @return array{
      *     uid: string,
-     *     attributes: array<string, mixed>,
+     *     attributes: array<mixed>,
      *     challengeKey: string,
      *     state: array<string, mixed>|null,
      *     hadMethods: bool,
@@ -475,7 +475,7 @@ final class WebAuthnApiController
     /**
      * @return array{
      *     uid: string,
-     *     attributes: array<string, mixed>,
+     *     attributes: array<mixed>,
      *     challengeKey: string,
      *     state: array<string, mixed>,
      *     hadMethods: false,
@@ -517,6 +517,9 @@ final class WebAuthnApiController
     {
         // Without the URL, State::loadState() throws on a wrong stage instead of redirecting
         $rawId = State::parseStateID($authStateId)['id'];
+        if (!is_string($rawId)) {
+            return null;
+        }
 
         try {
             $state = State::loadState($rawId, Passkey::STAGE_LOGIN, true);
@@ -608,7 +611,7 @@ final class WebAuthnApiController
 
 
     /**
-     * @return array<string, mixed>
+     * @return array<mixed>
      */
     private function decodeJson(string $json): array
     {
