@@ -150,8 +150,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
         'enrolment under a single factor, then independence',
         'Met: first enrolment needs only the password; adding, replacing or removing a factor needs a recent MFA '
             . 'verification, which a trusted device is not; self-recovery uses an external eID '
-            . '(`SelfRecoveryControllerSecurityTest`). Not met, by the operator\'s choice, with '
-            . '`reauth_window_sec = 0`.',
+            . '(`SelfRecoveryControllerSecurityTest`).',
     )]
     public function testSection32FactorsAreIndependentAfterTheFirstEnrolment(): void
     {
@@ -341,8 +340,8 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     #[Clause(
         '4.2.6',
         'answer with an error, do not strand the user',
-        'Met for `phr` and for `IsPassive`, answered with `NoPassive` if a page would be needed. A user who fails or '
-            . 'is locked out stays on the page of the IdP: the SP gets no answer (a SHOULD).',
+        'Met: `phr` is refused, `IsPassive` is answered with `NoPassive` if a page would be needed, and a user who '
+            . 'cannot pass the second factor, or is locked out, can return to the SP with an error.',
     )]
     public function testSection426ARequestThatCannotBeSatisfiedIsAnsweredWithAnError(): void
     {

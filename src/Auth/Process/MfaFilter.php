@@ -268,7 +268,7 @@ class MfaFilter extends ProcessingFilter
     /**
      * @param array<mixed> $state
      */
-    private static function isRefedsMfaRequested(array $state, MfaConfig $config): bool
+    public static function isRefedsMfaRequested(array $state, MfaConfig $config): bool
     {
         return $config->honorRefedsMfa && self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT);
     }
