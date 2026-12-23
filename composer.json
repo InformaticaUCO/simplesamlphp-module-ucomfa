@@ -78,7 +78,8 @@
     "audit": {
       "ignore": {
         "PKSA-39dn-m1mk-x55w": "Fixed by saml2-legacy 4.21.7 (see conflict); remove once SimpleSAMLphp 2.5.7 is out",
-        "PKSA-yw2x-ddss-bvnr": "No fixed saml2 6.3 yet (needs 6.3.7); must be removed before the first release"
+        "PKSA-yw2x-ddss-bvnr": "No fixed saml2 6.3 yet (needs 6.3.7); must be removed before the first release",
+        "PKSA-kjr1-kprf-hrnc": "No fixed saml2 6.3 yet (needs 6.3.7); must be removed before the first release"
       }
     }
   }
