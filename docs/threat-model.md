@@ -235,7 +235,7 @@ and that test fails if they differ. Do not edit it by hand.
 | §3.1 two of four factor types | Met for password + passkey and password + TOTP; a passkey must also verify the user. Recovery codes: see section 6. |
 | §3.2 enrolment under a single factor, then independence | Met: first enrolment needs only the password; adding, replacing or removing a factor needs a recent MFA verification, which a trusted device is not; self-recovery uses an external eID (`SelfRecoveryControllerSecurityTest`). |
 | §4.2.2.1 assert on General MFA requested | Met, also when the second factor is a passkey. Not met, by the operator's choice, with `honor_refeds_mfa = false`, which ignores the request. |
-| §4.2.2.2 Phishing-Resistant MFA | `phr` is never asserted, not even for a passkey; a request for it alone is answered with `NoAuthnContext`. |
+| §4.2.2.2 Phishing-Resistant MFA | `phr` is never asserted, not even for a passkey; a request for it alone is answered with `NoAuthnContext`. Behind `MultiAuth`, a source must declare `phr`; otherwise a fresh login fails without `NoAuthnContext`. |
 | §4.2.2.3 MUST NOT assert after a bypass | Met: a trusted-device cookie does not satisfy a request for the identifier, and a login resolved by it neither asserts it nor records a session mark; neither does a login without a second factor. Not met, by the operator's choice, when `skip_auth_sources` lists a source that is not two factors. |
 | §4.2.3.1 step-up to phr | Never performed, as `phr` is not offered: a session with General MFA gets the error of §4.2.2.2. |
 | §4.2.3.2 session reuse | Met: `session_mfa_lifetime`, bound to the AuthSource and `AuthnInstant` of the authentication that verified the factors. |
@@ -245,7 +245,7 @@ and that test fails if they differ. Do not edit it by hand.
 | §4.2.4.4 do not advance on passive reuse | Met: reusing the session keeps the time of the login. |
 | §4.2.5 forced authentication | Met: under `ForceAuthn`, SimpleSAMLphp asks for the password again, and the module ignores trusted devices and the session mark. |
 | §4.2.6 answer with an error, do not strand the user | Met: `phr` is refused, `IsPassive` is answered with `NoPassive` if a page would be needed, and a user who cannot pass the second factor, or is locked out, can return to the SP with an error. If the database fails, the filter and `/verify` answer with an error too. |
-| §4.3 SAML binding | Met: `AuthnContextClassRef`, `AuthnInstant` and second-level `NoAuthnContext`. |
+| §4.3 SAML binding | Met: `AuthnContextClassRef`, `AuthnInstant` and second-level `NoAuthnContext`. For `phr` behind `MultiAuth`, see §4.2.2.2. |
 
 <!-- /RefedsMfaProfileTest -->
 

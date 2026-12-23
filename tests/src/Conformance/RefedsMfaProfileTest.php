@@ -219,7 +219,8 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     #[Clause(
         '4.2.2.2',
         'Phishing-Resistant MFA',
-        '`phr` is never asserted, not even for a passkey; a request for it alone is answered with `NoAuthnContext`.',
+        '`phr` is never asserted, not even for a passkey; a request for it alone is answered with `NoAuthnContext`.'
+            . ' Behind `MultiAuth`, a source must declare `phr`; otherwise a fresh login fails without `NoAuthnContext`.',
     )]
     public function testSection4222PhishingResistantMfaIsAnsweredWithAnError(): void
     {
@@ -425,7 +426,12 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     }
 
 
-    #[Clause('4.3', 'SAML binding', 'Met: `AuthnContextClassRef`, `AuthnInstant` and second-level `NoAuthnContext`.')]
+    #[Clause(
+        '4.3',
+        'SAML binding',
+        'Met: `AuthnContextClassRef`, `AuthnInstant` and second-level `NoAuthnContext`.'
+            . ' For `phr` behind `MultiAuth`, see §4.2.2.2.',
+    )]
     public function testSection43TheSamlBindingIsUsed(): void
     {
         $verified = $this->verifiedSession();
