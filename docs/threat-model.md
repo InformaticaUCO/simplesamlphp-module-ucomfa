@@ -225,7 +225,8 @@ is what makes that irrelevant.
 Status against each normative clause that binds a SAML IdP, in the version of 10 June
 2026. There is no official conformance suite for this profile, so the table is
 generated from `tests/src/Conformance/RefedsMfaProfileTest.php`, one test per clause,
-and that test fails if they differ. Do not edit it by hand.
+and that test fails if they differ. Do not edit it by hand. A copy of the profile and
+our reading notes are in `docs/refeds/`.
 
 <!-- RefedsMfaProfileTest -->
 
