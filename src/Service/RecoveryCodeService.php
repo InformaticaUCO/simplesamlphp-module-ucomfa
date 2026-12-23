@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace SimpleSAML\Module\ucomfa\Service;
 
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
+use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 use function is_string;
-use function password_hash;
-use function password_verify;
 use function preg_replace;
 use function random_int;
 use function strlen;
@@ -28,6 +27,7 @@ final class RecoveryCodeService
 
     public function __construct(
         private readonly MfaRepository $repository,
+        private readonly PasswordHasherInterface $hasher,
     ) {
     }
 
@@ -45,7 +45,7 @@ final class RecoveryCodeService
         for ($i = 0; $i < $count; $i++) {
             $code = $this->randomCode();
             $plainCodes[] = $code;
-            $hashes[] = password_hash($this->normalize($code), PASSWORD_DEFAULT);
+            $hashes[] = $this->hasher->hash($this->normalize($code));
         }
 
         $this->repository->replaceRecoveryCodes($uid, $hashes, $now);
@@ -77,7 +77,7 @@ final class RecoveryCodeService
         }
 
         foreach ($this->repository->listRecoveryCodes($uid) as $id => $hash) {
-            if (is_string($hash) && password_verify($normalized, $hash)) {
+            if (is_string($hash) && $this->hasher->verify($hash, $normalized)) {
                 return $this->repository->consumeRecoveryCode((int) $id);
             }
         }

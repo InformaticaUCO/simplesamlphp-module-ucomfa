@@ -63,6 +63,7 @@ final class WebAuthnApiControllerSecurityTest extends MfaTestCase
                 {
                 }
             },
+            hasher: self::fastHasher(),
         );
         $this->controller = $this->controllerFor('alice');
     }

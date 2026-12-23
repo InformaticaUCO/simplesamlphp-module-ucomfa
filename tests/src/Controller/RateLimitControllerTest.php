@@ -73,6 +73,7 @@ final class RateLimitControllerTest extends MfaTestCase
             ])),
             $this->db(),
             $this->notifier,
+            hasher: self::fastHasher(),
         );
         foreach (['alice', 'bob'] as $uid) {
             $this->secrets[$uid] = $this->services->totp->generateSecret();

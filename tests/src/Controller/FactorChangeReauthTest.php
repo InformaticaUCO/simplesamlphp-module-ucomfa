@@ -55,6 +55,7 @@ final class FactorChangeReauthTest extends MfaTestCase
             $this->defaultMfaConfig(),
             Database::getInstance($this->sspConfig),
             $this->notifier,
+            hasher: self::fastHasher(),
         );
         $this->session = Session::getSessionFromRequest();
         $auth = $this->createStub(Simple::class);

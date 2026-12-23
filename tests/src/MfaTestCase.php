@@ -13,6 +13,8 @@ use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\Support\NullLoggingHandler;
 use SimpleSAML\TestUtils\ClearStateTestCase;
+use Symfony\Component\PasswordHasher\Hasher\NativePasswordHasher;
+use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 use function dirname;
 use function sys_get_temp_dir;
@@ -141,7 +143,14 @@ abstract class MfaTestCase extends ClearStateTestCase
         $db = Database::getInstance($cfg);
         $mfa = $mfaConfig ?? $this->defaultMfaConfig();
 
-        return new MfaServiceFactory($mfa, $db, sspConfig: $cfg);
+        return new MfaServiceFactory($mfa, $db, sspConfig: $cfg, hasher: self::fastHasher());
+    }
+
+
+    /** With the default cost of bcrypt, the recovery codes take most of the time of the suite. */
+    protected static function fastHasher(): PasswordHasherInterface
+    {
+        return new NativePasswordHasher(cost: 4);
     }
 
 

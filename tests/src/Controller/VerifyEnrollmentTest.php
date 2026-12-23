@@ -60,6 +60,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
             $this->defaultMfaConfig(MfaConfig::MODE_REQUIRED),
             Database::getInstance($this->sspConfig),
             $this->notifier,
+            hasher: self::fastHasher(),
         );
         $this->session = Session::getSessionFromRequest();
         $this->resumed = [];

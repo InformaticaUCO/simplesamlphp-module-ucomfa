@@ -8,8 +8,10 @@ use PDO;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
+use SimpleSAML\Module\ucomfa\Service\RecoveryCodeService;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\NullLoggingHandler;
+use Symfony\Component\PasswordHasher\Hasher\NativePasswordHasher;
 use Symfony\Component\Process\Process;
 
 use function array_count_values;
@@ -101,7 +103,9 @@ final class ConcurrencyTest extends MfaTestCase
     public function testARecoveryCodeIsAcceptedOnlyOnce(): void
     {
         $services = $this->createServices(sspConfig: self::configuration($this->dsn, $this->prefix));
-        foreach ($services->recoveryCodes->generateForUser('alice', 3) as $code) {
+        // Slow to verify, so that every request reads the code before the first one deletes it
+        $codes = new RecoveryCodeService($services->repository, new NativePasswordHasher(cost: 12));
+        foreach ($codes->generateForUser('alice', 3) as $code) {
             $this->assertEquals(
                 ['accepted' => 1, 'refused' => self::REQUESTS - 1],
                 array_count_values($this->inParallel('recover', $code)),

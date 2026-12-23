@@ -45,6 +45,7 @@ final class SecretResponsesTest extends MfaTestCase
         $this->services = new MfaServiceFactory(
             $this->defaultMfaConfig(),
             Database::getInstance($this->sspConfig),
+            hasher: self::fastHasher(),
         );
         $this->session = Session::getSessionFromRequest();
         $auth = $this->createStub(Simple::class);

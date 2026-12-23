@@ -14,6 +14,8 @@ use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Session;
+use Symfony\Component\PasswordHasher\Hasher\NativePasswordHasher;
+use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 use function is_string;
 use function sprintf;
@@ -48,6 +50,7 @@ final class MfaServiceFactory
         ?Database $database = null,
         ?NotifierInterface $notifier = null,
         ?Configuration $sspConfig = null,
+        ?PasswordHasherInterface $hasher = null,
     ) {
         $this->config = $config ?? MfaConfig::fromConfiguration();
         $sspConfig ??= Configuration::getInstance();
@@ -56,7 +59,11 @@ final class MfaServiceFactory
         $this->repository = new MfaRepository($db, new SchemaMigrator($connection));
         $this->totp = new TotpService($this->config);
         $this->webAuthn = new WebAuthnService($this->config);
-        $this->recoveryCodes = new RecoveryCodeService($this->repository);
+        $this->recoveryCodes = new RecoveryCodeService(
+            $this->repository,
+            // The defaults of PHP: without them, Symfony sets a higher cost
+            $hasher ?? new NativePasswordHasher(cost: PASSWORD_BCRYPT_DEFAULT_COST, algorithm: PASSWORD_DEFAULT),
+        );
         $this->trustedDevices = new TrustedDeviceService($this->config, $this->repository);
         $this->notifier = $notifier ?? new MailNotifier($this->config);
         $this->rateLimits = new RateLimitService(
