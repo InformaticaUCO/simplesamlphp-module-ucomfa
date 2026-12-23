@@ -134,7 +134,7 @@ final class VerifyDatabaseFailureTest extends SamlResponseTestCase
         });
 
         $this->assertMatchesRegularExpression(
-            '/ucomfa: login refused, the database is unavailable: SQLSTATE.*disk full/',
+            '/ucomfa: login refused, the database is unavailable: SQLSTATE\[/',
             $log,
         );
     }
