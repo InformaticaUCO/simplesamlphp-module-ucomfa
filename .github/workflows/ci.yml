@@ -38,7 +38,7 @@ jobs:
     name: 'Linter'
 
     # yamllint disable-line rule:line-length
-    uses: simplesamlphp/simplesamlphp-test-framework/.github/workflows/reusable_linter.yml@c5ac57ee0bcf055b48df69115b195b469254daf6  # v1.11.7
+    uses: simplesamlphp/simplesamlphp-test-framework/.github/workflows/reusable_linter.yml@775fb00249e0a0aeffd60cc7484194628d399c3e  # v2.0.1
     with:
       enable_eslinter: false
       enable_jsonlinter: true
