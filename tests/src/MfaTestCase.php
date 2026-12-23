@@ -8,6 +8,7 @@ use Locale;
 use ReflectionProperty;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
+use SimpleSAML\Module;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
@@ -44,6 +45,8 @@ abstract class MfaTestCase extends ClearStateTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // SimpleSAMLphp keeps the enabled modules of the previous test
+        Module::$module_info = [];
         $this->defaultLocale = Locale::getDefault();
         Locale::setDefault('en');
         $_SERVER['REQUEST_URI'] = '/';

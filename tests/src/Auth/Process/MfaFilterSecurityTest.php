@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa\Auth\Process;
 
 use ArrayObject;
+use ReflectionProperty;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -127,6 +128,24 @@ final class MfaFilterSecurityTest extends MfaTestCase
         $this->assertCount(1, $this->redirects);
         $this->assertArrayNotHasKey(MfaFilter::STATE_COMPLETED, $forced);
         $this->assertArrayNotHasKey('saml:AuthnContextClassRef', $forced);
+    }
+
+
+    public function testTheGivenSessionIsUsedInsteadOfTheOneOfTheRequest(): void
+    {
+        $services = $this->createServices();
+        $services->repository->saveTotp('alice', 'enc');
+        $session = Session::getSessionFromRequest();
+        $this->loginSession($session);
+        $services->sessionMark($session)->record(['Source' => ['auth' => self::IDP_AUTH]], 'alice');
+        (new ReflectionProperty(Session::class, 'instance'))->setValue(null, null);
+        (new ReflectionProperty(Session::class, 'sessions'))->setValue(null, []);
+        $this->assertNotSame($session, Session::getSessionFromRequest());
+
+        $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH]];
+        $this->filter($services, $session)->process($state);
+
+        $this->assertSame([], $this->redirects->getArrayCopy());
     }
 
 

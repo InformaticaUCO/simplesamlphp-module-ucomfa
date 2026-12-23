@@ -18,6 +18,12 @@ final class RecoveryCodeServiceTest extends MfaTestCase
 
         $this->assertNotNull($codes);
         $this->assertCount(10, $codes);
+        $repeated = 0;
+        foreach ($codes as $code) {
+            $this->assertMatchesRegularExpression('/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/D', $code);
+            $repeated += $code[3] === $code[5] ? 1 : 0;
+        }
+        $this->assertLessThan(10, $repeated, 'Both halves share a character of the random string');
         $this->assertSame(10, $services->repository->countRecoveryCodes('alice'));
 
         // Calling ensureOnFirstMethod again does not overwrite existing codes

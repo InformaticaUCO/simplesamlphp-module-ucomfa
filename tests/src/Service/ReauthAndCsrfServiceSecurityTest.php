@@ -48,10 +48,12 @@ final class ReauthAndCsrfServiceSecurityTest extends MfaTestCase
     public function testReauthIgnoresNonIntegerSessionValues(): void
     {
         $session = Session::getSessionFromRequest();
-        $session->setData('ucomfa:reauth', 'alice', (string) self::NOW, Session::DATA_TIMEOUT_SESSION_END);
         $reauth = $this->createServices()->reauth($session);
 
-        $this->assertFalse($reauth->isRecentlyVerified('alice', self::NOW));
+        foreach ([(string) self::NOW, ['verifiedAt' => (string) self::NOW, 'methods' => []]] as $mark) {
+            $session->setData('ucomfa:reauth', 'alice', $mark, Session::DATA_TIMEOUT_SESSION_END);
+            $this->assertFalse($reauth->isRecentlyVerified('alice', self::NOW));
+        }
     }
 
 
