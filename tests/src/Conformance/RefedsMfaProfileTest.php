@@ -75,6 +75,8 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
 
     private MfaServiceFactory $services;
 
+    private bool $databaseDown = false;
+
     private Session $session;
 
     /** StateId of the challenge the last request led to. */
@@ -85,6 +87,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     {
         parent::setUp();
         $this->services = new MfaServiceFactory();
+        $this->databaseDown = false;
         $this->session = Session::getSessionFromRequest();
     }
 
@@ -201,6 +204,15 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
         $this->passkey($key);
 
         $this->assertSame(self::MFA, $this->context($this->resume()));
+    }
+
+
+    public function testSection4221WithoutTheDatabaseTheRequestIsAnsweredWithAnError(): void
+    {
+        $this->verifiedSession();
+        $this->takeDatabaseDown();
+
+        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->request([self::MFA]));
     }
 
 
@@ -341,7 +353,8 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
         '4.2.6',
         'answer with an error, do not strand the user',
         'Met: `phr` is refused, `IsPassive` is answered with `NoPassive` if a page would be needed, and a user who '
-            . 'cannot pass the second factor, or is locked out, can return to the SP with an error.',
+            . 'cannot pass the second factor, or is locked out, can return to the SP with an error. If the database '
+            . 'fails, the filter and `/verify` answer with an error too.',
     )]
     public function testSection426ARequestThatCannotBeSatisfiedIsAnsweredWithAnError(): void
     {
@@ -377,6 +390,26 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
         // The SP did not request the profile, so its error does not apply
         $this->assertChallenged($this->request([]));
         $this->assertError(Constants::STATUS_AUTHN_FAILED, $this->cancel());
+    }
+
+
+    public function testSection426WithoutTheDatabaseTheUserReturnsToTheService(): void
+    {
+        $this->enrollTotp();
+        $this->assertChallenged($this->request([self::MFA]));
+        $profile = $this->challenge;
+        $this->assertChallenged($this->request([]));
+        $other = $this->challenge;
+        $this->takeDatabaseDown();
+
+        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->request([self::MFA]));
+        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->request([self::PHR]));
+        $this->assertError(Constants::STATUS_AUTHN_FAILED, $this->request([]));
+
+        $this->challenge = $profile;
+        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->cancel());
+        $this->challenge = $other;
+        $this->assertError(Constants::STATUS_AUTHN_FAILED, $this->resume());
     }
 
 
@@ -423,7 +456,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
         $cfg = [];
         $filter = new MfaFilter($cfg, null);
         $filter->setTestDoubles(
-            services: $this->services,
+            services: $this->databaseDown ? null : $this->services,
             session: $this->session,
             request: $http ?? new Request(),
             redirectHandler: function (string $url): void {
@@ -439,6 +472,13 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
                 IdP::postAuthProc($state);
             }
         });
+    }
+
+
+    protected function takeDatabaseDown(): void
+    {
+        parent::takeDatabaseDown();
+        $this->databaseDown = true;
     }
 
 
@@ -496,7 +536,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     private function resume(): ?DOMXPath
     {
         return $this->sentBy(function (): void {
-            $this->verify()->index(new Request(query: ['StateId' => $this->challenge]));
+            $this->verify()->index(new Request(query: ['StateId' => $this->challenge]))->sendContent();
         });
     }
 
@@ -504,7 +544,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     private function verify(): VerifyController
     {
         return new VerifyController(
-            services: $this->services,
+            services: $this->databaseDown ? null : $this->services,
             session: $this->session,
             resumeHandler: static function (array $state): Response {
                 IdP::postAuthProc($state);
@@ -613,23 +653,5 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     private function assertAssertsNothing(?DOMXPath $response): void
     {
         $this->assertNotContains($this->context($response), ['', self::MFA, self::PHR]);
-    }
-
-
-    /**
-     * @phpstan-assert !null $response
-     */
-    private function assertError(string $subStatus, ?DOMXPath $response): void
-    {
-        $this->assertNotNull($response, 'The SP got no answer.');
-        $this->assertSame(
-            Constants::STATUS_RESPONDER,
-            $response->evaluate('string(/samlp:Response/samlp:Status/samlp:StatusCode/@Value)'),
-        );
-        $this->assertSame(
-            $subStatus,
-            $response->evaluate('string(/samlp:Response/samlp:Status/samlp:StatusCode/samlp:StatusCode/@Value)'),
-        );
-        $this->assertSame(0.0, $response->evaluate('count(//saml:Assertion)'));
     }
 }

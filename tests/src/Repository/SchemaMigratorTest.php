@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Repository;
 use Exception;
 use PDO;
 use SimpleSAML\Database;
+use SimpleSAML\Module\saml\Error as SamlError;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
@@ -164,12 +165,16 @@ final class SchemaMigratorTest extends MfaTestCase
             $filter = new MfaFilter($config, null);
             $filter->setTestDoubles($services, Session::getSessionFromRequest(), new Request(), static fn () => null);
             $state = ['Attributes' => ['uid' => ['alice']]];
-            try {
-                $filter->process($state);
-                self::fail('Login accepted with the prefix ' . $prefix);
-            } catch (Exception $e) {
-                $this->assertStringContainsString('Database error', $e->getMessage(), $prefix);
-            }
+            $error = null;
+            $log = $this->captureLog(static function () use ($filter, $state, &$error): void {
+                try {
+                    $filter->process($state);
+                } catch (Exception $error) {
+                }
+            });
+
+            $this->assertInstanceOf(SamlError::class, $error, $prefix);
+            $this->assertStringContainsString('Database error', $log, $prefix);
         }
     }
 

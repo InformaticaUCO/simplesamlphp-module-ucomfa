@@ -81,7 +81,8 @@ When two of these conflict, the earlier one wins.
 3. Every failure — database down, decryption failure, missing attribute,
    rate-limiter error — refuses the login. Never fail open. An attempt that cannot
    be counted is an error too: the counts live in a cache, which by itself would
-   ignore a failed read or write (`DatabaseFailureTest`).
+   ignore a failed read or write (`DatabaseFailureTest`). When the database fails in
+   `MfaFilter` or `/verify`, the SP gets a SAML error; its cause only goes to the log.
 4. Factors are independent: adding, replacing or recovering a factor requires a
    factor, not just the password (REFEDS §3.2).
 5. A password change invalidates shortcuts, never factors. A remembered-device
@@ -243,7 +244,7 @@ and that test fails if they differ. Do not edit it by hand.
 | §4.2.4.3 only interactive factors set the time | Met by the module, which only takes the time from the AuthSource; an AuthSource that logs in without interaction (Kerberos, for example) sets it too. |
 | §4.2.4.4 do not advance on passive reuse | Met: reusing the session keeps the time of the login. |
 | §4.2.5 forced authentication | Met: under `ForceAuthn`, SimpleSAMLphp asks for the password again, and the module ignores trusted devices and the session mark. |
-| §4.2.6 answer with an error, do not strand the user | Met: `phr` is refused, `IsPassive` is answered with `NoPassive` if a page would be needed, and a user who cannot pass the second factor, or is locked out, can return to the SP with an error. |
+| §4.2.6 answer with an error, do not strand the user | Met: `phr` is refused, `IsPassive` is answered with `NoPassive` if a page would be needed, and a user who cannot pass the second factor, or is locked out, can return to the SP with an error. If the database fails, the filter and `/verify` answer with an error too. |
 | §4.3 SAML binding | Met: `AuthnContextClassRef`, `AuthnInstant` and second-level `NoAuthnContext`. |
 
 <!-- /RefedsMfaProfileTest -->

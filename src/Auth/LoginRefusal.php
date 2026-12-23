@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SimpleSAML\Module\ucomfa\Auth;
+
+use PDOException;
+use SimpleSAML\Logger;
+use SimpleSAML\Module\saml\Error as SamlError;
+use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
+use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\SAML2\Constants;
+use Throwable;
+
+use function str_starts_with;
+
+/**
+ * The SAML errors for a login that ends without the second factor.
+ */
+final class LoginRefusal
+{
+    /**
+     * @param array<mixed> $state
+     * @param string $message The SP receives it.
+     */
+    public static function error(array $state, MfaConfig $config, string $message): SamlError
+    {
+        $subStatus = MfaFilter::isRefedsMfaRequested($state, $config)
+            ? Constants::STATUS_NO_AUTHN_CONTEXT
+            : Constants::STATUS_AUTHN_FAILED;
+
+        return new SamlError(Constants::STATUS_RESPONDER, $subStatus, $message);
+    }
+
+
+    /**
+     * Logs $e and returns the error for the SP, which does not tell the cause; null if $e is not a database failure.
+     *
+     * @param array<mixed> $state
+     */
+    public static function onDatabaseFailure(Throwable $e, array $state, MfaConfig $config): ?SamlError
+    {
+        $cause = self::databaseError($e);
+        if ($cause === null) {
+            return null;
+        }
+        Logger::error('ucomfa: login refused, the database is unavailable: ' . $cause->getMessage());
+
+        return self::error($state, $config, 'The second factor cannot be checked now');
+    }
+
+
+    /** The error of the database in $e or in its causes: the rate limiter and its locks wrap it. */
+    private static function databaseError(Throwable $e): ?Throwable
+    {
+        for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
+            // SimpleSAML\Database throws a plain Exception with this prefix
+            if ($cause instanceof PDOException || str_starts_with($cause->getMessage(), 'Database error: ')) {
+                return $cause;
+            }
+        }
+
+        return null;
+    }
+}

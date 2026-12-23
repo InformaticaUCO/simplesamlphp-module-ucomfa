@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Auth\Process;
 
 use Closure;
 use DOMXPath;
+use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\IdP;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -34,18 +35,114 @@ final class MfaFilterSamlResponseTest extends SamlResponseTestCase
     #[DataProvider('entryPoints')]
     public function testPhishingResistantRequestIsAnsweredWithNoAuthnContext(Closure $enter): void
     {
-        $xpath = $this->response($enter, [MfaConfig::REFEDS_MFA_CONTEXT . '/phr']);
+        $xpath = $this->response($enter, [MfaConfig::REFEDS_PHR_CONTEXT]);
 
-        $this->assertSame(
-            Constants::STATUS_RESPONDER,
-            $xpath->evaluate('string(/samlp:Response/samlp:Status/samlp:StatusCode/@Value)'),
-        );
-        $this->assertSame(
+        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $xpath);
+    }
+
+
+    /**
+     * @param \Closure(array<string, mixed>): void $enter
+     */
+    #[DataProvider('entryPoints')]
+    public function testWithoutTheDatabaseTheLoginFails(Closure $enter): void
+    {
+        $this->takeDatabaseDown();
+
+        $this->assertError(Constants::STATUS_AUTHN_FAILED, $this->response($enter, []));
+    }
+
+
+    /**
+     * @param \Closure(array<string, mixed>): void $enter
+     */
+    #[DataProvider('entryPoints')]
+    public function testWithoutTheDatabaseARequestForMfaIsAnsweredWithNoAuthnContext(Closure $enter): void
+    {
+        $this->takeDatabaseDown();
+
+        $this->assertError(
             Constants::STATUS_NO_AUTHN_CONTEXT,
-            $xpath->evaluate('string(/samlp:Response/samlp:Status/samlp:StatusCode/samlp:StatusCode/@Value)'),
+            $this->response($enter, [MfaConfig::REFEDS_MFA_CONTEXT]),
         );
-        $this->assertSame('_request', $xpath->evaluate('string(/samlp:Response/@InResponseTo)'));
-        $this->assertSame(0.0, $xpath->evaluate('count(//saml:Assertion)'));
+    }
+
+
+    public function testTheCauseOfADatabaseFailureOnlyGoesToTheLog(): void
+    {
+        $this->takeDatabaseDown();
+        $response = null;
+        $log = $this->captureLog(function () use (&$response): void {
+            $response = $this->response(IdP::postAuth(...), []);
+        });
+
+        $this->assertInstanceOf(DOMXPath::class, $response);
+        $this->assertSame(
+            'The second factor cannot be checked now',
+            $response->evaluate('string(//samlp:StatusMessage)'),
+        );
+        $this->assertStringContainsString(
+            'ucomfa: login refused, the database is unavailable: Database error: SQLSTATE[HY000] [14]',
+            $log,
+        );
+    }
+
+
+    /**
+     * @return array<string, array{array<string, mixed>, array<string, mixed>, string}>
+     */
+    public static function configurationErrors(): array
+    {
+        return [
+            'no encryption key' => [['encryption_key' => ''], [], 'encryption_key'],
+            'no DSN' => [[], ['database.dsn' => null], 'database.dsn'],
+        ];
+    }
+
+
+    /**
+     * @param array<string, mixed> $module
+     * @param array<string, mixed> $ssp
+     */
+    #[DataProvider('configurationErrors')]
+    public function testAConfigurationErrorIsNotTakenForADatabaseFailure(array $module, array $ssp, string $cause): void
+    {
+        $this->configureModule($module);
+        $this->configureSsp($ssp);
+
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage($cause);
+        $this->response(IdP::postAuth(...), []);
+    }
+
+
+    public function testWithoutTheDatabaseARequestForMfaThatIsNotHonoredFailsAsAnyOther(): void
+    {
+        $this->configureModule(['enforcement' => ['honor_refeds_mfa' => false]]);
+        $this->takeDatabaseDown();
+
+        $this->assertError(
+            Constants::STATUS_AUTHN_FAILED,
+            $this->response(IdP::postAuth(...), [MfaConfig::REFEDS_MFA_CONTEXT]),
+        );
+    }
+
+
+    /**
+     * @param \Closure(array<string, mixed>): void $enter
+     */
+    #[DataProvider('entryPoints')]
+    public function testAPhishingResistantRequestNeedsNoDatabase(Closure $enter): void
+    {
+        $this->takeDatabaseDown();
+
+        $response = $this->response($enter, [MfaConfig::REFEDS_PHR_CONTEXT]);
+
+        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $response);
+        $this->assertSame(
+            'Phishing-resistant MFA is not supported',
+            $response->evaluate('string(//samlp:StatusMessage)'),
+        );
     }
 
 
@@ -57,6 +154,7 @@ final class MfaFilterSamlResponseTest extends SamlResponseTestCase
     {
         $xpath = $this->response($enter, []);
 
+        $this->assertNotNull($xpath, 'No SAML response was sent.');
         $this->assertSame('2023-11-14T22:13:20Z', $xpath->evaluate('string(//saml:AuthnStatement/@AuthnInstant)'));
     }
 
@@ -65,11 +163,8 @@ final class MfaFilterSamlResponseTest extends SamlResponseTestCase
      * @param \Closure(array<string, mixed>): void $enter
      * @param list<string> $contexts
      */
-    private function response(Closure $enter, array $contexts): DOMXPath
+    private function response(Closure $enter, array $contexts): ?DOMXPath
     {
-        $xpath = $this->sentBy(fn () => $enter($this->authnRequest($contexts)));
-        $this->assertNotNull($xpath, 'No SAML response was sent.');
-
-        return $xpath;
+        return $this->sentBy(fn () => $enter($this->authnRequest($contexts)));
     }
 }

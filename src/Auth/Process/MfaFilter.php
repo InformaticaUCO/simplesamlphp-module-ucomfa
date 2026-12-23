@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Auth\Process;
 
+use Closure;
+use Exception;
 use ReflectionClass;
 use ReflectionClassConstant;
 use SimpleSAML\Auth\ProcessingFilter;
@@ -16,6 +18,7 @@ use SimpleSAML\Module\core\Auth\Source\AbstractSourceSelector;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\saml\Error\NoAuthnContext;
 use SimpleSAML\Module\saml\Error\NoPassive;
+use SimpleSAML\Module\ucomfa\Auth\LoginRefusal;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\SessionMarkService;
@@ -84,12 +87,7 @@ class MfaFilter extends ProcessingFilter
      */
     public function process(array &$state): void
     {
-        $services = $this->servicesOverride ?? new MfaServiceFactory();
-        $config = $services->config;
-        $session = $this->sessionOverride ?? Session::getSessionFromRequest();
-        $marks = $services->sessionMark($session);
-        $request = $this->requestOverride ?? Request::createFromGlobals();
-
+        $config = $this->servicesOverride->config ?? MfaConfig::fromConfiguration();
         if ($config->honorRefedsMfa && self::isOnlyRefedsPhrRequested($state)) {
             // Not a plain throw: after a fresh login SSP would show it to the user instead of answering the SP
             State::throwException(
@@ -97,10 +95,16 @@ class MfaFilter extends ProcessingFilter
                 new NoAuthnContext(Constants::STATUS_RESPONDER, 'Phishing-resistant MFA is not supported'),
             );
         }
+
+        $services = $this->servicesOverride
+            ?? self::usingDatabase($state, $config, static fn (): MfaServiceFactory => new MfaServiceFactory($config));
+        $session = $this->sessionOverride ?? Session::getSessionFromRequest();
+        $marks = $services->sessionMark($session);
+        $request = $this->requestOverride ?? Request::createFromGlobals();
         $marks->restoreAuthnInstant($state);
 
         if (!empty($state[self::STATE_COMPLETED])) {
-            $this->recordPasskeyLogin($state, $marks);
+            $this->recordPasskeyLogin($state, $config, $marks);
             return;
         }
 
@@ -110,7 +114,7 @@ class MfaFilter extends ProcessingFilter
         if (self::shouldSkipAuthSource($state, $config)) {
             if ($uid !== null) {
                 // Behind MultiAuth, the state of the next SP no longer tells which source completed the login
-                $marks->record($state, $uid);
+                self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid));
             }
             $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
             $state[self::STATE_COMPLETED] = true;
@@ -121,7 +125,11 @@ class MfaFilter extends ProcessingFilter
             throw new Error\Exception('ucomfa: missing uid attribute "' . $config->uidAttribute . '" in state');
         }
 
-        $hasEnrolled = $services->repository->hasAnyMethod($uid);
+        $hasEnrolled = self::usingDatabase(
+            $state,
+            $config,
+            static fn (): bool => $services->repository->hasAnyMethod($uid),
+        );
         $policyRequiresMfa = self::policyRequiresMfa($state, $attributes, $config);
 
         if (!$hasEnrolled && !$policyRequiresMfa) {
@@ -143,17 +151,21 @@ class MfaFilter extends ProcessingFilter
             ));
         }
 
-        if ($marks->isSatisfiedBy($state, $uid)) {
+        if (self::usingDatabase($state, $config, static fn (): bool => $marks->isSatisfiedBy($state, $uid))) {
             $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
             $state[self::STATE_COMPLETED] = true;
             return;
         }
 
         if (empty($state['ForceAuthn']) && $hasEnrolled && !self::isRefedsMfaRequested($state, $config)) {
-            $rotatedCookie = $services->trustedDevices->validateAndRotate(
-                $uid,
-                $request,
-                passwordChangedAt: $passwordChangedAt,
+            $rotatedCookie = self::usingDatabase(
+                $state,
+                $config,
+                static fn (): ?Cookie => $services->trustedDevices->validateAndRotate(
+                    $uid,
+                    $request,
+                    passwordChangedAt: $passwordChangedAt,
+                ),
             );
             if ($rotatedCookie !== null) {
                 $this->applyCookie($rotatedCookie);
@@ -180,14 +192,36 @@ class MfaFilter extends ProcessingFilter
 
 
     /**
+     * Runs $operation, and answers the SP with an error if the database fails.
+     *
+     * @template T
+     * @param array<mixed> $state
+     * @param \Closure(): T $operation
+     * @return T
+     */
+    private static function usingDatabase(array $state, MfaConfig $config, Closure $operation): mixed
+    {
+        try {
+            return $operation();
+        } catch (Exception $e) {
+            $error = LoginRefusal::onDatabaseFailure($e, $state, $config);
+            if ($error !== null) {
+                State::throwException($state, $error);
+            }
+            throw $e;
+        }
+    }
+
+
+    /**
      * @param array<mixed> $state
      */
-    private function recordPasskeyLogin(array &$state, SessionMarkService $marks): void
+    private function recordPasskeyLogin(array &$state, MfaConfig $config, SessionMarkService $marks): void
     {
         $uid = $state[self::STATE_PASSKEY_UID] ?? null;
         unset($state[self::STATE_PASSKEY_UID]);
         if (is_string($uid)) {
-            $marks->record($state, $uid);
+            self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid));
         }
     }
 
