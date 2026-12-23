@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa;
 use Gettext\Loader\PoLoader;
 use PHPUnit\Framework\TestCase;
 
+use function array_diff;
 use function dirname;
 use function file_get_contents;
 use function preg_match;
@@ -14,6 +15,9 @@ use function preg_match_all;
 
 final class TranslationsTest extends TestCase
 {
+    private const array CORE_MSGIDS = ['Username', 'Remember my username', 'Remember me'];
+
+
     public function testEveryJavaScriptMessageIsTranslatedToSpanish(): void
     {
         $root = dirname(__DIR__, 2);
@@ -30,6 +34,16 @@ final class TranslationsTest extends TestCase
         preg_match_all("/Translate::noop\(\s*'([^']+)'/", $source, $msgids);
 
         $this->assertTranslatedToSpanish($msgids[1]);
+    }
+
+
+    public function testEveryTextOfTheLoginPageIsTranslatedToSpanish(): void
+    {
+        $template = (string) file_get_contents(dirname(__DIR__, 2) . '/templates/login.twig');
+        preg_match_all("/'([^']+)'\s*\|\s*trans/", $template, $msgids);
+
+        // SimpleSAMLphp translates these
+        $this->assertTranslatedToSpanish(array_diff($msgids[1], self::CORE_MSGIDS));
     }
 
 

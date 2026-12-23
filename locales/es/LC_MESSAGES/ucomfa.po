@@ -184,6 +184,9 @@ msgstr "Evento"
 msgid "Execute reset"
 msgstr "Ejecutar reseteo"
 
+msgid "Enter your username and password"
+msgstr "Introduce tu nombre de usuario y tu contraseña"
+
 msgid "Expires"
 msgstr "Caduca"
 
@@ -241,8 +244,14 @@ msgstr "Último uso"
 msgid "Log out"
 msgstr "Cerrar sesión"
 
+msgid "Login"
+msgstr "Iniciar sesión"
+
 msgid "Lost your device and recovery codes?"
 msgstr "¿Has perdido tu dispositivo y los códigos de recuperación?"
+
+msgid "Manage your Passkeys and verification methods"
+msgstr "Gestiona tus Passkeys y métodos de verificación"
 
 msgid "MFA Administration & Audit"
 msgstr "Administración y Auditoría MFA"
@@ -348,6 +357,9 @@ msgstr "Solo Passkeys"
 
 msgid "Passkeys work both as a second factor and for passwordless sign-in."
 msgstr "Las Passkeys funcionan tanto como segundo factor como para iniciar sesión sin contraseña."
+
+msgid "Password"
+msgstr "Contraseña"
 
 msgid "Please re-verify your MFA before making changes."
 msgstr "Vuelve a verificar tu MFA antes de realizar cambios."
@@ -563,7 +575,7 @@ msgid "WebAuthn is not supported by this browser."
 msgstr "Este navegador no es compatible con WebAuthn."
 
 msgid "WebAuthn request failed"
-msgstr "La petición WebAuthn ha fallado"
+msgstr "No se ha podido completar la operación. Inténtalo de nuevo."
 
 msgid "Your account or the requested service requires multi-factor authentication, but no MFA method is configured yet."
 msgstr "Tu cuenta o el servicio solicitado requiere autenticación multifactor, pero aún no tienes ningún método MFA configurado."

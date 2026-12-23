@@ -10,7 +10,9 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
+use SimpleSAML\Module\ucomfa\Auth\Source\Login;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
+use SimpleSAML\Module\ucomfa\Controller\LoginController;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\Controller\SelfRecoveryController;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
@@ -19,6 +21,7 @@ use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use SimpleSAML\Test\Module\ucomfa\Support\UserPassStub;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -34,6 +37,7 @@ final class StateStageTest extends MfaTestCase
     private const array STAGES = [
         MfaFilter::STAGE_VERIFY,
         Passkey::STAGE_LOGIN,
+        Login::STAGE_LOGIN,
         UserPassBase::STAGEID,
         MultiAuth::STAGEID,
         State::EXCEPTION_STAGE,
@@ -53,6 +57,8 @@ final class StateStageTest extends MfaTestCase
         $this->sspConfig = $this->loadSspConfig();
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([
             'passkey' => ['ucomfa:Passkey', 'static_users' => ['alice' => ['uid' => ['alice']]]],
+            'login' => ['ucomfa:Login', 'password_source' => 'userpass', 'passkey_source' => 'passkey'],
+            'userpass' => [UserPassStub::class],
         ]), 'authsources.php');
         $this->services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'rp_id' => 'localhost',
@@ -60,7 +66,6 @@ final class StateStageTest extends MfaTestCase
             'encryption_key' => self::ENCRYPTION_KEY,
             'enforcement' => ['mode' => 'required'],
             'self_recovery' => ['enabled' => true, 'auth_sources' => ['eid', 'eid2']],
-            'inline_passkey_sources' => ['userpass' => 'passkey'],
         ])), $this->sspConfig);
         $this->session = Session::getSessionFromRequest();
         $this->loginSession($this->session);
@@ -73,7 +78,7 @@ final class StateStageTest extends MfaTestCase
     public static function endpoints(): array
     {
         $verify = [MfaFilter::STAGE_VERIFY];
-        $passwordless = [Passkey::STAGE_LOGIN, UserPassBase::STAGEID];
+        $passwordless = [Passkey::STAGE_LOGIN, Login::STAGE_LOGIN];
 
         return [
             '/verify' => ['verify', $verify, '200'],
@@ -85,7 +90,7 @@ final class StateStageTest extends MfaTestCase
             'passwordless-options' => ['passwordless-options', $passwordless, '200'],
             'passwordless-verify' => ['passwordless-verify', $passwordless, '401 {"error":"Passkey not recognized"}'],
             '/passkey/login' => ['passkey-login', [Passkey::STAGE_LOGIN], '200'],
-            '/passkey/delegate' => ['delegate', [UserPassBase::STAGEID], '200'],
+            '/login' => ['login', [Login::STAGE_LOGIN], '200'],
         ];
     }
 
@@ -126,6 +131,7 @@ final class StateStageTest extends MfaTestCase
             'Source' => ['auth' => self::IDP_AUTH],
             MfaFilter::STATE_ENROLLMENT_REQUIRED => true,
             Passkey::AUTHID_KEY => 'passkey',
+            Login::AUTHID_KEY => 'login',
             UserPassBase::AUTHID => 'userpass',
             MultiAuth::AUTHID => 'multi',
             MultiAuth::SOURCESID => ['passkey' => []],
@@ -159,6 +165,7 @@ final class StateStageTest extends MfaTestCase
     {
         $api = new WebAuthnApiController($this->services, $this->session);
         $login = new PasskeyLoginController($this->sspConfig, $this->services, $this->session);
+        $page = new LoginController($this->sspConfig, $this->session);
         $verify = new VerifyController($this->sspConfig, $this->services, $this->session);
         $recovery = new SelfRecoveryController($this->sspConfig, $this->services, $this->session);
         $credential = ['id' => 'unknown'];
@@ -182,7 +189,7 @@ final class StateStageTest extends MfaTestCase
                 ['authStateId' => $stateId, 'credential' => $credential],
             )),
             'passkey-login' => $login->index(new Request(query: ['AuthState' => $stateId])),
-            default => $login->delegate(Request::create('/passkey/delegate', 'POST', ['AuthState' => $stateId])),
+            default => $page->index(new Request(query: ['AuthState' => $stateId])),
         };
     }
 

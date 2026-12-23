@@ -149,6 +149,10 @@
     margin-top: 0.75rem;
 }
 
+.ucomfa-login .pure-button {
+    margin-left: 0;
+}
+
 .ucomfa-secret {
     display: block;
     margin-top: 0.35rem;

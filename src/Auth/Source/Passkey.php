@@ -11,8 +11,6 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\Logger;
 use SimpleSAML\Module;
-use SimpleSAML\Module\core\Auth\Source\AdminPassword;
-use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
@@ -119,33 +117,6 @@ class Passkey extends Source
         $source = is_string($authId) ? Source::getById($authId) : null;
 
         return $source instanceof self ? $source : throw new Error\Exception('Invalid Passkey AuthSource');
-    }
-
-
-    /**
-     * Returns the Passkey AuthSource that inline_passkey_sources binds to the UserPassBase login in $state.
-     *
-     * @param array<mixed> $state
-     */
-    public static function forInlineState(array $state, MfaConfig $config): ?self
-    {
-        $userPassId = $state[UserPassBase::AUTHID] ?? null;
-        if (!is_string($userPassId)) {
-            return null;
-        }
-        $passkeyId = $config->inlinePasskeySources[$userPassId] ?? null;
-        if ($passkeyId === null) {
-            Logger::warning('ucomfa: no inline_passkey_sources binding for AuthSource "' . $userPassId . '"');
-            return null;
-        }
-        // The ids Utils\Auth::isAdmin() trusts; a bound child of an admin MultiAuth must not log in as admin
-        $isAdminLogin = in_array($state['\SimpleSAML\Auth\Source.id'] ?? null, ['admin', 'login-admin'], true);
-        if ($isAdminLogin || Source::getById($userPassId) instanceof AdminPassword) {
-            return null;
-        }
-        $source = Source::getById($passkeyId);
-
-        return $source instanceof self ? $source : null;
     }
 
 

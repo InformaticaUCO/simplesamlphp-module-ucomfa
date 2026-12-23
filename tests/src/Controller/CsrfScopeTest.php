@@ -62,8 +62,8 @@ final class CsrfScopeTest extends MfaTestCase
         'ucomfa-admin-reset' => 'admin',
     ];
 
-    /** Only starts the passkey login of a pending login, whose AuthState is as unguessable as a token */
-    private const array WITHOUT_TOKEN = ['ucomfa-passkey-delegate'];
+    /** Only takes the password of a pending login, whose AuthState is as unguessable as a token (as in the core page) */
+    private const array WITHOUT_TOKEN = ['ucomfa-login'];
 
 
     private Configuration $sspConfig;

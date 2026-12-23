@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { addAuthenticator } = require('./helpers');
 
 const module = '/simplesaml/module.php/ucomfa/';
 const payload = '"></script><img src=x onerror=alert(1)>';
@@ -31,25 +32,14 @@ test('hostile attributes and device names run no script', async ({ page, context
   await expect(page.getByText('MFA reset completed')).toBeVisible();
   await context.clearCookies();
 
-  const cdp = await context.newCDPSession(page);
-  await cdp.send('WebAuthn.enable');
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
-
+  const authenticator = await addAuthenticator(page);
   await login(page, 'My MFA Settings');
   await page.goto(`${module}totp/setup`);
   await expect(page.locator('.ucomfa-qr svg')).toBeVisible();
 
   await page.goto(module);
   await page.getByPlaceholder('Device name').fill(payload);
+  await authenticator.touch();
   await page.getByRole('button', { name: 'Add Passkey' }).click();
   await page.getByRole('link', { name: 'I have saved my recovery codes' }).click();
   await expect(page.getByRole('cell', { name: payload })).toBeVisible();
@@ -61,6 +51,7 @@ test('hostile attributes and device names run no script', async ({ page, context
   await expect(page.locator('#ucomfa-download-codes')).toHaveAttribute('data-uid', payload);
 
   await context.clearCookies();
+  await authenticator.release();
   await login(page, 'Two-factor authentication');
   await page.waitForLoadState();
   expect(alerts).toEqual([]);

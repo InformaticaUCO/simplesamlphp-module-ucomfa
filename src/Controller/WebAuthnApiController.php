@@ -9,8 +9,8 @@ use SimpleSAML\Auth\Simple;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Logger;
 use SimpleSAML\Module;
-use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
+use SimpleSAML\Module\ucomfa\Auth\Source\Login;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
@@ -523,9 +523,9 @@ final class WebAuthnApiController
 
 
     /**
-     * The pending login and the Passkey source that completes it: its own, or the one bound to a UserPassBase login.
+     * The pending login and the Passkey source that completes it: its own, or the one configured in ucomfa:Login.
      *
-     * @return array{state: array<string, mixed>, source: \SimpleSAML\Module\ucomfa\Auth\Source\Passkey}|null
+     * @return array{state: array<mixed>, source: \SimpleSAML\Module\ucomfa\Auth\Source\Passkey}|null
      */
     private function loadPasswordlessState(string $authStateId): ?array
     {
@@ -537,19 +537,23 @@ final class WebAuthnApiController
 
         try {
             $state = State::loadState($rawId, Passkey::STAGE_LOGIN, true);
-            $source = is_array($state) ? Passkey::ofState($state) : null;
+
+            return is_array($state) ? ['state' => $state, 'source' => Passkey::ofState($state)] : null;
         } catch (Throwable) {
-            // State belongs to another stage (e.g. inline UserPassBase login); probe inline stage below.
-            try {
-                $state = State::loadState($rawId, UserPassBase::STAGEID, true);
-            } catch (Throwable) {
-                return null;
-            }
-            $source = is_array($state) ? Passkey::forInlineState($state, $this->services->config) : null;
+            // It may be of a ucomfa:Login page
         }
 
-        /** @var array<string, mixed>|null $state */
-        return $state !== null && $source !== null ? ['state' => $state, 'source' => $source] : null;
+        try {
+            $state = State::loadState($rawId, Login::STAGE_LOGIN, true);
+            $source = is_array($state) ? Login::ofState($state)->passkeySource($state) : null;
+        } catch (Throwable $e) {
+            Logger::warning('ucomfa: passkey login refused: ' . $e->getMessage());
+            return null;
+        }
+
+        return is_array($state) && $source !== null
+            ? ['state' => Login::completedBy($source->getAuthId(), $state), 'source' => $source]
+            : null;
     }
 
 

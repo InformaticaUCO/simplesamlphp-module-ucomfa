@@ -34,11 +34,17 @@ $config['example-userpass']['users']['hostile:hostilepass'] = [
     'displayName' => [$hostile],
 ];
 
-// Password by default; ?source=passkey on the IdP's SSO URL picks the passkey.
-$config['userpass-or-passkey'] = [
+$config['login'] = [
+    'ucomfa:Login',
+    'password_source' => 'example-userpass',
+    'passkey_source' => 'passkey',
+];
+
+// The page of ucomfa:Login by default; ?source=passkey on the IdP's SSO URL picks the one of ucomfa:Passkey.
+$config['login-or-passkey'] = [
     'multiauth:MultiAuth',
     'sources' => [
-        'example-userpass' => [
+        'login' => [
             'AuthnContextClassRef' => [
                 'urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport',
                 'https://refeds.org/profile/mfa',
@@ -48,7 +54,7 @@ $config['userpass-or-passkey'] = [
         ],
         'passkey' => ['AuthnContextClassRef' => ['https://refeds.org/profile/mfa']],
     ],
-    'preselect' => 'example-userpass',
+    'preselect' => 'login',
 ];
 
 $config['eid-recovery'] = [

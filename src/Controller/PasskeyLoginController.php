@@ -9,8 +9,6 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\HTTP\RunnableResponse;
 use SimpleSAML\Module;
-use SimpleSAML\Module\core\Auth\UserPassBase;
-use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
@@ -96,24 +94,5 @@ final class PasskeyLoginController
         $t->data['organization'] = $this->services->config->organization;
 
         return $t;
-    }
-
-
-    public function delegate(Request $request): Response
-    {
-        $all = $request->request->all();
-        $authStateId = $all['AuthState'] ?? null;
-        if (!is_string($authStateId) || $authStateId === '') {
-            throw new Error\AuthSource('passkey', 'AuthState not found');
-        }
-
-        /** @var array<string, mixed> $state */
-        $state = State::loadState($authStateId, UserPassBase::STAGEID);
-        $source = Passkey::forInlineState($state, $this->services->config);
-        if ($source === null) {
-            throw new Error\BadRequest('Passkey login is not enabled for this AuthSource.');
-        }
-
-        return MultiAuth::delegateAuthentication($source->getAuthId(), $state);
     }
 }

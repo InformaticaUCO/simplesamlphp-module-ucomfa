@@ -10,6 +10,7 @@ Before deploying, read the [threat model](docs/threat-model.md): what the module
 ## Features
 
 - **Passkeys / WebAuthn (`web-auth/webauthn-lib` v5)**: Dual-purpose discoverable credentials (`residentKey=required`, `userVerification=required`) supporting both **2FA** and **Passwordless login** (`ucomfa:Passkey` AuthSource, which gets the user attributes from LDAP, SQL or any other directory through SimpleSAMLphp filters).
+- **Login Page (`ucomfa:Login`)**: Username, password and Passkey on the same page, with Passkey suggestions in the username field (Conditional UI). It works with any theme.
 - **TOTP (`spomky-labs/otphp` + `bacon/bacon-qr-code`)**: Secrets encrypted at rest with libsodium's `crypto_secretbox` (XSalsa20-Poly1305, `MFA_ENCRYPTION_KEY`) and strict anti-replay timestep tracking. Optional `totp.issuer` (overrides `organization` in authenticator apps).
 - **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method.
 - **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use. The term is fixed: the device is forgotten `lifetime_days` after the box was ticked, however often it is used. Each new device is audited (`trusted_device_added`).
@@ -209,6 +210,47 @@ With SQL, a REST API or anything else, use `core:PHP` or a filter of another mod
 - Users who exist only in an external IdP (CAS, SAML) or in RADIUS, with nowhere to look them up, cannot sign in without a password. Their Passkeys still work as a second factor.
 - For testing only, `static_users` (`['alice' => ['uid' => ['alice'], 'mail' => ['alice@example.org']]]`) replaces `authproc` and `required_attributes`.
 
+### Login Page with Password and Passkey (`ucomfa:Login`)
+
+An AuthSource with its own page, which replaces the one of SimpleSAMLphp. It checks nothing by itself: `password_source` validates the password and `passkey_source` the Passkey.
+
+```php
+'login' => [
+    'ucomfa:Login',
+    'password_source' => 'ldap-userpass', // any AuthSource based on UserPassBase
+    'passkey_source' => 'passkey',        // optional, a ucomfa:Passkey AuthSource
+],
+```
+
+Set it as the `auth` of the hosted IdP, or as a source of `multiauth:MultiAuth`.
+
+- After the password, `ucomfa:MfaFilter` asks for the second factor as usual. A Passkey is already `REFEDS MFA`.
+- Without `passkey_source`, the page only has the password form. Without JavaScript or WebAuthn, the Passkey button is hidden.
+- The options of `password_source` for the page still apply: `core:loginpage_links`, `remember.username.enabled`, `remember.username.checked` and a forced username. With a forced username, Passkeys are not offered, since they could belong to another user.
+- The restrictions of `password_source` (search filter, allowed users, etc.) do not apply to Passkeys: repeat them in the `authproc` of `passkey_source`.
+- `core:AdminPassword`, organization selectors (`UserPassOrgBase`) and sources that redirect elsewhere (CAS, SAML) are refused as `password_source`. The source itself cannot be called `admin` or `login-admin`, nor be used by a `MultiAuth` with one of those names.
+- Do not list it, or the `MultiAuth` that contains it, in `skip_auth_sources`: its password logins would skip MFA, so they fail with a configuration error, and so do Passkey logins.
+- Logout goes to the source that completed the login.
+- ECP requests have no page and go straight to `password_source`.
+
+#### Themes
+
+To change the page, copy `templates/login.twig` to `themes/<theme>/ucomfa/login.twig` in the module of your theme. It gets the variables of `core:loginuserpass.twig` (among them `errorcode`, `errorcodes` and `errorparams` for the error, and `forceUsername` if the user cannot change the username), `portalUrl` (the self-service portal) and, only if Passkeys are offered, `passkey`. The script stays in the module and finds these elements:
+
+| Element | Needs |
+|---|---|
+| Username field | `name="username"` and `autocomplete="username webauthn"`, or only `username` without `passkey` |
+| Password field | `name="password"` and `autocomplete="current-password"`, in the same form as its submit button, which the script disables while it verifies a Passkey |
+| Passkey button | `id="ucomfa-login-passkey"`, `type="button"`, `hidden` (the script shows it), `data-options-url="{{ passkey.optionsUrl }}"`, `data-verify-url="{{ passkey.verifyUrl }}"`, `data-csrf-token="{{ passkey.csrfToken }}"` and `data-auth-state-id="{{ passkey.authStateId }}"` |
+| Passkey messages | `id="ucomfa-login-status"` and `hidden`, inside an element with `role="status"` that is always visible |
+
+The form is sent by `POST` to `formURL`; the checkboxes are `remember_username` and `remember_me`, with the value `Yes`. If there is a `passkey`, load the texts and the script at the end of the page:
+
+```twig
+{% include "@ucomfa/_js_messages.twig" %}
+<script src="{{ asset('js/webauthn.js', 'ucomfa') }}" defer></script>
+```
+
 ### Using REFEDS MFA with `multiauth:MultiAuth`
 
 `multiauth:MultiAuth` filters its configured `sources` by `AuthnContextClassRef` **before** `ucomfa:MfaFilter` runs. When an SP requests `https://refeds.org/profile/mfa`, any source inside `MultiAuth` that omits it will be filtered out (or trigger a `NoAuthnContextException` if none match).
@@ -240,9 +282,10 @@ This only allows `MultiAuth` to select the source; `ucomfa:MfaFilter` (for passw
 Listing an AuthSource means that it is two factors by itself (e.g. a smart card with PIN, or a password plus SMS in the same source; not SMS alone). The module does not check it: it asserts `https://refeds.org/profile/mfa` for those logins.
 
 - Behind `multiauth:MultiAuth`, list the source itself (e.g. `eid-cert`), not the `MultiAuth` one.
-- There, the source is recognised by the login state it saved, so its class must define public `STAGEID` and `AUTHID` constants and save the state with them, as is customary in SimpleSAMLphp. Otherwise (`saml:SP`, for example) the second factor is asked for. `ucomfa:Passkey` needs neither.
+- A `ucomfa:Login` source is refused, also through its `MultiAuth`. If its `password_source` is two factors by itself, list that one.
+- In both cases, the source is recognised by the login state it saved, so its class must define public `STAGEID` and `AUTHID` constants and save the state with them, as is customary in SimpleSAMLphp. Otherwise (`saml:SP`, for example) the second factor is asked for. `ucomfa:Passkey` needs neither.
 - Run `ucomfa:MfaFilter` before any other `authproc` filter that shows a page: those overwrite the stage in the state.
-- Behind `MultiAuth`, SSO to other SPs relies on the session mark: after `session_mfa_lifetime` the login is treated like any other. The source must release the uid attribute: without it there is no mark and SSO to a second SP fails with an error.
+- Behind `MultiAuth` or `ucomfa:Login`, SSO to other SPs relies on the session mark: after `session_mfa_lifetime` the login is treated like any other. The source must release the uid attribute: without it there is no mark and SSO to a second SP fails with an error.
 
 ### REFEDS MFA Profile v2.0
 
@@ -278,15 +321,6 @@ With the default `'auth_source' => 'admin'` only the SimpleSAMLphp administrator
 - The SimpleSAMLphp administrator can always use the panel, also when it is delegated, as emergency access: sign in to the SimpleSAMLphp administration and follow the link under Configuration. It has no second factor and is audited as `admin`, so use a long password known to few people and, if possible, restrict in the web server the networks that can reach the administration.
 
 Register `helpdesk-sp` in the IdP's `saml20-sp-remote.php`. Use a dedicated SP rather than the portal's: requesting REFEDS MFA on the portal SP would ask for the second factor on every portal visit.
-
-### Theme Integration: Inline Passkey Login & Conditional UI
-
-Themes can skip the intermediate `/module.php/ucomfa/passkey/login` page by executing WebAuthn directly on the login screen:
-
-- Set `autocomplete="username webauthn"` on the username input to enable browser Passkey autofill (Conditional UI).
-- Generate a CSRF token for `PasskeyLoginController::CSRF_SCOPE` (`passkey_login`) via `CsrfService`.
-- Bind the login page's `UserPassBase` AuthSource to a Passkey AuthSource in `module_ucomfa.php`: `'inline_passkey_sources' => ['ldap-userpass' => 'passkey']`. Login states of any other AuthSource, and always of `core:AdminPassword`, are refused. The same binding decides the Passkey AuthSource used by `POST /module.php/ucomfa/passkey/delegate`; its `source` field is ignored. The bound Passkey AuthSource alone resolves the user: the `UserPassBase` source's own restrictions (search filter, allowed users, etc.) are not applied, so mirror them in the `authproc` of the Passkey AuthSource.
-- Call `POST /module.php/ucomfa/api/webauthn/passwordless-options` and `POST /module.php/ucomfa/api/webauthn/passwordless-verify` with `{ authStateId, credential }`. When invoked against a bound `UserPassBase` login state, the API returns a `redirectUrl` that finalizes the login with `REFEDS MFA` through the bound Passkey AuthSource; after that, the `AuthState` no longer accepts a password.
 
 ## Local Development & Testing (Sandbox)
 

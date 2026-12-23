@@ -13,6 +13,12 @@ if (!is_link($linkPath)) {
     @symlink('../../../..', $linkPath);
 }
 
+// A module with a theme that overrides the login page
+$themePath = dirname($linkPath) . '/ucomfatheme';
+if (!is_link($themePath)) {
+    @symlink('../../../../tests/fixtures/theme', $themePath);
+}
+
 // SimpleSAMLphp keeps the logging handler of the first message, whichever test logs it; Infection stops at any stderr
 SimpleSAML\Configuration::setPreLoadedConfig(SimpleSAML\Configuration::loadFromArray([
     'logging.handler' => SimpleSAML\Test\Module\ucomfa\Support\NullLoggingHandler::class,

@@ -33,6 +33,7 @@ corresponding property in section 5 does not hold either.
 | The `authproc` of `ucomfa:Passkey` finds only active accounts, one per uid, and its `required_attributes` come from the directory | A passkey outlives the account it was enrolled for, and a filter that finds nobody does not fail: a required attribute without a value is all that refuses that login. A constant, a value built from the uid, or a query that also finds disabled accounts, lets them in. |
 | `MFA_ENCRYPTION_KEY` is constant and backed up | The module refuses to run without a valid key, but cannot tell whether it is the one that encrypted the secrets. Losing it makes every stored TOTP secret undecryptable. There is no re-encryption command: rotating the key means re-enrolling every user. |
 | The schema is migrated with an account that may create tables | A partially migrated schema is not a safe state. |
+| The `authproc` of the `passkey_source` of a `ucomfa:Login` repeats the restrictions of its `password_source` | Each source only applies its own: someone excluded from the password login could still enter with a passkey. |
 | Attribute release is governed by the federation and the IdP's own `authproc` | This module asserts an authentication context; it releases no user attributes and makes no decision about which SP may see what. |
 | Accounts are issued with their first factor | See the residual risk in section 7.2. |
 | The password system is not integrated with the IdP | The module cannot observe a password change. If the deployment can publish the time of the last change as an attribute, section 7.3 uses it; otherwise revocation is a procedure, not a mechanism. |
@@ -79,13 +80,29 @@ When two of these conflict, the earlier one wins.
 
 1. No path lets one person authenticate as another. In a passwordless login with
    `authproc`, the uid is always the one stored with the passkey, whatever the filters
-   do, and they pass nothing but attributes to the login.
-2. No path reaches a service without MFA where policy or the SP requires it.
+   do, and they pass nothing but attributes to the login. On the page of `ucomfa:Login`,
+   only the configuration of the AuthSource that started the login says which sources can
+   complete it: a request cannot choose another (`LoginPasskeyBindingTest`), the pending
+   login is not accepted by the login page of SimpleSAMLphp, and once a source completes
+   it, or a passkey is verified, the other can no longer be used. A forced username rules
+   passkeys out. Neither this page nor `core:AdminPassword` through it can log in the
+   SimpleSAMLphp administrator.
+2. No path reaches a service without MFA where policy or the SP requires it. A password
+   typed in `ucomfa:Login` does not count as MFA, unless the operator lists its
+   `password_source` in `skip_auth_sources` as two factors by itself. Listing the
+   `ucomfa:Login` source, or the `MultiAuth` through which the user reached it, is a
+   configuration error when a login starts. For a session already open it is also an
+   error if the IdP uses the listed source; if the IdP uses a `MultiAuth` and only the
+   `ucomfa:Login` inside it is listed, that entry is ignored and the second factor is
+   asked for as usual. The session knows which login it holds by a mark that
+   SimpleSAMLphp keeps with it, not by the last source clicked, so the other sources of a
+   listed `MultiAuth` are still skipped (`MfaFilterLoginTest`).
 3. Every failure — database down, decryption failure, missing attribute,
    rate-limiter error — refuses the login. Never fail open. An attempt that cannot
    be counted is an error too: the counts live in a cache, which by itself would
    ignore a failed read or write (`DatabaseFailureTest`). When the database fails in
    `MfaFilter` or `/verify`, the SP gets a SAML error; its cause only goes to the log.
+   The page of `ucomfa:Login` does not use the database (`LoginDatabaseFailureTest`).
    A passwordless login is refused too if an `authproc` filter of `ucomfa:Passkey`
    fails or needs to show a page, and it leaves no use of the passkey, audit entry or
    verified state (`PasskeyAuthprocLoginTest`). A filter that redirects without
@@ -105,7 +122,8 @@ When two of these conflict, the earlier one wins.
 ## 6. What the assertion promises
 
 `https://refeds.org/profile/mfa` is asserted when, in this IdP authentication, the
-user presented a password **and** a second factor (a passkey or a TOTP code), or
+user presented a password **and** a second factor (a passkey or a TOTP code), or a
+passkey alone in `ucomfa:Passkey` or `ucomfa:Login`, which also verifies the user, or
 when an earlier authentication in the same IdP session did so and is being reused
 within `session_mfa_lifetime` — which REFEDS §4.2.3.2 permits.
 
@@ -116,7 +134,8 @@ Two deliberate exceptions, both the operator's choice:
 
 - `skip_auth_sources` asserts the identifier for the listed AuthSources without
   checking anything. Listing a source that is not genuinely two factors makes the
-  assertion false; the module cannot detect this.
+  assertion false; the module cannot detect this, except for `ucomfa:Login`, which is
+  refused, also through its `MultiAuth`.
 - A recovery code used in place of the second factor. Whether a printed code is
   "something you have" or, once stored next to the password, merely another
   "something you know", REFEDS §3.1 does not settle. Treat recovery codes as a

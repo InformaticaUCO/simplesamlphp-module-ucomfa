@@ -1,0 +1,88 @@
+{% set pagetitle = 'Enter your username and password'|trans %}
+{% extends "base.twig" %}
+
+{% block preload %}
+<link rel="stylesheet" href="{{ asset('css/ucomfa.css', 'ucomfa') }}">
+{% endblock %}
+
+{% block content %}
+<div class="ucomfa-container ucomfa-login">
+    {% if errorcode %}
+        <div id="ucomfa-login-error" class="message-box error" role="alert">
+            <p><strong>{{ errorcodes.title[errorcode]|trans(errorparams) }}</strong></p>
+            <p>{{ errorcodes.descr[errorcode]|trans(errorparams) }}</p>
+        </div>
+    {% endif %}
+
+    <h1>{{ pagetitle }}</h1>
+
+    <div class="ucomfa-card">
+        <form method="post" action="{{ formURL }}" class="pure-form pure-form-stacked" spellcheck="false">
+            <label for="username">{{ 'Username'|trans }}</label>
+            <input type="text"
+                   id="username"
+                   name="username"
+                   value="{{ username }}"
+                   {% if forceUsername %}disabled{% endif %}
+                   {% if not username %}autofocus{% endif %}
+                   {% if errorcode %}aria-invalid="true" aria-describedby="ucomfa-login-error"{% endif %}
+                   autocomplete="{{ passkey is defined ? 'username webauthn' : 'username' }}">
+
+            <label for="password">{{ 'Password'|trans }}</label>
+            <input type="password"
+                   id="password"
+                   name="password"
+                   {% if username %}autofocus{% endif %}
+                   {% if errorcode %}aria-invalid="true" aria-describedby="ucomfa-login-error"{% endif %}
+                   autocomplete="current-password">
+
+            {% if rememberUsernameEnabled %}
+                <label class="pure-checkbox">
+                    <input type="checkbox" name="remember_username" value="Yes" {{ rememberUsernameChecked ? 'checked' }}>
+                    {{ 'Remember my username'|trans }}
+                </label>
+            {% endif %}
+            {% if rememberMeEnabled %}
+                <label class="pure-checkbox">
+                    <input type="checkbox" name="remember_me" value="Yes" {{ rememberMeChecked ? 'checked' }}>
+                    {{ 'Remember me'|trans }}
+                </label>
+            {% endif %}
+
+            <button type="submit" class="pure-button pure-button-primary">{{ 'Login'|trans }}</button>
+        </form>
+
+        {% if passkey is defined %}
+            {# The live region is always there, so that screen readers announce what appears in it #}
+            <div role="status" class="ucomfa-secondary-action"><div id="ucomfa-login-status" hidden></div></div>
+            <button type="button"
+                    id="ucomfa-login-passkey"
+                    class="pure-button"
+                    hidden
+                    data-options-url="{{ passkey.optionsUrl }}"
+                    data-verify-url="{{ passkey.verifyUrl }}"
+                    data-csrf-token="{{ passkey.csrfToken }}"
+                    data-auth-state-id="{{ passkey.authStateId }}">
+                {{ 'Sign in with Passkey'|trans }}
+            </button>
+        {% endif %}
+    </div>
+
+    {% if loginpage_links %}
+        <ul>
+            {% for link in loginpage_links %}
+                <li><a href="{{ link.href }}">{{ link.text|trans }}</a></li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <p class="ucomfa-muted"><a href="{{ portalUrl }}">{{ 'Manage your Passkeys and verification methods'|trans }}</a></p>
+</div>
+{% endblock %}
+
+{% block postload %}
+{% if passkey is defined %}
+    {% include "@ucomfa/_js_messages.twig" %}
+    <script src="{{ asset('js/webauthn.js', 'ucomfa') }}" defer></script>
+{% endif %}
+{% endblock %}

@@ -68,7 +68,7 @@
     return options;
   }
 
-  async function postJson(url, csrfToken, payload) {
+  async function postJson(url, csrfToken, payload, signal) {
     const res = await fetch(url, {
       method: 'POST',
       credentials: 'same-origin',
@@ -78,10 +78,12 @@
         'X-CSRF-Token': csrfToken,
       },
       body: JSON.stringify(payload || {}),
+      signal,
     });
     const data = await res.json().catch(() => ({}));
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (!res.ok) {
-      throw new Error(data.error || 'WebAuthn request failed');
+      throw Object.assign(new Error(data.error || 'WebAuthn request failed'), { status: res.status });
     }
     return data;
   }
@@ -282,6 +284,163 @@
 
     if (btn.dataset.autoTrigger === '1' && window.PublicKeyCredential) {
       btn.click();
+    }
+  }
+
+  function initLoginPage() {
+    const btn = document.getElementById('ucomfa-login-passkey');
+    if (!btn || !window.PublicKeyCredential) return;
+    const statusEl = document.getElementById('ucomfa-login-status');
+    const { optionsUrl, verifyUrl, csrfToken, authStateId } = btn.dataset;
+    const passwordForm = document.querySelector('input[name="password"]')?.form;
+    const OPTIONS_LIMIT_MS = 15 * 1000;
+    // It may have to look the user up in a slow directory
+    const VERIFY_LIMIT_MS = 30 * 1000;
+    // The server forgets the challenge after 5 minutes
+    const RENEW_MS = 4 * 60 * 1000;
+    // Nobody cancels faster: it is the browser that refuses, e.g. in a background tab
+    const FASTEST_CANCEL_MS = 1000;
+
+    let canSuggest = false;
+    let current = null;
+    let renewTimer = 0;
+    let renewAt = Infinity;
+    let askedAt = 0;
+
+    async function post(url, payload, limitMs, signal) {
+      const request = new AbortController();
+      const abort = () => request.abort();
+      const timer = setTimeout(abort, limitMs);
+      signal.addEventListener('abort', abort);
+      try {
+        return await postJson(url, csrfToken, { authStateId, ...payload }, request.signal);
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+      }
+    }
+
+    function setPasswordBlocked(blocked) {
+      for (const element of passwordForm?.elements ?? []) {
+        if (element.type === 'submit') element.disabled = blocked;
+      }
+    }
+
+    function cancelRenewal() {
+      clearTimeout(renewTimer);
+      renewAt = Infinity;
+    }
+
+    /** Suggests again after RENEW_MS, or when the user returns to the page once dueInMs have passed. */
+    function suggestLater(dueInMs) {
+      cancelRenewal();
+      renewAt = Date.now() + dueInMs;
+      renewTimer = setTimeout(suggest, RENEW_MS);
+    }
+
+    function start() {
+      cancelRenewal();
+      current?.abort();
+      current = new AbortController();
+      return current.signal;
+    }
+
+    async function askForPasskey(signal, mediation) {
+      const options = prepareAssertionOptions(await post(optionsUrl, {}, OPTIONS_LIMIT_MS, signal));
+      if (mediation) suggestLater(RENEW_MS);
+      askedAt = Date.now();
+      const assertion = await navigator.credentials.get({
+        publicKey: options,
+        signal,
+        ...(mediation ? { mediation } : {}),
+      });
+      if (!assertion) {
+        throw new Error('No assertion was returned.');
+      }
+      return assertion;
+    }
+
+    async function signIn(assertion, signal) {
+      cancelRenewal();
+      btn.disabled = true;
+      setPasswordBlocked(true);
+      setStatus(statusEl, t('Waiting for Passkey verification...'), false);
+      const credential = serializeAssertionCredential(assertion);
+      const result = await post(verifyUrl, { credential }, VERIFY_LIMIT_MS, signal);
+      window.location.assign(result.redirectUrl);
+    }
+
+    function release() {
+      btn.disabled = false;
+      setPasswordBlocked(false);
+    }
+
+    function fail(err) {
+      showError(statusEl, err, 'Passkey verification failed.');
+      release();
+      suggest();
+    }
+
+    async function suggest() {
+      if (!canSuggest || btn.disabled) return;
+      const signal = start();
+      let assertion;
+      try {
+        assertion = await askForPasskey(signal, 'conditional');
+      } catch (err) {
+        if (signal.aborted) return;
+        if (err.name === 'NotAllowedError' && Date.now() - askedAt >= FASTEST_CANCEL_MS) {
+          suggest();
+        } else if (err.status >= 400 && err.status < 500) {
+          // The login has expired
+          cancelRenewal();
+        } else {
+          suggestLater(0);
+        }
+        return;
+      }
+      if (signal.aborted) return;
+      signIn(assertion, signal).catch((err) => {
+        if (!signal.aborted) fail(err);
+      });
+    }
+
+    // Timers stop while the computer sleeps, and browsers may refuse a suggestion in the background
+    function resume() {
+      if (document.visibilityState === 'visible' && Date.now() >= renewAt) suggest();
+    }
+
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      setStatus(statusEl, t('Waiting for Passkey verification...'), false);
+      const signal = start();
+      try {
+        await signIn(await askForPasskey(signal), signal);
+      } catch (err) {
+        if (signal.aborted) return;
+        fail(err);
+        btn.focus();
+      }
+    });
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    window.addEventListener('online', resume);
+    window.addEventListener('pageshow', (e) => {
+      if (!e.persisted) return;
+      start();
+      release();
+      setStatus(statusEl, '', false);
+      suggest();
+    });
+
+    // Firefox remembers what was disabled when the page is reloaded
+    release();
+    btn.hidden = false;
+    if (typeof PublicKeyCredential.isConditionalMediationAvailable === 'function') {
+      PublicKeyCredential.isConditionalMediationAvailable().then((available) => {
+        canSuggest = available;
+        suggest();
+      }).catch(() => {});
     }
   }
 
@@ -711,6 +870,7 @@
     initTotpAutoSubmit();
     initPasskeyRegister(portalCtx);
     initPasskeyAuth();
+    initLoginPage();
     initRecoveryCodeActions();
     initPortalActions(portalCtx);
     initTotpModal(portalCtx);
