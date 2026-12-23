@@ -60,6 +60,7 @@ final class AdminControllerSecurityTest extends MfaTestCase
             $this->defaultMfaConfig(),
             Database::getInstance($this->sspConfig),
             $notifier,
+            hasher: self::fastHasher(),
         );
     }
 

@@ -48,6 +48,7 @@
     "symfony/http-foundation": "^7.4 || ^8.0",
     "symfony/ldap": "^7.4 || ^8.0",
     "symfony/lock": "^7.4 || ^8.0",
+    "symfony/password-hasher": "^7.4 || ^8.0",
     "symfony/rate-limiter": "^7.4.24 || ^8.1.12",
     "symfony/serializer": "^7.4 || ^8.0",
     "web-auth/cose-lib": "^4.0",

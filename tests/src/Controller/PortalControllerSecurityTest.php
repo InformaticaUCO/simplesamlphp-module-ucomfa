@@ -72,6 +72,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
             $this->defaultMfaConfig(),
             Database::getInstance($this->sspConfig),
             $notifier,
+            hasher: self::fastHasher(),
         );
 
         $auth = $this->createStub(Simple::class);

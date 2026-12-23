@@ -490,6 +490,7 @@ final class SelfRecoveryControllerSecurityTest extends MfaTestCase
             ),
             Database::getInstance($this->sspConfig),
             $this->notifier,
+            hasher: self::fastHasher(),
         );
     }
 

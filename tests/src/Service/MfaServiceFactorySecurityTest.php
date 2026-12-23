@@ -12,6 +12,7 @@ use SimpleSAML\Module\ucomfa\Service\NotifierInterface;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
 use function count;
+use function password_needs_rehash;
 use function preg_grep;
 
 final class MfaServiceFactorySecurityTest extends MfaTestCase
@@ -45,10 +46,15 @@ final class MfaServiceFactorySecurityTest extends MfaTestCase
             }
         };
 
-        $factory = new MfaServiceFactory($this->config(true), $db, $notifier);
+        $factory = new MfaServiceFactory($this->config(true), $db, $notifier, hasher: self::fastHasher());
         $factory->repository->saveTotp('alice', 'enc');
+        $factory->recoveryCodes->generateForUser('alice', 1);
 
         $this->assertSame($notifier, $factory->notifier);
+        foreach ($factory->repository->listRecoveryCodes('alice') as $hash) {
+            $this->assertIsString($hash);
+            $this->assertStringStartsWith('$2y$04$', $hash);
+        }
         $this->assertNotNull((new MfaServiceFactory($this->config(), $db))->repository->getTotp('alice'));
     }
 
@@ -61,6 +67,20 @@ final class MfaServiceFactorySecurityTest extends MfaTestCase
         $factory = new MfaServiceFactory($this->config(), $db, null, $this->loadSspConfig());
 
         $this->assertNotNull($factory->repository->getTotp('alice'));
+    }
+
+
+    public function testRecoveryCodesAreHashedWithTheDefaultsOfPhp(): void
+    {
+        $factory = new MfaServiceFactory($this->config(), Database::getInstance($this->loadSspConfig()));
+        $factory->recoveryCodes->generateForUser('alice', 1);
+
+        $hashes = $factory->repository->listRecoveryCodes('alice');
+        $this->assertCount(1, $hashes);
+        foreach ($hashes as $hash) {
+            $this->assertIsString($hash);
+            $this->assertFalse(password_needs_rehash($hash, PASSWORD_DEFAULT));
+        }
     }
 
 

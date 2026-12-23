@@ -49,6 +49,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
             $this->defaultMfaConfig(),
             \SimpleSAML\Database::getInstance($this->sspConfig),
             $this->notifier,
+            hasher: self::fastHasher(),
         );
         $this->session = Session::getSessionFromRequest();
         $this->secret = $this->services->totp->generateSecret();
@@ -355,6 +356,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
             $this->defaultMfaConfig(MfaConfig::MODE_REQUIRED),
             \SimpleSAML\Database::getInstance($this->sspConfig),
             $this->notifier,
+            hasher: self::fastHasher(),
         );
         $this->state = ['Attributes' => ['uid' => ['bob']], 'Source' => ['auth' => self::IDP_AUTH]];
         $controller = $this->controller($services);
@@ -373,6 +375,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
             $this->defaultMfaConfig(MfaConfig::MODE_REQUIRED),
             \SimpleSAML\Database::getInstance($this->sspConfig),
             $this->notifier,
+            hasher: self::fastHasher(),
         );
         $this->state = ['Attributes' => ['uid' => ['bob']], 'Source' => ['auth' => self::IDP_AUTH]];
         $controller = $this->controller($services);
@@ -423,6 +426,7 @@ final class VerifyControllerSecurityTest extends MfaTestCase
                 $this->defaultMfaConfig(selfRecoveryEnabled: $enabled, selfRecoveryAuthSources: $sources),
                 \SimpleSAML\Database::getInstance($this->sspConfig),
                 $this->notifier,
+                hasher: self::fastHasher(),
             );
             $resp = $this->controller($services)->index(new Request(query: ['StateId' => 'st7']));
             $this->assertInstanceOf(Template::class, $resp);
