@@ -222,24 +222,31 @@ is what makes that irrelevant.
 
 ## 8. REFEDS MFA Profile v2.0 conformance
 
-Status against each normative clause. There is **no official conformance suite for
-this profile**, which is precisely why these claims need to be tests and not prose:
-see the task in section 9.
+Status against each normative clause that binds a SAML IdP, in the version of 10 June
+2026. There is no official conformance suite for this profile, so the table is
+generated from `tests/src/Conformance/RefedsMfaProfileTest.php`, one test per clause,
+and that test fails if they differ. Do not edit it by hand.
+
+<!-- RefedsMfaProfileTest -->
 
 | Clause | Status |
 | --- | --- |
-| §3.1 two of four factor types | Met for password + passkey and password + TOTP. Recovery codes: see section 6. |
-| §3.2 enrolment under a single factor, then independence | Met: first enrolment needs only the password; adding or replacing a factor needs a recent MFA verification; self-recovery uses an external eID. |
-| §4.2.2.1 assert on General MFA requested | Met. |
-| §4.2.2.2 Phishing-Resistant MFA | `phr` is never asserted; a request for it alone is answered with `NoAuthnContext`. |
-| §4.2.2.3 MUST NOT assert after a bypass | Met: a trusted-device cookie does not satisfy a request for the identifier, and a login resolved by it neither asserts it nor records a session mark (`MfaFilterShortcutTest`). Not met, by the operator's choice, when `skip_auth_sources` lists a source that is not two factors. |
-| §4.2.3.1 step-up to phr | Not applicable. |
+| §3.1 two of four factor types | Met for password + passkey and password + TOTP; a passkey must also verify the user. Recovery codes: see section 6. |
+| §3.2 enrolment under a single factor, then independence | Met: first enrolment needs only the password; adding, replacing or removing a factor needs a recent MFA verification, which a trusted device is not; self-recovery uses an external eID (`SelfRecoveryControllerSecurityTest`). Not met, by the operator's choice, with `reauth_window_sec = 0`. |
+| §4.2.2.1 assert on General MFA requested | Met, also when the second factor is a passkey. Not met, by the operator's choice, with `honor_refeds_mfa = false`, which ignores the request. |
+| §4.2.2.2 Phishing-Resistant MFA | `phr` is never asserted, not even for a passkey; a request for it alone is answered with `NoAuthnContext`. |
+| §4.2.2.3 MUST NOT assert after a bypass | Met: a trusted-device cookie does not satisfy a request for the identifier, and a login resolved by it neither asserts it nor records a session mark; neither does a login without a second factor. Not met, by the operator's choice, when `skip_auth_sources` lists a source that is not two factors. |
+| §4.2.3.1 step-up to phr | Never performed, as `phr` is not offered: a session with General MFA gets the error of §4.2.2.2. |
 | §4.2.3.2 session reuse | Met: `session_mfa_lifetime`, bound to the AuthSource and `AuthnInstant` of the authentication that verified the factors. |
 | §4.2.4.1 set the time of authentication | Met (SAML `AuthnInstant`). |
-| §4.2.4.2–.3 earliest interactive factor | Met: an existing `AuthnInstant` is kept. |
-| §4.2.4.4 do not advance on passive reuse | Met: the instant is only filled when absent, from the authority's own value, never advanced by a cookie. |
-| §4.2.5 forced authentication | Met: `ForceAuthn` ignores trusted devices and SSO. |
-| §4.2.6 / §4.3 error signalling | Met: second-level `NoAuthnContext`. |
+| §4.2.4.2 earliest interactive factor | Met: a second factor verified later in the session keeps the time of the login. |
+| §4.2.4.3 only interactive factors set the time | Met by the module, which only takes the time from the AuthSource; an AuthSource that logs in without interaction (Kerberos, for example) sets it too. |
+| §4.2.4.4 do not advance on passive reuse | Met: reusing the session keeps the time of the login. |
+| §4.2.5 forced authentication | Met: under `ForceAuthn`, SimpleSAMLphp asks for the password again, and the module ignores trusted devices and the session mark. |
+| §4.2.6 answer with an error, do not strand the user | Met for `phr` and for `IsPassive`, answered with `NoPassive` if a page would be needed. A user who fails or is locked out stays on the page of the IdP: the SP gets no answer (a SHOULD). |
+| §4.3 SAML binding | Met: `AuthnContextClassRef`, `AuthnInstant` and second-level `NoAuthnContext`. |
+
+<!-- /RefedsMfaProfileTest -->
 
 ## 9. Maintaining this document
 
@@ -249,10 +256,7 @@ grants false confidence.
 
 Open tasks arising from this model:
 
-1. Write a conformance suite: one test per normative clause above, named after the
-   clause, so that the table in section 8 is generated from passing tests rather
-   than from somebody's reading of the profile.
-2. Count MFA failures globally per window and alert on the count (section 7.4).
+1. Count MFA failures globally per window and alert on the count (section 7.4).
 
 ## 10. Limits of this document
 

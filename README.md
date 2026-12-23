@@ -198,7 +198,8 @@ Listing an AuthSource means that it is two factors by itself (e.g. a smart card 
 
 - `https://refeds.org/profile/mfa/phr` (phishing-resistant MFA) is not offered, not even for Passkeys. `ucomfa:MfaFilter` answers a request for it with a `NoAuthnContext` error, unless it also lists `https://refeds.org/profile/mfa`, which is then the one required and asserted. Other contexts listed next to `phr` do not avoid the error.
 - If no source declares a requested context, `MultiAuth` fails with an error that lacks `NoAuthnContext`; add `https://refeds.org/profile/mfa/phr` to the `AuthnContextClassRef` of a source to let `ucomfa:MfaFilter` answer.
-- The profile is not met with `honor_refeds_mfa = false`, which ignores these requests, nor with a single-factor AuthSource in `skip_auth_sources`: the module asserts `https://refeds.org/profile/mfa` for the sources listed there without checking anything.
+- The profile is not met with `honor_refeds_mfa = false`, which ignores these requests, nor with a single-factor AuthSource in `skip_auth_sources`: the module asserts `https://refeds.org/profile/mfa` for the sources listed there without checking anything. Nor is it with `reauth_window_sec = 0`: a login by trusted device can then add or replace a factor.
+- A request with `IsPassive` that needs the second factor, or enrolling one, is answered with a `NoPassive` error; a trusted device or an MFA already verified in the session still work.
 
 ### Delegated Helpdesk Panel with MFA
 

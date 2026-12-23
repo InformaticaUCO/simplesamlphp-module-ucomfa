@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Conformance;
 
 use DOMXPath;
 use OTPHP\TOTP;
+use ReflectionClass;
 use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
 use SimpleSAML\IdP;
@@ -23,10 +24,19 @@ use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_keys;
+use function dirname;
+use function file_get_contents;
+use function file_put_contents;
+use function getenv;
 use function gmdate;
+use function implode;
 use function json_encode;
 use function parse_str;
 use function parse_url;
+use function preg_match;
+use function preg_replace_callback;
+use function str_replace;
 
 use const PHP_URL_QUERY;
 
@@ -43,6 +53,24 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
 
     private const string RAW_ID = 'cred-alice';
 
+    /** The normative clauses that bind a SAML IdP. */
+    private const array CLAUSES = [
+        '3.1',
+        '3.2',
+        '4.2.2.1',
+        '4.2.2.2',
+        '4.2.2.3',
+        '4.2.3.1',
+        '4.2.3.2',
+        '4.2.4.1',
+        '4.2.4.2',
+        '4.2.4.3',
+        '4.2.4.4',
+        '4.2.5',
+        '4.2.6',
+        '4.3',
+    ];
+
 
     private MfaServiceFactory $services;
 
@@ -57,6 +85,34 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
         parent::setUp();
         $this->services = new MfaServiceFactory();
         $this->session = Session::getSessionFromRequest();
+    }
+
+
+    /** To update the table: UCOMFA_UPDATE_DOCS=1 vendor/bin/phpunit --filter RefedsMfaProfileTest */
+    public function testTheTableOfTheThreatModelComesFromTheseTests(): void
+    {
+        $rows = [];
+        foreach ((new ReflectionClass($this))->getMethods() as $method) {
+            foreach ($method->getAttributes(Clause::class) as $attribute) {
+                $clause = $attribute->newInstance();
+                $name = 'testSection' . str_replace('.', '', $clause->section);
+                $this->assertStringStartsWith($name, $method->getName());
+                $rows[$clause->section] = "| §{$clause->section} {$clause->requirement} | {$clause->status} |\n";
+            }
+        }
+        $this->assertSame(self::CLAUSES, array_keys($rows));
+
+        $file = dirname(__DIR__, 3) . '/docs/threat-model.md';
+        $document = (string) file_get_contents($file);
+        $pattern = '/(?<=<!-- RefedsMfaProfileTest -->\n).*?(?=<!-- \/RefedsMfaProfileTest -->)/s';
+        $this->assertSame(1, preg_match($pattern, $document, $current));
+        $table = "\n| Clause | Status |\n| --- | --- |\n" . implode('', $rows) . "\n";
+        if (getenv('UCOMFA_UPDATE_DOCS') === '1') {
+            file_put_contents($file, preg_replace_callback($pattern, static fn (): string => $table, $document));
+            return;
+        }
+
+        $this->assertSame($table, $current[0]);
     }
 
 
@@ -431,7 +487,13 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
 
     private function loginAgain(int $authnInstant): void
     {
-        $this->loginSession($this->session, authnInstant: $authnInstant, attributes: ['uid' => ['alice']]);
+        // A logout would delete the session mark
+        $this->loginSession(
+            $this->session,
+            authnInstant: $authnInstant,
+            logoutFirst: false,
+            attributes: ['uid' => ['alice']],
+        );
     }
 
 
