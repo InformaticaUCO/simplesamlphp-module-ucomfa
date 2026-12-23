@@ -7,10 +7,14 @@ namespace SimpleSAML\Test\Module\ucomfa\Repository;
 use Exception;
 use PDO;
 use SimpleSAML\Database;
+use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Repository\SchemaMigrator;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\Module\ucomfa\Service\RateLimitService;
+use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use Symfony\Component\HttpFoundation\Request;
 
 use function array_fill;
 use function array_filter;
@@ -57,7 +61,7 @@ final class SchemaMigratorTest extends MfaTestCase
             $this->assertStringNotContainsString('CURRENT_TIMESTAMP', $joined, $driver);
             $this->assertSame(1, preg_match('/\breason TEXT NULL\b/', $joined), $driver);
             $this->assertSame(1, preg_match(
-                '/CREATE TABLE IF NOT EXISTS mfa_schema_version \(version INTEGER NOT NULL\)/',
+                '/CREATE TABLE IF NOT EXISTS mfa_schema_version \(version INTEGER NOT NULL PRIMARY KEY\)/',
                 implode("\n", SchemaMigrator::statementsForDriver($driver, static fn (string $t): string => $t)),
             ), $driver);
         }
@@ -152,11 +156,29 @@ final class SchemaMigratorTest extends MfaTestCase
     }
 
 
+    public function testAPrefixThatBreaksTheSqlRefusesTheLogin(): void
+    {
+        foreach (['uco-', 'a b', 'x;', "o'", 'o"', 'o`'] as $prefix) {
+            $services = $this->createServices(sspConfig: $this->loadSspConfig('en', $prefix));
+            $config = [];
+            $filter = new MfaFilter($config, null);
+            $filter->setTestDoubles($services, Session::getSessionFromRequest(), new Request(), static fn () => null);
+            $state = ['Attributes' => ['uid' => ['alice']]];
+            try {
+                $filter->process($state);
+                self::fail('Login accepted with the prefix ' . $prefix);
+            } catch (Exception $e) {
+                $this->assertStringContainsString('Database error', $e->getMessage(), $prefix);
+            }
+        }
+    }
+
+
     public function testTheRateLimiterTablesAreLeftAloneWhenTheyAlreadyExist(): void
     {
         $sspConfig = $this->loadSspConfig();
         $services = $this->createServices(sspConfig: $sspConfig);
-        $services->rateLimits->attempt('alice');
+        RateLimitService::cacheAdapter(MfaServiceFactory::connection($sspConfig), 'mfa_rate_limit_cache')->createTable();
 
         $services->repository->queryAuditLog();
 

@@ -211,14 +211,14 @@ final readonly class MfaConfig
     {
         $raw = trim($this->encryptionKey);
         if ($raw === '') {
-            throw new InvalidArgumentException('ucomfa encryption_key (or MFA_ENCRYPTION_KEY) is not configured');
+            throw new Error\ConfigurationError('ucomfa needs encryption_key (or MFA_ENCRYPTION_KEY)', 'module_ucomfa.php');
         }
 
         $decoded = preg_match('/^[0-9a-fA-F]{64}$/', $raw) === 1
             ? hex2bin($raw)
             : base64_decode(str_starts_with($raw, 'base64:') ? substr($raw, 7) : $raw, true);
         if ($decoded === false || strlen($decoded) !== 32) {
-            throw new InvalidArgumentException('ucomfa encryption_key must be 32 bytes in base64 or hex');
+            throw new Error\ConfigurationError('ucomfa encryption_key must be 32 bytes in base64 or hex', 'module_ucomfa.php');
         }
 
         return $decoded;

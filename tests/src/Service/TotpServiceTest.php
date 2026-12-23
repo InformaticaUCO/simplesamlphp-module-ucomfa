@@ -76,6 +76,7 @@ final class TotpServiceTest extends MfaTestCase
     {
         $config = MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'organization' => 'Example Organization',
+            'encryption_key' => self::ENCRYPTION_KEY,
             'totp' => [
                 'issuer' => 'Example IdP',
             ],

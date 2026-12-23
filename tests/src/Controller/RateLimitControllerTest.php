@@ -222,6 +222,22 @@ final class RateLimitControllerTest extends MfaTestCase
     }
 
 
+    public function testLoginRejectsARecoveryCodeThatAConcurrentRequestConsumed(): void
+    {
+        $code = $this->services->recoveryCodes->generateForUser('alice')[0];
+        // The DELETE matches no row, as when a parallel request deleted it after this one read its hash
+        $this->db()->write(
+            'CREATE TRIGGER consumed_elsewhere BEFORE DELETE ON mfa_recovery_codes BEGIN SELECT RAISE(IGNORE); END',
+        );
+
+        $response = $this->verify('alice', $code, self::IP_A, 'recovery');
+
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
+        $this->assertSame([], $this->resumed);
+        $this->assertSame('mfa_failed', $this->services->repository->queryAuditLog('alice')[0]->action ?? null);
+    }
+
+
     public function testReauthRejectsACodeWhoseStepAConcurrentRequestConsumed(): void
     {
         $consumeElsewhere = function (): void {

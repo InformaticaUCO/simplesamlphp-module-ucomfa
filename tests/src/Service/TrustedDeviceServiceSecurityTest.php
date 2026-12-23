@@ -140,7 +140,7 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
         $config = new MfaConfig(
             rpId: 'localhost',
             allowedOrigins: ['http://localhost'],
-            encryptionKey: 'x',
+            encryptionKey: self::ENCRYPTION_KEY,
             trustedDeviceEnabled: false,
         );
         $sspConfig = $this->loadSspConfig();
@@ -161,7 +161,7 @@ final class TrustedDeviceServiceSecurityTest extends MfaTestCase
         $config = new MfaConfig(
             rpId: 'localhost',
             allowedOrigins: ['http://localhost'],
-            encryptionKey: 'x',
+            encryptionKey: self::ENCRYPTION_KEY,
             trustedDeviceCookieName: 'CUSTOM_TRUST',
             trustedDeviceLifetimeDays: 7,
         );

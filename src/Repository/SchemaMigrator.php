@@ -12,6 +12,8 @@ use SimpleSAML\Module\ucomfa\Service\RateLimitService;
 
 use function array_push;
 use function is_numeric;
+use function preg_match;
+use function usleep;
 
 /**
  * Versioned schema of the module for MySQL/MariaDB, PostgreSQL, and SQLite.
@@ -19,6 +21,11 @@ use function is_numeric;
 final class SchemaMigrator
 {
     public const int VERSION = 1;
+
+    private const int WAIT_TENTHS = 30;
+
+    /** A table or the version row; in PostgreSQL, also a type */
+    private const string ALREADY_EXISTS = '/already exists|SQLSTATE\[(42S01|23000|42P07|42710|23505)\]/';
 
 
     private bool $checked = false;
@@ -52,14 +59,34 @@ final class SchemaMigrator
     {
         $from = self::currentVersion($db);
         $steps = [1 => $this->version1(...)];
-        foreach ($steps as $version => $step) {
-            if ($from < $version) {
-                $step($db);
-                self::recordVersion($db, $version);
+        try {
+            foreach ($steps as $version => $step) {
+                if ($from < $version) {
+                    $step($db);
+                    self::recordVersion($db, $version);
+                }
+            }
+        } catch (Exception $e) {
+            // Another request may have created the same table first: it goes on, and this one waits for it
+            if (preg_match(self::ALREADY_EXISTS, $e->getMessage()) !== 1 || !self::isMigratedByAnother($db)) {
+                throw $e;
             }
         }
 
         return $from;
+    }
+
+
+    private static function isMigratedByAnother(Database $db): bool
+    {
+        for ($i = 0; $i < self::WAIT_TENTHS; $i++) {
+            if (self::currentVersion($db) >= self::VERSION) {
+                return true;
+            }
+            usleep(100_000);
+        }
+
+        return false;
     }
 
 
@@ -130,7 +157,7 @@ final class SchemaMigrator
             default => throw new RuntimeException('Unsupported PDO driver for ucomfa: ' . $driver),
         };
         $tables = [
-            'mfa_schema_version' => ['version INTEGER NOT NULL', []],
+            'mfa_schema_version' => ['version INTEGER NOT NULL PRIMARY KEY', []],
             'mfa_webauthn_credentials' => ["
                 id {$id},
                 uid VARCHAR(128) NOT NULL,

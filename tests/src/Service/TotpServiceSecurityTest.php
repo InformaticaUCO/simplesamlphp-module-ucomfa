@@ -104,7 +104,7 @@ final class TotpServiceSecurityTest extends MfaTestCase
     public function testProvisioningUriRequiresSecretAndAccountAndCarriesLabelAndIssuer(): void
     {
         [, $secret] = $this->fixture();
-        $service = new TotpService(new MfaConfig(totpIssuer: 'Custom IdP'));
+        $service = new TotpService(new MfaConfig(encryptionKey: self::ENCRYPTION_KEY, totpIssuer: 'Custom IdP'));
 
         $uri = $service->getProvisioningUri($secret, 'alice@example.org');
         $this->assertStringContainsString('alice%40example.org', $uri);

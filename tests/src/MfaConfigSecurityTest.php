@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\Module\ucomfa;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Configuration;
+use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Error\Exception as SspException;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 
@@ -297,7 +298,7 @@ final class MfaConfigSecurityTest extends MfaTestCase
     #[DataProvider('invalidKeys')]
     public function testInvalidEncryptionKeysAreRejected(string $key): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationError::class);
         (new MfaConfig(encryptionKey: $key))->decodeEncryptionKey();
     }
 
@@ -306,7 +307,7 @@ final class MfaConfigSecurityTest extends MfaTestCase
     {
         set_error_handler(static fn (): bool => true);
         try {
-            $this->expectException(InvalidArgumentException::class);
+            $this->expectException(ConfigurationError::class);
             (new MfaConfig(encryptionKey: str_repeat('~', 64)))->decodeEncryptionKey();
         } finally {
             restore_error_handler();

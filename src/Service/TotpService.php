@@ -42,6 +42,8 @@ final class TotpService
         private readonly MfaConfig $config,
         ?ClockInterface $clock = null,
     ) {
+        // Checked before anyone enrols, not when the first secret is encrypted
+        $config->decodeEncryptionKey();
         $this->clock = $clock ?? new InternalClock();
     }
 

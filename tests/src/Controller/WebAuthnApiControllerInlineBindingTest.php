@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucomfa\Controller;
 
 use ParagonIE\ConstantTime\Base64UrlSafe;
+use RuntimeException;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
+use SimpleSAML\Error\NoState;
 use SimpleSAML\Logger;
 use SimpleSAML\Module\core\Auth\UserPassBase;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
@@ -17,9 +19,11 @@ use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
+use SimpleSAML\Test\Module\ucomfa\Support\UserPassStub;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
+use Throwable;
 use Webauthn\CredentialRecord;
 use Webauthn\PublicKeyCredentialDescriptor;
 use Webauthn\TrustPath\EmptyTrustPath;
@@ -36,6 +40,8 @@ use const OPENSSL_ALGO_SHA256;
 /** Inline passkey login must only finish UserPassBase logins explicitly bound to a Passkey AuthSource. */
 final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
 {
+    private const string COMPLETED = 'login completed';
+
     private const string RAW_ID = 'cred-alice-inline';
 
     private const array REAL_ATTRS = ['uid' => ['alice'], 'eduPersonAffiliation' => ['member']];
@@ -60,6 +66,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
         $this->sspConfig = $this->loadSspConfig();
         Configuration::setPreLoadedConfig(Configuration::loadFromArray([
             'admin' => ['core:AdminPassword'],
+            'userpass' => [UserPassStub::class],
             'bound' => ['ucomfa:Passkey', 'static_users' => ['alice' => self::REAL_ATTRS]],
             'passkey' => ['ucomfa:Passkey', 'static_users' => ['alice' => self::FORGED_ATTRS]],
             'evil' => ['ucomfa:Passkey', 'static_users' => ['alice' => self::FORGED_ATTRS]],
@@ -68,6 +75,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
         $mfaConfig = MfaConfig::fromConfiguration(Configuration::loadFromArray([
             'rp_id' => 'localhost',
             'allowed_origins' => ['http://localhost'],
+            'encryption_key' => self::ENCRYPTION_KEY,
             'inline_passkey_sources' => ['userpass' => 'bound', 'admin' => 'bound'],
         ]));
         $this->services = $this->createServices($mfaConfig, $this->sspConfig);
@@ -186,6 +194,7 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
             $this->services = $this->createServices(MfaConfig::fromConfiguration(Configuration::loadFromArray([
                 'rp_id' => 'localhost',
                 'allowed_origins' => ['http://localhost'],
+                'encryption_key' => self::ENCRYPTION_KEY,
                 'inline_passkey_sources' => $inline,
             ])), $this->sspConfig);
             $this->controller = new WebAuthnApiController($this->services, $this->session);
@@ -261,9 +270,90 @@ final class WebAuthnApiControllerInlineBindingTest extends MfaTestCase
     }
 
 
+    public function testAVerifiedPasskeyLoginNoLongerAcceptsAPassword(): void
+    {
+        $authStateId = $this->inlineState('userpass');
+        $this->controller->passwordlessOptions($this->request(['authStateId' => $authStateId]));
+        $options = $this->session->getData('ucomfa:webauthn_options', 'pwdless:' . $authStateId);
+        $this->assertIsString($options);
+        $response = $this->controller->passwordlessVerify($this->request([
+            'authStateId' => $authStateId,
+            'credential' => $this->assertion($options, 1),
+        ]));
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
+
+        $this->assertSame(
+            "Wrong stage in state. Was '" . Passkey::STAGE_LOGIN . "', should be '" . UserPassBase::STAGEID . "'.",
+            self::passwordLogin($authStateId),
+        );
+
+        $page = new PasskeyLoginController($this->sspConfig, $this->services, $this->session);
+        $complete = new Request(query: ['AuthState' => $authStateId, 'complete' => '1']);
+        try {
+            $page->index($complete)->sendContent();
+            self::fail('The login was not completed');
+        } catch (RuntimeException $e) {
+            $this->assertSame(self::COMPLETED, $e->getMessage());
+        }
+        $this->assertSame('NOSTATE', self::passwordLogin($authStateId));
+        $this->expectException(NoState::class);
+        $page->index($complete);
+    }
+
+
+    public function testACompletedPasswordLoginNoLongerAcceptsAPasskey(): void
+    {
+        $authStateId = $this->inlineState('userpass');
+        $this->controller->passwordlessOptions($this->request(['authStateId' => $authStateId]));
+        $options = $this->session->getData('ucomfa:webauthn_options', 'pwdless:' . $authStateId);
+        $this->assertIsString($options);
+
+        $this->assertSame(self::COMPLETED, self::passwordLogin($authStateId));
+
+        $responses = [
+            $this->controller->passwordlessVerify($this->request([
+                'authStateId' => $authStateId,
+                'credential' => $this->assertion($options, 1),
+            ])),
+            $this->controller->passwordlessOptions($this->request(['authStateId' => $authStateId])),
+        ];
+        foreach ($responses as $response) {
+            $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        }
+        $this->assertSame(0, $this->storedCounter());
+        $this->assertSame([], $this->services->repository->queryAuditLog());
+    }
+
+
+    /**
+     * What SimpleSAMLphp answers to the right password for a pending login.
+     */
+    private static function passwordLogin(string $authStateId): string
+    {
+        $_SERVER['REMOTE_ADDR'] = '198.51.100.1';
+        try {
+            UserPassBase::handleLogin($authStateId, 'alice', 'secret');
+
+            return 'returned';
+        } catch (Throwable $e) {
+            return $e->getMessage();
+        }
+    }
+
+
+    public static function loginCompleted(): never
+    {
+        throw new RuntimeException(self::COMPLETED);
+    }
+
+
     private function inlineState(string $userPassAuthId): string
     {
-        $state = ['Attributes' => [], UserPassBase::AUTHID => $userPassAuthId];
+        $state = [
+            'Attributes' => [],
+            UserPassBase::AUTHID => $userPassAuthId,
+            'LoginCompletedHandler' => [self::class, 'loginCompleted'],
+        ];
 
         return State::saveState($state, UserPassBase::STAGEID);
     }

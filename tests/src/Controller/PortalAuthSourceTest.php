@@ -18,6 +18,8 @@ use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\Request;
 
 use function base64_encode;
+use function json_encode;
+use function strtoupper;
 
 /** M4: the portal must log in through this IdP, with the MFA filter in front, never with a first-factor source. */
 final class PortalAuthSourceTest extends MfaTestCase
@@ -81,6 +83,26 @@ final class PortalAuthSourceTest extends MfaTestCase
 
         $this->expectException(ConfigurationError::class);
         (new WebAuthnApiController($services, $this->session))->reauthOptions($this->apiRequest($services));
+    }
+
+
+    public function testTheIdpMustBeExactlyTheHostedOne(): void
+    {
+        $lookalikes = [self::HOSTED_IDP . '/', strtoupper(self::HOSTED_IDP), ' ' . self::HOSTED_IDP, [self::HOSTED_IDP]];
+        foreach ($lookalikes as $idp) {
+            Configuration::setPreLoadedConfig(Configuration::loadFromArray([
+                'default-sp' => ['saml:SP', 'entityID' => 'http://localhost/sp', 'idp' => $idp],
+            ]), 'authsources.php');
+            try {
+                $this->services('default-sp')->portalAuthSource();
+                self::fail('Accepted idp ' . json_encode($idp));
+            } catch (ConfigurationError $e) {
+                $this->assertStringContainsString('whose idp is this IdP', $e->getMessage());
+            }
+        }
+
+        $this->configurePortalAuthSource();
+        $this->assertSame('default-sp', $this->services('default-sp')->portalAuthSource());
     }
 
 

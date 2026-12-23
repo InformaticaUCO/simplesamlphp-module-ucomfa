@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\Module\ucomfa;
 
 use InvalidArgumentException;
 use SimpleSAML\Configuration;
+use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 
 use function base64_encode;
@@ -59,7 +60,7 @@ final class MfaConfigTest extends MfaTestCase
 
         $this->assertSame($raw, $hexConfig->decodeEncryptionKey());
         // A typed passphrase has far less than 256 bits of entropy
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationError::class);
         $rawConfig->decodeEncryptionKey();
     }
 
@@ -67,7 +68,7 @@ final class MfaConfigTest extends MfaTestCase
     public function testRejectsInvalidEncryptionKey(): void
     {
         $config = new MfaConfig(encryptionKey: 'too-short');
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ConfigurationError::class);
         $config->decodeEncryptionKey();
     }
 
