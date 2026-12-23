@@ -13,8 +13,12 @@ function ucomfa_hook_configpage(Template &$template): void
 {
     $template->getLocalization()->addModuleDomain('ucomfa');
     Translate::addDefaultDomain('ucomfa');
-    $template->data['links'][] = [
-        'href' => Module::getModuleURL('ucomfa/admin'),
-        'text' => Translate::noop('MFA Administration & Audit'),
+    $links = $template->data['links'] ?? [];
+    $template->data['links'] = [
+        ...(is_array($links) ? $links : []),
+        [
+            'href' => Module::getModuleURL('ucomfa/admin'),
+            'text' => Translate::noop('MFA Administration & Audit'),
+        ],
     ];
 }
