@@ -15,6 +15,7 @@ use SimpleSAML\Module;
 use SimpleSAML\Module\core\Auth\Source\AbstractSourceSelector;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\saml\Error\NoAuthnContext;
+use SimpleSAML\Module\saml\Error\NoPassive;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\SessionMarkService;
@@ -162,6 +163,13 @@ class MfaFilter extends ProcessingFilter
             }
         }
 
+        if (!empty($state['isPassive'])) {
+            State::throwException(
+                $state,
+                new NoPassive(Constants::STATUS_RESPONDER, 'The second factor needs user interaction'),
+            );
+        }
+
         $state[self::STATE_ENROLLMENT_REQUIRED] = !$hasEnrolled;
         $marks->bindState($state);
         $stateId = State::saveState($state, self::STAGE_VERIFY);
@@ -260,7 +268,7 @@ class MfaFilter extends ProcessingFilter
     /**
      * @param array<mixed> $state
      */
-    private static function isRefedsMfaRequested(array $state, MfaConfig $config): bool
+    public static function isRefedsMfaRequested(array $state, MfaConfig $config): bool
     {
         return $config->honorRefedsMfa && self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT);
     }

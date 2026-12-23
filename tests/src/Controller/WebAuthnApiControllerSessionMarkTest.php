@@ -17,25 +17,19 @@ use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
+use SimpleSAML\Test\Module\ucomfa\Support\PasskeyAssertion;
 use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Uid\Uuid;
-use Webauthn\CredentialRecord;
-use Webauthn\PublicKeyCredentialDescriptor;
-use Webauthn\TrustPath\EmptyTrustPath;
 
 use function base64_encode;
 use function hash;
 use function json_decode;
 use function json_encode;
-use function openssl_sign;
 use function pack;
 use function str_repeat;
 use function strlen;
-
-use const OPENSSL_ALGO_SHA256;
 
 final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
 {
@@ -393,26 +387,7 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
 
     private function storeCredential(): Es256KeyPair
     {
-        $key = Es256KeyPair::generate();
-        $record = CredentialRecord::create(
-            publicKeyCredentialId: self::RAW_ID,
-            type: PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
-            transports: ['internal'],
-            attestationType: 'none',
-            trustPath: EmptyTrustPath::create(),
-            aaguid: Uuid::fromString('00000000-0000-0000-0000-000000000000'),
-            credentialPublicKey: $key->cose,
-            userHandle: 'alice',
-            counter: 0,
-        );
-        $this->services->repository->insertWebAuthnCredential(
-            uid: 'alice',
-            credentialId: Base64UrlSafe::encodeUnpadded(self::RAW_ID),
-            publicKeyRecord: $this->services->webAuthn->serializeCredentialRecord($record),
-            label: 'k',
-        );
-
-        return $key;
+        return PasskeyAssertion::enroll($this->services, 'alice', self::RAW_ID);
     }
 
 
@@ -421,29 +396,6 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
      */
     private function assertion(string $optionsJson, Es256KeyPair $key): array
     {
-        $options = json_decode($optionsJson, true);
-        $this->assertIsArray($options);
-        $clientData = (string) json_encode([
-            'type' => 'webauthn.get',
-            'challenge' => $options['challenge'],
-            'origin' => 'http://localhost',
-        ]);
-        $userPresentAndVerified = 0x05;
-        $authData = hash('sha256', 'localhost', true) . pack('C', $userPresentAndVerified) . pack('N', 1);
-        $signature = '';
-        openssl_sign($authData . hash('sha256', $clientData, true), $signature, $key->private, OPENSSL_ALGO_SHA256);
-        $b64 = static fn (string $v): string => Base64UrlSafe::encodeUnpadded($v);
-
-        return [
-            'id' => $b64(self::RAW_ID),
-            'rawId' => $b64(self::RAW_ID),
-            'type' => 'public-key',
-            'response' => [
-                'clientDataJSON' => $b64($clientData),
-                'authenticatorData' => $b64($authData),
-                'signature' => $b64($signature),
-                'userHandle' => $b64('alice'),
-            ],
-        ];
+        return PasskeyAssertion::credential($optionsJson, 'alice', self::RAW_ID, $key);
     }
 }

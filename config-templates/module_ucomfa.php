@@ -64,7 +64,7 @@ $config = [
     ],
 
     // Seconds since the last MFA verification during which portal changes (adding, replacing or removing a method,
-    // regenerating recovery codes) are allowed without re-auth. 0 disables the check: no re-auth is ever asked
+    // regenerating recovery codes) are allowed without re-auth. At least 1
     'reauth_window_sec' => 600,
 
     // Maximum seconds a completed MFA is reused for SSO within the same login; logout or a new login always ends it

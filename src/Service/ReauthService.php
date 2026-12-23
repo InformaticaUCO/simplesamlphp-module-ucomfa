@@ -41,10 +41,6 @@ final class ReauthService
 
     public function isRecentlyVerified(string $uid, ?int $now = null): bool
     {
-        if ($this->config->reauthWindowSec === 0) {
-            return true;
-        }
-
         $mark = $this->session->getData(self::DATA_TYPE, $uid);
         if (!is_array($mark) || !is_int($mark['verifiedAt'] ?? null)) {
             return false;

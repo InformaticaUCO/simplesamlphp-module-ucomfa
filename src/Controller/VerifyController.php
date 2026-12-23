@@ -11,11 +11,13 @@ use SimpleSAML\Error;
 use SimpleSAML\HTTP\RunnableResponse;
 use SimpleSAML\Locale\Translate;
 use SimpleSAML\Module;
+use SimpleSAML\Module\saml\Error as SamlError;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\CsrfService;
 use SimpleSAML\Module\ucomfa\Service\LoginEnrollmentService;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
+use SimpleSAML\SAML2\Constants;
 use SimpleSAML\Session;
 use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -96,6 +98,14 @@ final class VerifyController
 
         if ($completed) {
             return $this->resumeAfterCodes($stateId, $state, $uid);
+        }
+
+        if (
+            $request->isMethod('POST')
+            && ($request->request->all()['method'] ?? null) === 'cancel'
+            && $this->services->csrf($this->session)->isValidRequest($request, self::CSRF_SCOPE)
+        ) {
+            return $this->cancel($state);
         }
 
         $mail = $config->extractFirstAttribute($attributes, $config->mailAttribute) ?? '';
@@ -331,6 +341,23 @@ final class VerifyController
         State::deleteState($state);
 
         return ($this->resumeHandler)($state);
+    }
+
+
+    /**
+     * Answers the SP with an error instead of leaving the user on this page (REFEDS MFA v2.0 §4.2.6).
+     *
+     * @param array<string, mixed> $state
+     */
+    private function cancel(array $state): Response
+    {
+        State::deleteState($state);
+        $subStatus = MfaFilter::isRefedsMfaRequested($state, $this->services->config)
+            ? Constants::STATUS_NO_AUTHN_CONTEXT
+            : Constants::STATUS_AUTHN_FAILED;
+        $error = new SamlError(Constants::STATUS_RESPONDER, $subStatus, 'The user did not complete the second factor');
+
+        return new RunnableResponse([State::class, 'throwException'], [$state, $error]);
     }
 
 

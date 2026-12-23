@@ -213,6 +213,14 @@
             </p>
         {% endif %}
     {% endif %}
+
+    {% if enrolledCodes is null %}
+        <form method="post" action="{{ verifyUrl }}" class="ucomfa-secondary-action">
+            <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+            <input type="hidden" name="StateId" value="{{ stateId }}">
+            <button type="submit" name="method" value="cancel" class="ucomfa-link-btn">{{ 'Cancel and return to the service'|trans }}</button>
+        </form>
+    {% endif %}
 </div>
 {% endblock %}
 

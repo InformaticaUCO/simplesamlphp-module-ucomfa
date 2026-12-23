@@ -121,6 +121,9 @@ msgstr "Confirmar acción"
 msgid "Confirm your identity"
 msgstr "Confirma tu identidad"
 
+msgid "Cancel and return to the service"
+msgstr "Cancelar y volver al servicio"
+
 msgid "Continue to service"
 msgstr "Continuar al servicio"
 

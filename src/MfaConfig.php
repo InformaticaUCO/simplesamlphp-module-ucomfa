@@ -114,8 +114,9 @@ final readonly class MfaConfig
         if ($this->trustedDeviceLifetimeDays < 1) {
             throw new InvalidArgumentException('trusted_device.lifetime_days must be at least 1');
         }
-        if ($this->reauthWindowSec < 0) {
-            throw new InvalidArgumentException('reauth_window_sec must be non-negative');
+        if ($this->reauthWindowSec < 1) {
+            // Without re-auth, a login by trusted device could replace a factor (REFEDS MFA v2.0 §3.2)
+            throw new InvalidArgumentException('reauth_window_sec must be at least 1');
         }
         if ($this->rateLimits === []) {
             throw new InvalidArgumentException('rate_limit needs at least one window');

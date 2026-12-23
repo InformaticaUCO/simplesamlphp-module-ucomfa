@@ -127,6 +127,7 @@ final class MfaConfigSecurityTest extends MfaTestCase
         return [
             'zero trusted device days' => [['trustedDeviceLifetimeDays' => 0]],
             'negative reauth window' => [['reauthWindowSec' => -1]],
+            'zero reauth window' => [['reauthWindowSec' => 0]],
             'no rate limit window' => [['rateLimits' => []]],
             'zero rate limit attempts' => [['rateLimits' => [['max_attempts' => 0, 'window_sec' => 900]]]],
             'zero rate limit window' => [['rateLimits' => [['max_attempts' => 5, 'window_sec' => 0]]]],
