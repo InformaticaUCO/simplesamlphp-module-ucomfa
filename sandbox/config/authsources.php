@@ -57,11 +57,12 @@ $config['login-or-passkey'] = [
             'AuthnContextClassRef' => [
                 'urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport',
                 'https://refeds.org/profile/mfa',
-                // Never asserted: lets ucomfa:MfaFilter refuse it with NoAuthnContext
                 'https://refeds.org/profile/mfa/phr',
             ],
         ],
-        'passkey' => ['AuthnContextClassRef' => ['https://refeds.org/profile/mfa']],
+        'passkey' => [
+            'AuthnContextClassRef' => ['https://refeds.org/profile/mfa', 'https://refeds.org/profile/mfa/phr'],
+        ],
     ],
     'preselect' => 'login',
 ];

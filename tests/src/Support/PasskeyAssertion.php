@@ -63,6 +63,7 @@ final class PasskeyAssertion
         string $rawId,
         Es256KeyPair $key,
         int $flags = self::USER_PRESENT_AND_VERIFIED,
+        int $counter = 1,
     ): array {
         /** @var array<string, mixed> $options */
         $options = json_decode($optionsJson, true);
@@ -71,7 +72,7 @@ final class PasskeyAssertion
             'challenge' => $options['challenge'] ?? '',
             'origin' => 'http://localhost',
         ]);
-        $authData = hash('sha256', 'localhost', true) . pack('C', $flags) . pack('N', 1);
+        $authData = hash('sha256', 'localhost', true) . pack('C', $flags) . pack('N', $counter);
         $signature = '';
         openssl_sign($authData . hash('sha256', $clientData, true), $signature, $key->private, OPENSSL_ALGO_SHA256);
         $b64 = static fn (string $v): string => Base64UrlSafe::encodeUnpadded($v);

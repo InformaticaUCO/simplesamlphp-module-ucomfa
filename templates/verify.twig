@@ -22,7 +22,13 @@
     {% if enrolledCodes is null and allowsPasskey and not allowsTotp %}
         {# The live region is always there, so that screen readers announce what appears in it #}
         <div role="alert">
-            <div id="ucomfa-passkey-needed" class="message-box error" hidden>{{ 'Your account needs a Passkey, and this browser does not support them. Continue on another device or browser.'|trans }}</div>
+            <div id="ucomfa-passkey-needed" class="message-box error" hidden>
+                {%- if serviceRequiresPasskey -%}
+                    {{ 'This service only accepts a Passkey, and this browser does not support them. Continue on another device or browser.'|trans }}
+                {%- else -%}
+                    {{ 'Your account needs a Passkey, and this browser does not support them. Continue on another device or browser.'|trans }}
+                {%- endif -%}
+            </div>
         </div>
     {% endif %}
 
@@ -44,12 +50,16 @@
                 </button>
                 <button type="button" id="ucomfa-print-codes" class="pure-button">{{ 'Print'|trans }}</button>
             </div>
-            <p><a href="{{ continueUrl }}" class="pure-button pure-button-primary">{{ 'Continue to service'|trans }}</a></p>
+            <p><a href="{{ continueUrl }}" class="pure-button pure-button-primary">{{ isCompleted ? 'Continue to service'|trans : 'Continue'|trans }}</a></p>
         </div>
     {% elseif enrollmentRequired %}
         <div class="ucomfa-card">
             <h3>{{ 'Multi-factor authentication required'|trans }}</h3>
-            {% if isChange %}
+            {% if serviceRequiresPasskey and isChange %}
+                <p>{{ 'Identity confirmed. Now set up the Passkey that the service requires.'|trans }}</p>
+            {% elseif serviceRequiresPasskey %}
+                <p>{{ 'This service only accepts a Passkey, and you do not have one yet.'|trans }}</p>
+            {% elseif isChange %}
                 <p>{{ 'Identity confirmed. Your previous method is no longer accepted, so you need to set up another one.'|trans }}</p>
             {% else %}
                 <p>{{ 'Your account or the requested service requires multi-factor authentication, but no MFA method is configured yet.'|trans }}</p>
@@ -118,8 +128,16 @@
             <p class="ucomfa-muted">{{ 'Signed in as'|trans }}: <strong>{{ uid }}</strong></p>
             {% if needsChange %}
                 <div id="ucomfa-change-warning" class="message-box warning">
+                    {% if serviceRequiresPasskey %}
+                    {{ 'This service only accepts a Passkey, and you do not have one yet. Confirm your identity first, and then set it up.'|trans }}
+                    {% else %}
                     {{ 'Your verification method is no longer accepted. Use it one last time to confirm your identity, and then set up another one.'|trans }}
+                    {% endif %}
                 </div>
+            {% elseif mustUsePasskey %}
+                <div class="message-box success">{{ 'Passkey added. Use it now to continue to the service.'|trans }}</div>
+            {% elseif serviceRequiresPasskey %}
+                <p>{{ 'This service only accepts a Passkey.'|trans }}</p>
             {% endif %}
 
             {% if not singleMethod %}

@@ -30,6 +30,8 @@ test('a user with only TOTP who must use Passkeys changes the method inside the 
   await expect(page.getByText('Set up a Passkey now to continue.')).toBeVisible();
   await authenticator.touch();
   await page.locator('#ucomfa-register-passkey').click();
+  await expect(page.getByText('Passkey added. Use it now to continue to the service.')).toBeVisible();
+  await page.getByRole('button', { name: 'Verify with Passkey' }).click();
   await expectPortal(page);
   await authenticator.release();
 

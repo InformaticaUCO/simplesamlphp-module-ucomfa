@@ -15,10 +15,10 @@ Before deploying, read the [threat model](docs/threat-model.md): what the module
 - **Mandatory Recovery Codes**: 10 single-use recovery codes (`password_hash`) generated automatically when a user enrolls their first MFA method, unless they are not [allowed](#allowed-methods-methods).
 - **Allowed Methods (`methods`)**: Choose which of Passkeys, TOTP and recovery codes are accepted, for everyone or by attribute.
 - **Trusted Devices**: Optional `HttpOnly; Secure; SameSite=Lax` cookie storing SHA-256 token hashes in SQL and rotating tokens on every use. The term is fixed: the device is forgotten `lifetime_days` after the box was ticked, however often it is used. Each new device is audited (`trusted_device_added`).
-- **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` (emitting `REFEDS MFA` upon completion; a trusted device neither satisfies such a request nor emits it).
+- **Flexible Policies (`ucomfa:MfaFilter`)**: `opt-in` (voluntary), `required`, attribute-based (`required_attributes`), or on-demand when an SP requests `https://refeds.org/profile/mfa` or, for a Passkey, `https://refeds.org/profile/mfa/phr` (emitting it upon completion; a trusted device neither satisfies such a request nor emits it).
 - **Self-Service Portal & Inline Step-up UX**: Users manage multiple Passkeys, TOTP, recovery codes, and trusted devices from a single portal using native `<dialog>` modals (QR setup, recovery code generation/copy/download/print, and destructive action confirmation), 6-digit TOTP auto-submit, and inline MFA step-up verification (`/api/reauth/webauthn-options`, `/api/reauth/webauthn-verify`, `/api/reauth/totp-verify`) instead of forcing a full password re-login when the re-auth window expires.
 - **Online Self-Recovery (optional)**: Configurable external eID AuthSources (e.g., X.509 certificate or national eID) with optional human-readable button labels (`self_recovery.labels`), automatic redirect when a single provider is configured, and matching against `match_attribute`.
-- **Enrollment Within the Login**: When an SP or policy requires MFA and the user has no method configured, `/verify` lets them register a Passkey or TOTP inside that login (authenticated by its `StateId`), shows the recovery codes and resumes the SP login.
+- **Enrollment Within the Login**: When an SP or policy requires MFA and the user has no method configured, `/verify` lets them register a Passkey or TOTP inside that login (authenticated by its `StateId`), shows the recovery codes and resumes the SP login. A new Passkey has to be used once before the login goes on.
 - **Helpdesk / Admin Panel (`/admin`)**: Delegable to helpdesk/support staff via `allowed_uids` or `allowed_entitlements`, with mandatory reset reasons, audit log (`/admin/audit`), and optional email security alerts.
 - **Portable SQL & Themes**: Supports MySQL/MariaDB, PostgreSQL, and SQLite with automatic DDL migration respecting `database.prefix`. Templates extend standard `base.twig` with `en`/`es` translations.
 
@@ -128,7 +128,7 @@ A user gets the methods that are in `allowed` and in every rule that matches, so
 
 - **The attributes must reach `ucomfa:MfaFilter`**, for every SP, so remove them, if needed, in a later filter, and with passwordless logins the `authproc` of `ucomfa:Passkey` must add them too. If one is missing its rule does not match, and the user keeps **more** methods. Use attributes that are always released and that users cannot edit, with strings or integers as values: others do not match, and are logged.
 - The portal does not need the attributes: it applies the rules as they were at the user's last pass through `ucomfa:MfaFilter` in that session. A rule or attribute added later reaches an open portal session at its next pass; a change of `allowed` applies at once.
-- Users who have methods, but none allowed, verify one of them in the next login, also with `opt-in`, only to register an allowed one, without which they do not enter. A recovery code also works, if recovery codes are allowed. The change is audited as `mfa_method_changed` (`totp -> passkey`).
+- Users who have methods, but none allowed, verify one of them in the next login, also with `opt-in`, only to register an allowed one, without which they do not enter. A recovery code also works, if recovery codes are allowed. The change is audited as `mfa_method_changed` (`totp -> passkey`), unless only the SP [requires the Passkey](#refeds-mfa-profile-v20).
 - The old method is kept, and would work again in the same way if the user were left without an allowed one, for example by removing the last Passkey in the portal or after a partial helpdesk reset. Advise users to remove it after the change.
 - **Register an allowed method before joining a restricted group.** Until the first login after joining, the old method is enough to register the new one. Users without any method register the first one with only the password, so critical groups should do it before getting the attribute.
 - Methods that are not allowed stay in the portal as disabled, and can only be removed. A second factor verified with one of them, a trusted device included, is not accepted in later logins.
@@ -301,18 +301,20 @@ Declare `'AuthnContextClassRef'` on each source that should handle REFEDS MFA re
         'AuthnContextClassRef' => [
             'urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport',
             'https://refeds.org/profile/mfa',
+            'https://refeds.org/profile/mfa/phr',
         ],
     ],
     'passkey' => [
         'text' => ['en' => 'Sign in with Passkey'],
         'AuthnContextClassRef' => [
             'https://refeds.org/profile/mfa',
+            'https://refeds.org/profile/mfa/phr',
         ],
     ],
 ],
 ```
 
-This only allows `MultiAuth` to select the source; `ucomfa:MfaFilter` (for password logins) and `ucomfa:Passkey` still enforce MFA and only assert `https://refeds.org/profile/mfa` after strong authentication completes.
+This only allows `MultiAuth` to select the source; `ucomfa:MfaFilter` (for password logins) and `ucomfa:Passkey` still enforce MFA and only assert the REFEDS identifiers after strong authentication completes.
 
 ### Skipping MFA for strong AuthSources (`skip_auth_sources`)
 
@@ -326,11 +328,14 @@ Listing an AuthSource means that it is two factors by itself (e.g. a smart card 
 
 ### REFEDS MFA Profile v2.0
 
-- `https://refeds.org/profile/mfa/phr` (phishing-resistant MFA) is not offered, not even for Passkeys. `ucomfa:MfaFilter` answers a request for it with a `NoAuthnContext` error, unless it also lists `https://refeds.org/profile/mfa`, which is then the one required and asserted. Other contexts listed next to `phr` do not avoid the error.
-- If no source declares a requested context, `MultiAuth` fails with an error that lacks `NoAuthnContext`; add `https://refeds.org/profile/mfa/phr` to the `AuthnContextClassRef` of a source to let `ucomfa:MfaFilter` answer.
+- A request for `https://refeds.org/profile/mfa/phr` (phishing-resistant MFA) needs a Passkey, either after the password or passwordless. TOTP, recovery codes, trusted devices and the sources in `skip_auth_sources`, except `ucomfa:Passkey`, are not enough: those users are asked for the Passkey, also within a session that already passed MFA.
+- A user without a Passkey registers one in that login, after verifying another method if there is any, and then uses it. The other methods stay as they were.
+- If the user cancels, or [`methods`](#allowed-methods-methods) does not allow Passkeys to them, the answer is a `NoAuthnContext` error.
+- If the request also lists `https://refeds.org/profile/mfa`, that is the one required and asserted, even with a Passkey. Other contexts listed next to `phr` change nothing.
+- If no source declares a requested context, `MultiAuth` fails with an error that lacks `NoAuthnContext`: add `https://refeds.org/profile/mfa/phr` to the `AuthnContextClassRef` of the sources too.
 - The profile is not met with `honor_refeds_mfa = false`, which ignores these requests, nor with a single-factor AuthSource in `skip_auth_sources`: the module asserts `https://refeds.org/profile/mfa` for the sources listed there without checking anything.
 - A request with `IsPassive` that needs the second factor, or enrolling one, is answered with a `NoPassive` error; a trusted device or an MFA already verified in the session still work.
-- A user who cannot pass the second factor can cancel: the SP gets `NoAuthnContext` if it requested the profile, `AuthnFailed` otherwise.
+- A user who cannot pass the second factor can cancel: the SP gets `NoAuthnContext` if it requested either identifier, `AuthnFailed` otherwise.
 - If the module's database fails, `ucomfa:MfaFilter` and `/verify` refuse the login for everyone, also users without MFA, and the SP gets the same errors. The cause is only in the SimpleSAMLphp log: `ucomfa: login refused, the database is unavailable`.
 
 ### Delegated Helpdesk Panel with MFA

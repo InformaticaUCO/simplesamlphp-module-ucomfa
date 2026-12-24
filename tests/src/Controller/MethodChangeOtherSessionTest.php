@@ -182,7 +182,7 @@ final class MethodChangeOtherSessionTest extends MfaTestCase
         $this->useConfig($this->defaultMfaConfig(MfaConfig::MODE_REQUIRED));
         $this->services->repository->saveTotp('alice', 'enc');
 
-        $this->services->loginEnrollment($this->laptop)->complete($this->idpState(), 'alice', MfaMethod::Totp, null);
+        $this->services->loginEnrollment($this->laptop)->resume($this->idpState(), 'alice', MfaMethod::Totp, null);
 
         $this->assertMarksHold();
     }

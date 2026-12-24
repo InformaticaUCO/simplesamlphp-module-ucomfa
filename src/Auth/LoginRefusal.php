@@ -7,7 +7,6 @@ namespace SimpleSAML\Module\ucomfa\Auth;
 use PDOException;
 use SimpleSAML\Logger;
 use SimpleSAML\Module\saml\Error as SamlError;
-use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\SAML2\Constants;
 use Throwable;
@@ -25,7 +24,7 @@ final class LoginRefusal
      */
     public static function error(array $state, MfaConfig $config, string $message): SamlError
     {
-        $subStatus = MfaFilter::isRefedsMfaRequested($state, $config)
+        $subStatus = $config->requestedContext($state) !== null
             ? Constants::STATUS_NO_AUTHN_CONTEXT
             : Constants::STATUS_AUTHN_FAILED;
 
@@ -38,9 +37,26 @@ final class LoginRefusal
      */
     public static function onNoMethodLeft(string $uid, array $state, MfaConfig $config): SamlError
     {
+        if ($config->isPhrRequired($state)) {
+            Logger::warning(
+                'ucomfa: login refused, the service requires a Passkey and "methods" does not allow it to "'
+                . $uid . '"',
+            );
+
+            return self::phishingResistantMfaNotReached($state, $config);
+        }
         Logger::error('ucomfa: login refused, no method is left for "' . $uid . '": check methods.restrict');
 
         return self::error($state, $config, 'No second factor is allowed for this user');
+    }
+
+
+    /**
+     * @param array<mixed> $state
+     */
+    public static function phishingResistantMfaNotReached(array $state, MfaConfig $config): SamlError
+    {
+        return self::error($state, $config, 'Phishing-resistant MFA is not available for this user');
     }
 
 

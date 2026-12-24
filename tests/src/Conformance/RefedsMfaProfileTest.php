@@ -194,7 +194,8 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     #[Clause(
         '4.2.2.1',
         'assert on General MFA requested',
-        'Met, also when the second factor is a passkey. Not met, by the operator\'s choice, with '
+        'Met, also when the second factor is a passkey, which must be used even if it was registered in this login '
+            . '(`PhishingResistantTest`). Not met, by the operator\'s choice, with '
             . '`honor_refeds_mfa = false`, which ignores the request.',
     )]
     public function testSection4221GeneralMfaIsAssertedOnlyOnceItIsPerformed(): void
@@ -220,12 +221,33 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     #[Clause(
         '4.2.2.2',
         'Phishing-Resistant MFA',
-        '`phr` is never asserted, not even for a passkey; a request for it alone is answered with `NoAuthnContext`.'
-            . ' Behind `MultiAuth`, a source must declare `phr`; otherwise a fresh login fails without `NoAuthnContext`.',
+        'Met: `phr` is asserted only for a passkey used in this authentication, never for one that was only registered, '
+            . 'another method, a trusted device or a source in `skip_auth_sources` other than `ucomfa:Passkey`; '
+            . 'otherwise the answer is `NoAuthnContext`. If the SP also lists General MFA, that is what is required and '
+            . 'asserted. Behind `MultiAuth`, a source must declare `phr`; otherwise a fresh login fails without '
+            . '`NoAuthnContext`. Not met, by the operator\'s choice, with `honor_refeds_mfa = false`, which ignores the '
+            . 'request.',
     )]
-    public function testSection4222PhishingResistantMfaIsAnsweredWithAnError(): void
+    public function testSection4222PhishingResistantMfaIsAssertedOnlyForAPasskey(): void
     {
-        PasskeyAssertion::enroll($this->services, 'alice', self::RAW_ID);
+        $key = PasskeyAssertion::enroll($this->services, 'alice', self::RAW_ID);
+        $secret = $this->enrollTotp();
+
+        $this->assertChallenged($this->request([self::PHR], http: $this->trustedDevice()));
+        $this->assertNull($this->totp($this->code($secret)));
+        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->cancel());
+
+        $this->assertChallenged($this->request([self::PHR]));
+        $this->assertSame(Response::HTTP_OK, $this->passkey($key)->getStatusCode());
+        $this->assertSame(self::PHR, $this->context($this->resume()));
+        $this->assertSame(self::PHR, $this->context($this->request([self::PHR])));
+        $this->assertSame(self::MFA, $this->context($this->request([self::MFA])));
+    }
+
+
+    public function testSection4222AUserWhoMayNotUsePasskeysIsAnsweredWithAnError(): void
+    {
+        $this->allowOnlyTotp();
 
         $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->request([self::PHR]));
     }
@@ -253,13 +275,21 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     #[Clause(
         '4.2.3.1',
         'step-up to phr',
-        'Never performed, as `phr` is not offered: a session with General MFA gets the error of §4.2.2.2.',
+        'Met: a session with only a password, or with General MFA, is asked for the passkey, also if it was obtained by '
+            . 'registering one. A user without a passkey registers it, after verifying another method if there is any, '
+            . 'and then uses it.',
     )]
-    public function testSection4231ASessionWithGeneralMfaDoesNotSatisfyPhishingResistantMfa(): void
+    public function testSection4231ASessionWithGeneralMfaIsAskedForThePasskey(): void
     {
+        $key = PasskeyAssertion::enroll($this->services, 'alice', self::RAW_ID);
         $this->verifiedSession();
 
-        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->request([self::PHR]));
+        $this->assertChallenged($this->request([self::PHR]));
+        $this->passkey($key);
+        $stepUp = $this->resume();
+
+        $this->assertSame(self::PHR, $this->context($stepUp));
+        $this->assertSame($this->time(self::LOGIN_TIME), $this->instant($stepUp));
     }
 
 
@@ -354,7 +384,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     #[Clause(
         '4.2.6',
         'answer with an error, do not strand the user',
-        'Met: `phr` is refused, `IsPassive` is answered with `NoPassive` if a page would be needed, and a user who '
+        'Met: `IsPassive` is answered with `NoPassive` if a page would be needed, and a user who '
             . 'cannot pass the second factor, or is locked out, can return to the SP with an error. If the database '
             . 'fails, the filter and `/verify` answer with an error too.',
     )]
@@ -362,7 +392,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
     {
         $passive = ['isPassive' => true];
         $this->assertError(Constants::STATUS_NO_PASSIVE, $this->request([self::MFA], $passive));
-        $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $this->request([self::PHR], $passive));
+        $this->assertError(Constants::STATUS_NO_PASSIVE, $this->request([self::PHR], $passive));
         $this->assertAssertsNothing($this->request([], $passive));
 
         $this->enrollTotp();
@@ -440,6 +470,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
         $this->assertSame(1.0, $verified->evaluate('count(//saml:AuthnContextClassRef)'));
         $this->assertSame(self::MFA, $this->context($verified));
 
+        $this->allowOnlyTotp();
         $error = $this->request([self::PHR]);
         $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $error);
         $this->assertSame('_request', $error->evaluate('string(/samlp:Response/@InResponseTo)'));
@@ -479,6 +510,13 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
                 IdP::postAuthProc($state);
             }
         });
+    }
+
+
+    private function allowOnlyTotp(): void
+    {
+        $this->configureModule(['methods' => ['allowed' => ['totp']]]);
+        $this->services = new MfaServiceFactory();
     }
 
 

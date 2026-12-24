@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Service;
 
-use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\MfaMethod;
@@ -88,17 +87,24 @@ final class SessionMarkService
             && ($mark['authnInstant'] ?? null) === $binding['authnInstant']
             && ($passwordChangedAt === null || $passwordChangedAt <= $mark['verifiedAt'])
             && ($now ?? time()) < $mark['expires']
-            && $this->isMethodAccepted($mark['method'] ?? null, $uid, $this->config->methodsForLogin($state))
+            && $this->isMethodAccepted($mark['method'] ?? null, $uid, $state)
             && $this->repository->stillHasMethods($uid, $mark['methods'] ?? null)
             && $this->repository->stillTrustsDevices($uid, $mark['devices'] ?? null, $now);
     }
 
 
-    private function isMethodAccepted(mixed $method, string $uid, AllowedMethods $allowed): bool
+    /**
+     * @param array<mixed> $state
+     */
+    private function isMethodAccepted(mixed $method, string $uid, array $state): bool
     {
+        if ($method === self::EXTERNAL) {
+            return !$this->config->isPhrRequired($state);
+        }
+        $allowed = $this->config->methodsForLogin($state);
+
         // hasMethod(): a recovery code must not skip the change to an allowed method
-        return $method === self::EXTERNAL
-            || ($allowed->allowsValue($method) && $this->repository->hasMethod($uid, $allowed));
+        return $allowed->allowsValue($method) && $this->repository->hasMethod($uid, $allowed);
     }
 
 

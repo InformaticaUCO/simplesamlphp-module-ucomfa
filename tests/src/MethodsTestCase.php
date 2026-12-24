@@ -73,6 +73,8 @@ abstract class MethodsTestCase extends MfaTestCase
 
     protected ?Es256KeyPair $key = null;
 
+    private int $passkeyUses = 0;
+
 
     protected function setUp(): void
     {
@@ -200,10 +202,11 @@ abstract class MethodsTestCase extends MfaTestCase
      * The StateId of a login that MfaFilter sends to /verify.
      *
      * @param array<string, list<string>> $attributes
+     * @param array<string, mixed> $extra
      */
-    protected function pendingLogin(array $attributes = []): string
+    protected function pendingLogin(array $attributes = [], array $extra = []): string
     {
-        $state = $this->idpState($attributes);
+        $state = $this->idpState($attributes, $extra);
         $stateId = $this->filter($state);
         $this->assertNotNull($stateId, 'The login was not challenged');
         $this->assertArrayNotHasKey('saml:AuthnContextClassRef', $state);
@@ -353,7 +356,13 @@ abstract class MethodsTestCase extends MfaTestCase
     {
         $this->assertNotNull($this->key);
 
-        return PasskeyAssertion::credential($options, 'alice', 'cred-alice', $this->key);
+        return PasskeyAssertion::credential(
+            $options,
+            'alice',
+            'cred-alice',
+            $this->key,
+            counter: ++$this->passkeyUses,
+        );
     }
 
 

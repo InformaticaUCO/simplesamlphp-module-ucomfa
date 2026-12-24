@@ -20,6 +20,7 @@ use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\Es256KeyPair;
+use SimpleSAML\Test\Module\ucomfa\Support\PasskeyAssertion;
 use SimpleSAML\Test\Module\ucomfa\Support\PasskeyAttestation;
 use SimpleSAML\Test\Module\ucomfa\Support\RecordingNotifier;
 use SimpleSAML\XHTML\Template;
@@ -52,6 +53,8 @@ final class VerifyEnrollmentTest extends MfaTestCase
     /** @var list<array<string, mixed>> */
     private array $resumed = [];
 
+    private Es256KeyPair $key;
+
 
     protected function setUp(): void
     {
@@ -66,6 +69,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
         );
         $this->session = Session::getSessionFromRequest();
         $this->resumed = [];
+        $this->key = Es256KeyPair::generate();
         $this->loginSession($this->session, self::IDP_AUTH, 1700000000);
     }
 
@@ -259,7 +263,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
     }
 
 
-    public function testPasskeyEnrollmentUsesTheUserOfTheLoginAndCompletesIt(): void
+    public function testPasskeyEnrollmentUsesTheUserOfTheLoginWhichThePasskeyThenCompletes(): void
     {
         $stateId = $this->pendingLogin();
 
@@ -277,12 +281,22 @@ final class VerifyEnrollmentTest extends MfaTestCase
         $codesPage = $this->verify()->index($this->get($stateId));
         $this->assertInstanceOf(Template::class, $codesPage);
         $this->assertIsArray($codesPage->data['enrolledCodes'] ?? null);
+        $this->assertInstanceOf(Template::class, $this->verify()->index($this->get($stateId)));
+        $this->assertSame([], $this->session->getDataOfType(MfaFilter::SESSION_MFA_TYPE));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
+
+        $options = (string) $this->api()->authOptions($this->apiRequest(['stateId' => $stateId]))->getContent();
+        $used = $this->api()->authVerify($this->apiRequest([
+            'stateId' => $stateId,
+            'credential' => PasskeyAssertion::credential($options, 'alice', 'cred-alice', $this->key),
+        ]));
+        $this->assertSame(Response::HTTP_OK, $used->getStatusCode(), (string) $used->getContent());
         $this->assertSame('RESUMED', $this->verify()->index($this->get($stateId))->getContent());
         $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertNotChallenged();
         $this->assertSame(['passkey_added'], array_column($this->notifier->sent, 'event'));
         $this->assertSame('alice@example.org', $this->notifier->sent[0]['recipient']);
-        $this->assertSame(['passkey_added'], $this->auditActions());
+        $this->assertEqualsCanonicalizing(['passkey_added', 'mfa_verified'], $this->auditActions());
     }
 
 
@@ -522,7 +536,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
         return $this->api()->registerVerify($this->apiRequest([
             'stateId' => $stateId,
             'label' => 'Laptop',
-            'credential' => PasskeyAttestation::credential($options, 'cred-alice', Es256KeyPair::generate()),
+            'credential' => PasskeyAttestation::credential($options, 'cred-alice', $this->key),
         ]));
     }
 

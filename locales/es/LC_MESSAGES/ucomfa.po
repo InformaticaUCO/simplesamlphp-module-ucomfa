@@ -639,3 +639,24 @@ msgstr "Ya no se admite"
 
 msgid "Passkeys need JavaScript. Enable it in your browser to use them."
 msgstr "Las Passkeys necesitan JavaScript. Actívalo en tu navegador para usarlas."
+
+msgid "This service only accepts a Passkey."
+msgstr "Este servicio solo acepta una Passkey."
+
+msgid "This service only accepts a Passkey, and this browser does not support them. Continue on another device or browser."
+msgstr "Este servicio solo acepta una Passkey y este navegador no las admite. Continúa en otro dispositivo o navegador."
+
+msgid "This service only accepts a Passkey, and you do not have one yet."
+msgstr "Este servicio solo acepta una Passkey y aún no tienes ninguna."
+
+msgid "This service only accepts a Passkey, and you do not have one yet. Confirm your identity first, and then set it up."
+msgstr "Este servicio solo acepta una Passkey y aún no tienes ninguna. Confirma primero tu identidad y después configúrala."
+
+msgid "Identity confirmed. Now set up the Passkey that the service requires."
+msgstr "Identidad confirmada. Ahora configura la Passkey que exige el servicio."
+
+msgid "Passkey added. Use it now to continue to the service."
+msgstr "Passkey añadida. Úsala ahora para continuar al servicio."
+
+msgid "Continue"
+msgstr "Continuar"

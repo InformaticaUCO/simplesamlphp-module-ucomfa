@@ -118,8 +118,11 @@ final class VerifyController
             throw new Error\BadRequest('Missing user identifier in authentication state.');
         }
 
+        if (is_array($state[LoginEnrollmentService::STATE_FRESH_CODES] ?? null)) {
+            return $this->showFreshCodes($stateId, $state, $uid);
+        }
         if ($completed) {
-            return $this->resumeAfterCodes($stateId, $state, $uid);
+            return $this->resume($state);
         }
 
         if (
@@ -154,7 +157,7 @@ final class VerifyController
         }
 
         if ($marks->isSatisfiedBy($state, $uid)) {
-            $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
+            $state['saml:AuthnContextClassRef'] = $config->contextToAssert($state);
             $state[MfaFilter::STATE_COMPLETED] = true;
 
             return $this->resume($state);
@@ -166,13 +169,13 @@ final class VerifyController
         }
 
         $needsChange = $enrollment->needsChange($uid, $allowed);
-        $accepted = $enrollment->acceptedMethods($allowed, $needsChange);
+        $accepted = $enrollment->acceptedMethods($state, $needsChange);
         $hasPasskey = $passkeys !== [] && $accepted->allows(MfaMethod::Passkey);
         $page = fn (string $tab, ?string $error = null, int $status = Response::HTTP_OK): Template =>
             $this->renderTemplate(
                 $stateId,
                 $uid,
-                $allowed,
+                $state,
                 $hasPasskey,
                 $totp !== null && $accepted->allows(MfaMethod::Totp),
                 $unusedCodes > 0 && $accepted->allows(MfaMethod::RecoveryCodes),
@@ -203,7 +206,7 @@ final class VerifyController
         }
 
         if (!$isAccepted) {
-            return $page($activeTab, AllowedMethods::REFUSED, Response::HTTP_FORBIDDEN);
+            return $page($activeTab, $this->refusedMethodError($state), Response::HTTP_FORBIDDEN);
         }
 
         $attempt = $this->services->rateLimits->attempt($uid);
@@ -259,7 +262,7 @@ final class VerifyController
         }
 
         $this->services->reauth($this->session)->markVerified($uid, $verifiedWith);
-        $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
+        $state['saml:AuthnContextClassRef'] = $config->contextToAssert($state);
         $state[MfaFilter::STATE_COMPLETED] = true;
 
         $cookie = $rememberDevice
@@ -286,7 +289,7 @@ final class VerifyController
         $enrollment = $this->services->loginEnrollment($this->session);
         $isPost = $request->isMethod('POST');
         if ($enrollment->enrollingUid($state) === null) {
-            $t = $this->renderEnrollment($stateId, $uid, $allowed);
+            $t = $this->renderEnrollment($stateId, $uid, $state);
             $t->data['restartUrl'] = is_string($state[State::RESTART] ?? null) ? $state[State::RESTART] : null;
 
             return $t->setStatusCode($isPost ? Response::HTTP_FORBIDDEN : Response::HTTP_OK);
@@ -298,8 +301,8 @@ final class VerifyController
             $t = $this->renderEnrollment(
                 $stateId,
                 $uid,
-                $allowed,
-                errorMessage: $isTotpPost ? AllowedMethods::REFUSED : null,
+                $state,
+                errorMessage: $isTotpPost ? $this->refusedMethodError($state) : null,
             );
             $t->data['enrollmentAllowed'] = true;
 
@@ -313,14 +316,14 @@ final class VerifyController
         }
         $accountLabel = $mail !== '' ? $mail : $uid;
         if (!$isTotpPost) {
-            return $this->renderEnrollment($stateId, $uid, $allowed, $secret, $accountLabel);
+            return $this->renderEnrollment($stateId, $uid, $state, $secret, $accountLabel);
         }
 
         if (!$this->services->csrf($this->session)->isValidRequest($request, self::CSRF_SCOPE)) {
             return $this->renderEnrollment(
                 $stateId,
                 $uid,
-                $allowed,
+                $state,
                 $secret,
                 $accountLabel,
                 Translate::noop('The page has expired. Please try again.'),
@@ -333,7 +336,7 @@ final class VerifyController
             return $this->renderEnrollment(
                 $stateId,
                 $uid,
-                $allowed,
+                $state,
                 $secret,
                 $accountLabel,
                 Translate::noop('Invalid verification code. Please check your authenticator app.'),
@@ -347,26 +350,23 @@ final class VerifyController
         $this->services->notifier->notify($mail, $uid, 'totp_enabled');
 
         return new RedirectResponse(Module::getModuleURL('ucomfa/verify', [
-            'StateId' => $enrollment->complete($state, $uid, MfaMethod::Totp, $request->getClientIp()),
+            'StateId' => $enrollment->resume($state, $uid, MfaMethod::Totp, $request->getClientIp()),
         ]));
     }
 
 
     /**
-     * Shows the recovery codes of an enrollment once, then resumes the login on the next request.
+     * Shows the recovery codes of an enrollment once: the next request goes on with the login.
      *
      * @param array<string, mixed> $state
      */
-    private function resumeAfterCodes(string $stateId, array $state, string $uid): Response
+    private function showFreshCodes(string $stateId, array $state, string $uid): Response
     {
-        $codes = $state[LoginEnrollmentService::STATE_FRESH_CODES] ?? null;
-        if (!is_array($codes)) {
-            return $this->resume($state);
-        }
+        $codes = $state[LoginEnrollmentService::STATE_FRESH_CODES];
         unset($state[LoginEnrollmentService::STATE_FRESH_CODES]);
         State::saveState($state, MfaFilter::STAGE_VERIFY);
 
-        $t = $this->renderTemplate($stateId, $uid, $this->services->config->methodsForLogin($state));
+        $t = $this->renderTemplate($stateId, $uid, $state);
         $t->data['enrolledCodes'] = $codes;
         $t->data['organization'] = $this->services->config->organization;
         $t->data['continueUrl'] = Module::getModuleURL('ucomfa/verify', ['StateId' => $stateId]);
@@ -375,15 +375,18 @@ final class VerifyController
     }
 
 
+    /**
+     * @param array<string, mixed> $state
+     */
     private function renderEnrollment(
         string $stateId,
         string $uid,
-        AllowedMethods $allowed,
+        array $state,
         ?string $secret = null,
         string $accountLabel = '',
         ?string $errorMessage = null,
     ): Template {
-        $t = $this->renderTemplate($stateId, $uid, $allowed, enrollmentRequired: true, errorMessage: $errorMessage);
+        $t = $this->renderTemplate($stateId, $uid, $state, enrollmentRequired: true, errorMessage: $errorMessage);
         $t->data['isChange'] = $this->services->repository->hasAnyMethod($uid);
         if ($secret === null) {
             return $t;
@@ -435,10 +438,24 @@ final class VerifyController
     }
 
 
+    /**
+     * @param array<string, mixed> $state
+     */
+    private function refusedMethodError(array $state): string
+    {
+        return $this->services->config->isPhrRequired($state)
+            ? Translate::noop('This service only accepts a Passkey.')
+            : AllowedMethods::REFUSED;
+    }
+
+
+    /**
+     * @param array<mixed> $state
+     */
     private function renderTemplate(
         string $stateId,
         string $uid,
-        AllowedMethods $allowed,
+        array $state,
         bool $hasPasskey = false,
         bool $hasTotp = false,
         bool $hasRecoveryCodes = false,
@@ -448,6 +465,7 @@ final class VerifyController
         bool $needsChange = false,
     ): Template {
         $config = $this->services->config;
+        $allowed = $config->methodsForLogin($state);
         $t = new Template($this->sspConfig, 'ucomfa:verify.twig');
         $t->setCache(['no_store' => true]);
         $t->data['uid'] = $uid;
@@ -464,6 +482,9 @@ final class VerifyController
         $t->data['selfRecoveryUrl'] = Module::getModuleURL('ucomfa/self-recovery', ['StateId' => $stateId]);
         $t->data['isChange'] = false;
         $t->data['needsChange'] = $needsChange;
+        $t->data['serviceRequiresPasskey'] = $config->isPhrRequired($state);
+        $t->data['mustUsePasskey'] = !empty($state[LoginEnrollmentService::STATE_MUST_USE_PASSKEY]);
+        $t->data['isCompleted'] = !empty($state[MfaFilter::STATE_COMPLETED]);
         $t->data['allowsPasskey'] = $allowed->allows(MfaMethod::Passkey);
         $t->data['allowsTotp'] = $allowed->allows(MfaMethod::Totp);
         $t->data['allowsRecoveryCodes'] = $allowed->allows(MfaMethod::RecoveryCodes);

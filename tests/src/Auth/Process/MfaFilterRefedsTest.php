@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Auth\Process;
 
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use SimpleSAML\Auth\State;
-use SimpleSAML\Module\saml\Error\NoAuthnContext;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
@@ -27,40 +26,21 @@ final class MfaFilterRefedsTest extends MfaTestCase
 
 
     /**
-     * @return array<string, array{list<string>, array<string, mixed>}>
-     */
-    public static function unmetRequests(): array
-    {
-        return [
-            'phr alone' => [[self::PHR], []],
-            'phr with a context outside the profile' => [[self::PHR, Constants::AC_PASSWORD_PROTECTED_TRANSPORT], []],
-            'passwordless Passkey login' => [[self::PHR], [MfaFilter::STATE_COMPLETED => true]],
-            'skipped AuthSource' => [[self::PHR], ['Source' => ['auth' => 'eid-cert']]],
-        ];
-    }
-
-
-    /**
      * @param list<string> $contexts
-     * @param array<string, mixed> $extra
      */
-    #[DataProvider('unmetRequests')]
-    public function testPhishingResistantMfaIsRefusedBeforeTheSecondFactor(array $contexts, array $extra): void
+    #[TestWith([[self::PHR]])]
+    #[TestWith([[self::PHR, Constants::AC_PASSWORD_PROTECTED_TRANSPORT]])]
+    public function testPhishingResistantMfaAsksForAPasskey(array $contexts): void
     {
         $services = $this->createServices();
         $services->repository->saveTotp('alice', 'enc');
-        $state = $extra + $this->state($contexts);
+        $state = $this->state($contexts);
 
-        $error = null;
-        try {
-            $this->process($services, $state);
-        } catch (NoAuthnContext $error) {
-        }
+        $this->process($services, $state);
 
-        $this->assertNotNull($error);
-        $this->assertSame(Constants::STATUS_NO_AUTHN_CONTEXT, $error->getSubStatus());
-        $this->assertNull($this->redirect);
+        $this->assertNotNull($this->redirect);
         $this->assertArrayNotHasKey('saml:AuthnContextClassRef', $state);
+        $this->assertSame(['passkey'], $services->config->methodsForLogin($state)->values());
     }
 
 
