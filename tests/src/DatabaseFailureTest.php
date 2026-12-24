@@ -20,6 +20,7 @@ use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\SAML2\Constants;
 use SimpleSAML\Session;
+use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -55,6 +56,13 @@ final class DatabaseFailureTest extends MfaTestCase
         $this->secret = $this->services->totp->generateSecret();
         $this->services->repository->saveTotp('alice', $this->services->totp->encryptSecret($this->secret));
         $this->resumed = false;
+    }
+
+
+    protected function tearDown(): void
+    {
+        ClockMock::withClockMock(false);
+        parent::tearDown();
     }
 
 
@@ -152,6 +160,7 @@ final class DatabaseFailureTest extends MfaTestCase
             ],
             'counts unreadable' => ['ALTER TABLE mfa_rate_limit_cache RENAME COLUMN item_data TO gone'],
             'locks unusable' => ['ALTER TABLE mfa_rate_limit_locks RENAME COLUMN key_token TO gone'],
+            'locks not inserted' => [self::failing('INSERT', 'mfa_rate_limit_locks')],
         ];
     }
 
@@ -159,6 +168,7 @@ final class DatabaseFailureTest extends MfaTestCase
     #[DataProvider('rateLimiterFailures')]
     public function testNoCodeIsCheckedWithoutCountingTheAttempt(string ...$failure): void
     {
+        ClockMock::withClockMock(true);
         $this->breakDatabase(...$failure);
         $code = TOTP::createFromSecret($this->secret)->now();
 

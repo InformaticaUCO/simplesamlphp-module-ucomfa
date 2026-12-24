@@ -9,6 +9,7 @@ use SimpleSAML\Logger;
 use SimpleSAML\Module\saml\Error as SamlError;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\SAML2\Constants;
+use Symfony\Component\Lock\Exception\LockConflictedException;
 use Throwable;
 
 use function str_starts_with;
@@ -117,7 +118,11 @@ final class LoginRefusal
     {
         for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
             // SimpleSAML\Database throws a plain Exception with this prefix
-            if ($cause instanceof PDOException || str_starts_with($cause->getMessage(), 'Database error: ')) {
+            if (
+                $cause instanceof PDOException
+                || $cause instanceof LockConflictedException
+                || str_starts_with($cause->getMessage(), 'Database error: ')
+            ) {
                 return $cause;
             }
         }
