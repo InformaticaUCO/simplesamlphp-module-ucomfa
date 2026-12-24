@@ -1,4 +1,5 @@
-const { createHmac } = require('node:crypto');
+const { createHmac, randomUUID } = require('node:crypto');
+const { deflateRawSync } = require('node:zlib');
 const { expect } = require('@playwright/test');
 
 const portal = '/simplesaml/module.php/ucomfa/';
@@ -75,7 +76,41 @@ function totpCode(secret, ahead = 0) {
   return String(number % 1000000).padStart(6, '0');
 }
 
+const status = 'urn:oasis:names:tc:SAML:2.0:status:';
+
+// Built here, because default-sp has no way to ask for a context
+function authnRequest(baseURL, context, { forceAuthn = false } = {}) {
+  const sso = `${baseURL}/simplesaml/module.php/saml/idp/singleSignOnService`;
+  const xml = `<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+    xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_${randomUUID()}" Version="2.0"
+    IssueInstant="${new Date().toISOString().replace(/\.\d+/, '')}" Destination="${sso}" ForceAuthn="${forceAuthn}">
+    <saml:Issuer>${baseURL}/simplesaml/module.php/saml/sp/metadata/default-sp</saml:Issuer>
+    <samlp:RequestedAuthnContext>
+      <saml:AuthnContextClassRef>${context}</saml:AuthnContextClassRef>
+    </samlp:RequestedAuthnContext>
+  </samlp:AuthnRequest>`;
+  return `${sso}?${new URLSearchParams({ SAMLRequest: deflateRawSync(xml).toString('base64') })}`;
+}
+
+const mfa = 'https://refeds.org/profile/mfa';
+const phr = 'https://refeds.org/profile/mfa/phr';
+
+/** What the SP receives once `action` finishes the login. */
+async function answerTo(page, action) {
+  const answer = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/saml/sp/saml2-acs.php/'));
+  await action();
+  const response = Buffer.from((await answer).postDataJSON().SAMLResponse, 'base64').toString();
+
+  return {
+    codes: [...response.matchAll(/StatusCode Value="([^"]+)"/g)].map((match) => match[1].replace(status, '')),
+    context: response.match(/AuthnContextClassRef>([^<]+)</)?.[1] ?? null,
+  };
+}
+
+const asserted = (context) => ({ codes: ['Success'], context });
+const refused = { codes: ['Responder', 'NoAuthnContext'], context: null };
+
 module.exports = {
   portal, resetMfa, addAuthenticator, openPortalWithPassword, expectPortal, codesDialog, enrollPasskey,
-  totpCode,
+  totpCode, authnRequest, answerTo, mfa, phr, asserted, refused,
 };
