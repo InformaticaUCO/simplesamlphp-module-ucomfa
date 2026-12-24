@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Controller;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use SimpleSAML\Configuration;
 use SimpleSAML\HTTP\RunnableResponse;
+use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
@@ -18,26 +20,46 @@ use SimpleSAML\Test\Module\ucomfa\Support\PasskeyAssertion;
 use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\Request;
 
+use function str_contains;
+
 final class PasskeyLoginControllerTest extends MfaTestCase
 {
-    public function testIndexRendersBackButton(): void
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: bool}>
+     */
+    public static function waysToThePage(): array
+    {
+        $password = ['userpass' => []];
+        $passkey = ['passkey' => []];
+
+        return [
+            'source of the IdP' => [[], false],
+            'selector' => [[MultiAuth::SOURCESID => $password + $passkey], true],
+            'selector skipped, no other source fits' => [[MultiAuth::SOURCESID => $passkey], false],
+        ];
+    }
+
+
+    /**
+     * @param array<string, mixed> $state
+     */
+    #[DataProvider('waysToThePage')]
+    public function testOffersToGoBackOnlyIfThereIsASelector(array $state, bool $offered): void
     {
         $sspConfig = $this->loadSspConfig();
-        $services = $this->createServices(sspConfig: $sspConfig);
-        $session = Session::getSessionFromRequest();
-
         $controller = new PasskeyLoginController(
             sspConfig: $sspConfig,
-            services: $services,
-            session: $session,
-            stateLoader: static fn (string $id): array => ['Attributes' => []],
+            services: $this->createServices(sspConfig: $sspConfig),
+            session: Session::getSessionFromRequest(),
+            stateLoader: static fn (string $id): array => $state,
         );
 
         $resp = $controller->index(new Request(query: ['AuthState' => 'auth1']));
         $this->assertInstanceOf(Template::class, $resp);
         $html = $resp->getContents();
-        $this->assertStringContainsString('data-ucomfa-back="1"', $html);
-        $this->assertStringContainsString('Use username and password', $html);
+        $this->assertStringContainsString('Continue with Passkey', $html);
+        $this->assertSame($offered, str_contains($html, 'data-ucomfa-back="1"'));
+        $this->assertSame($offered, str_contains($html, 'Use username and password'));
     }
 
 

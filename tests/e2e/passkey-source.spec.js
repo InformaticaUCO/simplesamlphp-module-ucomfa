@@ -25,6 +25,7 @@ test('the IdP asks for the Passkey only, and it reaches the SP', async ({ page }
   await page.goto(portal);
   await expect(passkeyPage(page)).toBeVisible();
   await expect(page.getByLabel('Password')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Use username and password' })).toHaveCount(0);
   await touchAndReload(page);
   await expectPortal(page);
   // Only the passkey source sets this display name
