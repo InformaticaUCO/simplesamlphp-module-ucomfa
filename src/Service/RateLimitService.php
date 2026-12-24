@@ -155,7 +155,7 @@ final class RateLimitService
     {
         $storage = new CacheStorage(self::cacheAdapter($this->connection, $this->cacheTable));
         // Without the lock, parallel requests would read the same count and verify more codes than allowed
-        $locks = new LockFactory(self::lockStore($this->connection, $this->lockTable));
+        $locks = new LockFactory(new RateLimitLockStore(self::lockStore($this->connection, $this->lockTable)));
 
         return array_map(
             static fn (array $window): RateLimiterFactory => new RateLimiterFactory([

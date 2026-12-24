@@ -26,9 +26,10 @@ SimpleSAML\Configuration::setPreLoadedConfig(SimpleSAML\Configuration::loadFromA
 SimpleSAML\Logger::debug('ucomfa tests');
 SimpleSAML\Configuration::clearInternalState();
 
-// Lets tests move the clock of the rate limiter and its cache; real time until ClockMock::withClockMock() is enabled
+// Lets tests move the clock of the rate limiter, its locks and its cache; real time until ClockMock::withClockMock() is enabled
 foreach (
     [
+        SimpleSAML\Module\ucomfa\Service\RateLimitLockStore::class,
         Symfony\Component\Cache\CacheItem::class,
         Symfony\Component\Cache\Adapter\PdoAdapter::class,
         Symfony\Component\RateLimiter\RateLimit::class,
