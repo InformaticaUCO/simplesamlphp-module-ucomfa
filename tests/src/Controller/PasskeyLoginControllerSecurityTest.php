@@ -14,6 +14,7 @@ use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use SimpleSAML\Test\Module\ucomfa\Support\PasskeyAssertion;
 use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -34,7 +35,10 @@ final class PasskeyLoginControllerSecurityTest extends MfaTestCase
             'passkey' => ['ucomfa:Passkey'] + $users,
             'passkey-custom' => ['ucomfa:Passkey'] + $users,
         ], '[ARRAY]', 'simplesaml'), 'authsources.php');
+        $services = $this->createServices(sspConfig: $this->sspConfig);
+        PasskeyAssertion::enroll($services, 'alice', 'cred-alice');
         $this->state = [
+            MfaFilter::STATE_PASSKEY_ID => $services->repository->methodIds('alice')[0],
             PasskeyLoginController::STATE_VERIFIED_UID => 'alice',
             PasskeyLoginController::STATE_VERIFIED_ATTRS => ['uid' => ['alice']],
             Passkey::AUTHID_KEY => 'passkey',

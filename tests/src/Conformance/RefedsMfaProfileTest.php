@@ -222,7 +222,7 @@ final class RefedsMfaProfileTest extends SamlResponseTestCase
         '4.2.2.2',
         'Phishing-Resistant MFA',
         'Met: `phr` is asserted only for a passkey used in this authentication, never for one that was only registered, '
-            . 'another method, a trusted device or a source in `skip_auth_sources` other than `ucomfa:Passkey`; '
+            . 'another method, a trusted device or a source in `skip_auth_sources`; '
             . 'otherwise the answer is `NoAuthnContext`. If the SP also lists General MFA, that is what is required and '
             . 'asserted. Behind `MultiAuth`, a source must declare `phr`; otherwise a fresh login fails without '
             . '`NoAuthnContext`. Not met, by the operator\'s choice, with `honor_refeds_mfa = false`, which ignores the '

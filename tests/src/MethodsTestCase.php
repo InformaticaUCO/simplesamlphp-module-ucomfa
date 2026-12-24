@@ -126,7 +126,9 @@ abstract class MethodsTestCase extends MfaTestCase
     protected function newSession(string $authority = self::IDP_AUTH): void
     {
         $this->session = Session::getSessionFromRequest();
-        foreach ([MfaFilter::SESSION_MFA_TYPE, 'ucomfa:reauth', 'ucomfa:allowed_methods'] as $type) {
+        foreach (
+            [MfaFilter::SESSION_MFA_TYPE, 'ucomfa:reauth', 'ucomfa:allowed_methods', 'ucomfa:passwordless'] as $type
+        ) {
             $this->session->deleteData($type, 'alice');
         }
         $this->loginSession($this->session, $authority, self::LOGIN_TIME);
@@ -369,11 +371,11 @@ abstract class MethodsTestCase extends MfaTestCase
     /**
      * @return array<string, mixed>
      */
-    protected function attestation(JsonResponse $options): array
+    protected function attestation(JsonResponse $options, string $credentialId = 'cred-alice'): array
     {
         $this->key = Es256KeyPair::generate();
 
-        return PasskeyAttestation::credential($this->json($options), 'cred-alice', $this->key);
+        return PasskeyAttestation::credential($this->json($options), $credentialId, $this->key);
     }
 
 

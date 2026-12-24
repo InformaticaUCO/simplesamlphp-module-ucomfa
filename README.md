@@ -96,7 +96,9 @@ The self-service portal, its API and self-recovery without a pending login sign 
 
 TOTP and recovery codes are limited per user, whatever the source IP, and the login and the portal re-auth share the count: by default 5 attempts every 15 minutes, 10 every hour and 20 every day (`rate_limit`, a list of windows that all apply at once). Each attempt is counted before the code is checked, in the SimpleSAMLphp database with `symfony/rate-limiter` and `symfony/lock`, so parallel requests and several nodes cannot exceed it. A correct code or a Passkey resets the count. Every failure is audited (`mfa_failed`), and so is the lockout (`mfa_locked`), which with `notifications.enabled` also emails the user. Its tables are `mfa_rate_limit_cache` and `mfa_rate_limit_locks`, with `database.prefix`.
 
-Once a user passes MFA, SSO to other SPs reuses it only within the same IdP authentication (AuthSource and `AuthnInstant`) and for at most `session_mfa_lifetime` seconds (default 28800, 8 h). Logging out, logging in again or a `ForceAuthn` request asks for the second factor again. So does removing a method, replacing the TOTP key or revoking a trusted device, in every session of the user; services already open stay open. After removing a method or replacing the TOTP key, the portal also asks for a new verification before the next change.
+Once a user passes MFA, SSO to other SPs reuses it only within the same IdP authentication (AuthSource and `AuthnInstant`) and for at most `session_mfa_lifetime` seconds (default 28800, 8 h). Logging out, logging in again or a `ForceAuthn` request asks for the second factor again. So does removing a method, replacing the TOTP key or revoking a trusted device, in every session of the user, also if a Passkey alone opened it; services already open stay open. After removing a method or replacing the TOTP key, the portal also asks for a new verification before the next change.
+
+A session opened with a Passkey alone never registers the first method, since nobody typed the password. If its user is left without methods (helpdesk reset, self-recovery or removing the last one in the portal), the next login gets a SAML error, also with `opt-in`, and ends the IdP session, and the portal asks to sign in again. The next request shows the login page, where the user can sign in with the password. If the IdP only has `ucomfa:Passkey`, without a password, those users cannot sign in: offer it through `ucomfa:Login` or `MultiAuth`.
 
 Removing any Passkey or TOTP of an account, in the portal or from `/admin`, or replacing its TOTP key, also deletes its trusted devices; removing the last one deletes its recovery codes too. Recovery codes cannot be generated without a method, and enrolling the first one discards any codes or trusted devices left from before. The admin reset is written to the audit log before anything is deleted: if the audit fails, nothing is deleted.
 
@@ -134,7 +136,7 @@ A user gets the methods that are in `allowed` and in every rule that matches, so
 - Methods that are not allowed stay in the portal as disabled, and can only be removed. A second factor verified with one of them, a trusted device included, is not accepted in later logins.
 - Without `recovery_codes`, none are created, shown or accepted. Whoever loses the only method then needs self-recovery or the helpdesk, so ask users to register two Passkeys. With `['totp']` alone there is no other way, since each account has one TOTP.
 - Devices trusted before upgrading the module do not say with which method, so they are ignored: those users verify once more.
-- AuthSources in `skip_auth_sources` are not affected, except `ucomfa:Passkey`, which counts as `passkey`.
+- AuthSources in `skip_auth_sources` are not affected.
 
 ### Password Changes
 
@@ -320,15 +322,16 @@ This only allows `MultiAuth` to select the source; `ucomfa:MfaFilter` (for passw
 
 Listing an AuthSource means that it is two factors by itself (e.g. a smart card with PIN, or a password plus SMS in the same source; not SMS alone). The module does not check it: it asserts `https://refeds.org/profile/mfa` for those logins.
 
+- Listing a `ucomfa:Passkey` source has no effect. Its logins already count as MFA, and SSO reuses them while their session mark is valid: after `session_mfa_lifetime`, or if that Passkey is removed, the user is asked for a method. That also applies if its `MultiAuth` is listed.
 - Behind `multiauth:MultiAuth`, list the source itself (e.g. `eid-cert`), not the `MultiAuth` one.
 - A `ucomfa:Login` source is refused, also through its `MultiAuth`. If its `password_source` is two factors by itself, list that one.
-- In both cases, the source is recognised by the login state it saved, so its class must define public `STAGEID` and `AUTHID` constants and save the state with them, as is customary in SimpleSAMLphp. Otherwise (`saml:SP`, for example) the second factor is asked for. `ucomfa:Passkey` needs neither.
+- In both cases, the source is recognised by the login state it saved, so its class must define public `STAGEID` and `AUTHID` constants and save the state with them, as is customary in SimpleSAMLphp. Otherwise (`saml:SP`, for example) the second factor is asked for.
 - Run `ucomfa:MfaFilter` before any other `authproc` filter that shows a page: those overwrite the stage in the state.
 - Behind `MultiAuth` or `ucomfa:Login`, SSO to other SPs relies on the session mark: after `session_mfa_lifetime` the login is treated like any other. The source must release the uid attribute: without it there is no mark and SSO to a second SP fails with an error.
 
 ### REFEDS MFA Profile v2.0
 
-- A request for `https://refeds.org/profile/mfa/phr` (phishing-resistant MFA) needs a Passkey, either after the password or passwordless. TOTP, recovery codes, trusted devices and the sources in `skip_auth_sources`, except `ucomfa:Passkey`, are not enough: those users are asked for the Passkey, also within a session that already passed MFA.
+- A request for `https://refeds.org/profile/mfa/phr` (phishing-resistant MFA) needs a Passkey, either after the password or passwordless. TOTP, recovery codes, trusted devices and the sources in `skip_auth_sources` are not enough: those users are asked for the Passkey, also within a session that already passed MFA.
 - A user without a Passkey registers one in that login, after verifying another method if there is any, and then uses it. The other methods stay as they were.
 - If the user cancels, or [`methods`](#allowed-methods-methods) does not allow Passkeys to them, the answer is a `NoAuthnContext` error.
 - If the request also lists `https://refeds.org/profile/mfa`, that is the one required and asserted, even with a Passkey. Other contexts listed next to `phr` change nothing.

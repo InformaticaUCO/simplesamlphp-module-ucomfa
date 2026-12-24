@@ -103,9 +103,25 @@ final class LoginEnrollmentService
             ? is_array($changingFrom)
                 && $this->needsChange($uid, $this->config->methodsForLogin($state))
                 && $this->repository->stillHasMethods($uid, $changingFrom['methods'] ?? null)
-            : !empty($state[MfaFilter::STATE_ENROLLMENT_REQUIRED]);
+            : !empty($state[MfaFilter::STATE_ENROLLMENT_REQUIRED]) && !$this->marks->isPasswordless($state);
 
         return $isGranted ? $uid : null;
+    }
+
+
+    /**
+     * Whether $uid may keep a method just stored in the pending login. Checked afterwards: a reset may come at any
+     * moment before, and without a password only the methods from before the change vouch for the user.
+     *
+     * @param array<mixed> $state
+     */
+    public function mayKeepNew(array $state, string $uid): bool
+    {
+        $changingFrom = $state[self::STATE_CHANGING_FROM] ?? null;
+
+        return !$this->marks->isPasswordless($state)
+            || (is_array($changingFrom)
+                && $this->repository->stillHasMethods($uid, $changingFrom['methods'] ?? null));
     }
 
 
@@ -140,6 +156,7 @@ final class LoginEnrollmentService
         $this->marks->record($state, $uid, $enrolled);
         $state['saml:AuthnContextClassRef'] = $this->config->contextToAssert($state);
         $state[MfaFilter::STATE_COMPLETED] = true;
+        $state[MfaFilter::STATE_VERIFIED_METHODS] = $this->repository->methodIds($uid);
 
         return State::saveState($state, MfaFilter::STAGE_VERIFY);
     }

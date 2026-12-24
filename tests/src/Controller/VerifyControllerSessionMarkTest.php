@@ -83,8 +83,10 @@ final class VerifyControllerSessionMarkTest extends MfaTestCase
 
     public function testCompletedStateCannotBeResumedTwice(): void
     {
+        $this->verifyWithTotp($this->saveIdpState());
         $stateId = $this->saveIdpState([
             MfaFilter::STATE_COMPLETED => true,
+            MfaFilter::STATE_VERIFIED_METHODS => $this->services->repository->methodIds('alice'),
             MfaFilter::STATE_AUTHENTICATION => ['authority' => self::IDP_AUTH, 'authnInstant' => 1700000000],
         ]);
         $controller = $this->controller();
@@ -95,7 +97,7 @@ final class VerifyControllerSessionMarkTest extends MfaTestCase
         try {
             $controller->index($this->get($stateId));
         } finally {
-            $this->assertCount(1, $this->resumed);
+            $this->assertCount(2, $this->resumed);
         }
     }
 

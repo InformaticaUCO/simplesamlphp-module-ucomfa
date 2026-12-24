@@ -9,8 +9,10 @@ use DOMXPath;
 use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\IdP;
+use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\SAML2\Constants;
+use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\SamlResponseTestCase;
 
 /** What the SP receives when SimpleSAMLphp's own IdP code runs the filter. */
@@ -40,6 +42,31 @@ final class MfaFilterSamlResponseTest extends SamlResponseTestCase
         $xpath = $this->response($enter, [MfaConfig::REFEDS_PHR_CONTEXT]);
 
         $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $xpath);
+    }
+
+
+    /**
+     * @param \Closure(array<string, mixed>): void $enter
+     */
+    #[DataProvider('entryPoints')]
+    public function testAPasswordlessLoginWithoutMethodsIsRefusedAndEndsButKeepsTheOpenServices(Closure $enter): void
+    {
+        $session = Session::getSessionFromRequest();
+        $this->loginSession(
+            $session,
+            authnInstant: self::LOGIN_TIME,
+            attributes: ['uid' => ['alice']],
+            persistentAuthData: [Passkey::PASSWORDLESS => true],
+        );
+        // They still get the single logout
+        $idp = IdP::getById(self::IDP);
+        $idp->addAssociation(['id' => 'saml:https://other.example.org', 'Handler' => 'unused']);
+
+        $xpath = $this->response($enter, []);
+
+        $this->assertError(Constants::STATUS_AUTHN_FAILED, $xpath);
+        $this->assertFalse($idp->isAuthenticated());
+        $this->assertCount(1, $idp->getAssociations());
     }
 
 

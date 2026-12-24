@@ -38,6 +38,9 @@ class Passkey extends Source
 
     public const string AUTHID_KEY = 'ucomfa:passkey:AuthId';
 
+    /** SimpleSAMLphp keeps it with the login itself, until the next one */
+    public const string PASSWORDLESS = 'ucomfa:passwordless';
+
     /** Not `idp`: those filters run later, on the login itself */
     private const string AUTHPROC_MODE = 'ucomfa:passkey';
 
@@ -192,6 +195,9 @@ class Passkey extends Source
         $state['saml:AuthnContextClassRef'] = $svc->config->contextToAssert($state);
         $state[MfaFilter::STATE_COMPLETED] = true;
         $state[MfaFilter::STATE_PASSKEY_UID] = $uid;
+        $persistent = $state['PersistentAuthData'] ?? null;
+        $state[self::PASSWORDLESS] = true;
+        $state['PersistentAuthData'] = [...(is_array($persistent) ? $persistent : []), self::PASSWORDLESS];
 
         $multiAuthId = $state[MultiAuth::AUTHID] ?? null;
         if (is_string($multiAuthId) && $multiAuthId !== '') {
@@ -205,6 +211,30 @@ class Passkey extends Source
         $svc->reauth($activeSession)->markVerified($uid, MfaMethod::Passkey);
 
         self::completeAuth($state);
+    }
+
+
+    /**
+     * Whether a Passkey alone completed the login behind $state, or the one that $session has open now.
+     *
+     * @param array<mixed> $state An IdP authproc state.
+     */
+    public static function completedLogin(array $state, Session $session): bool
+    {
+        $authority = is_array($state['Source'] ?? null) ? ($state['Source']['auth'] ?? null) : null;
+
+        // An authproc filter may have paused the login, and the user signed in again in another tab
+        return ($state[self::PASSWORDLESS] ?? null) === true
+            || (is_string($authority) && self::completedSessionOf($authority, $session));
+    }
+
+
+    /**
+     * Whether a Passkey alone completed the login that $session has open with $authority, e.g. a MultiAuth.
+     */
+    public static function completedSessionOf(string $authority, Session $session): bool
+    {
+        return $session->getAuthData($authority, self::PASSWORDLESS) === true;
     }
 
 

@@ -51,6 +51,12 @@ class MfaFilter extends ProcessingFilter
     /** Uid of a passwordless login, marked here because the session only holds its AuthnInstant after doLogin. */
     public const string STATE_PASSKEY_UID = 'ucomfa:passkey_uid';
 
+    /** The Passkey of that login, as in MfaRepository::methodIds(): it may be removed before the login ends. */
+    public const string STATE_PASSKEY_ID = 'ucomfa:passkey_id';
+
+    /** The methodIds() behind a login that /verify completes in the next request: they may be removed before it. */
+    public const string STATE_VERIFIED_METHODS = 'ucomfa:verified_methods';
+
     /** The authentication (AuthSource and AuthnInstant) a state saved for /verify belongs to. */
     public const string STATE_AUTHENTICATION = 'ucomfa:authentication';
 
@@ -101,11 +107,21 @@ class MfaFilter extends ProcessingFilter
 
         if (!empty($state[self::STATE_COMPLETED])) {
             $uid = $state[self::STATE_PASSKEY_UID] ?? null;
-            unset($state[self::STATE_PASSKEY_UID]);
+            $passkeyId = $state[self::STATE_PASSKEY_ID] ?? null;
+            unset($state[self::STATE_PASSKEY_UID], $state[self::STATE_PASSKEY_ID]);
             if (is_string($uid)) {
                 $services->portalMethods($session)->record($state, $uid);
                 if (!$allowed->allows(MfaMethod::Passkey)) {
                     State::throwException($state, LoginRefusal::onMethodNotAllowed($uid, $state, $config));
+                }
+                $isRemoved = !self::usingDatabase(
+                    $state,
+                    $config,
+                    static fn (): bool => $services->repository->stillHasMethods($uid, [$passkeyId]),
+                );
+                if ($isRemoved) {
+                    $marks->endPasswordless($state);
+                    State::throwException($state, LoginRefusal::onPasskeyRemoved($uid, $state, $config));
                 }
                 self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid, MfaMethod::Passkey));
                 $state['saml:AuthnContextClassRef'] = $config->contextToAssert($state);
@@ -125,15 +141,23 @@ class MfaFilter extends ProcessingFilter
             $services->portalMethods($session)->record($state, $uid);
         }
 
-        $skippedSource = self::skippedSource($state, $config, $session);
-        if ($skippedSource !== null) {
+        $isPasswordless = $marks->isPasswordless($state);
+        if (
+            $isPasswordless
+            && $uid !== null
+            && !self::usingDatabase($state, $config, static fn (): bool => $services->repository->hasAnyMethod($uid))
+        ) {
+            $marks->endPasswordless($state);
+            State::throwException($state, LoginRefusal::onPasskeyRemoved($uid, $state, $config));
+        }
+
+        if (self::isSkipped($state, $config, $session, $isPasswordless)) {
             if ($uid !== null) {
-                $method = self::isPasskeySource($skippedSource) ? MfaMethod::Passkey : null;
                 // Behind MultiAuth, the state of the next SP no longer tells which source completed the login
-                self::usingDatabase($state, $config, static function () use ($marks, $state, $uid, $method): void {
+                self::usingDatabase($state, $config, static function () use ($marks, $state, $uid): void {
                     // The mark may be of a Passkey, which is worth more
                     if (!$marks->isSatisfiedBy($state, $uid)) {
-                        $marks->record($state, $uid, $method);
+                        $marks->record($state, $uid, null);
                     }
                 });
             }
@@ -248,16 +272,18 @@ class MfaFilter extends ProcessingFilter
 
 
     /**
-     * The source in skip_auth_sources that completed the login, unless it is of Passkeys and they are not allowed, or
-     * it is not and the SP requires phishing-resistant MFA.
+     * Whether an external source in skip_auth_sources completed the login, and it is enough for the SP. A Passkey is
+     * not one, also behind a listed MultiAuth: its session mark tells whether it is still valid.
      *
      * @param array<mixed> $state
      */
-    private static function skippedSource(array $state, MfaConfig $config, Session $session): ?string
-    {
-        $isAllowed = static fn (string $sourceId): bool => self::isPasskeySource($sourceId)
-            ? $config->methodsForLogin($state)->allows(MfaMethod::Passkey)
-            : !$config->isPhrRequired($state);
+    private static function isSkipped(
+        array $state,
+        MfaConfig $config,
+        Session $session,
+        bool $isPasswordless,
+    ): bool {
+        $isEnough = !$isPasswordless && !$config->isPhrRequired($state);
         $candidates = [];
 
         if (is_array($state['Source'] ?? null) && is_string($state['Source']['auth'] ?? null)) {
@@ -270,25 +296,19 @@ class MfaFilter extends ProcessingFilter
         foreach ($candidates as $sourceId) {
             if (in_array($sourceId, $config->skipAuthSources, true)) {
                 self::refuseSkippingLogin($sourceId, $session);
-                if ($isAllowed($sourceId)) {
-                    return $sourceId;
+                if ($isEnough && !self::configuredSource($sourceId) instanceof Passkey) {
+                    return true;
                 }
             }
         }
 
         foreach ($config->skipAuthSources as $sourceId) {
-            if (self::isCompletedBy($sourceId, $state) && $isAllowed($sourceId)) {
-                return $sourceId;
+            if ($isEnough && self::isCompletedBy($sourceId, $state)) {
+                return true;
             }
         }
 
-        return null;
-    }
-
-
-    private static function isPasskeySource(string $sourceId): bool
-    {
-        return self::configuredSource($sourceId) instanceof Passkey;
+        return false;
     }
 
 

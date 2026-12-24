@@ -118,6 +118,13 @@ final class VerifyController
             throw new Error\BadRequest('Missing user identifier in authentication state.');
         }
 
+        if ($completed) {
+            $verified = $state[MfaFilter::STATE_VERIFIED_METHODS] ?? [];
+            if ($verified === [] || !$this->services->repository->stillHasMethods($uid, $verified)) {
+                return $this->refuse($state, LoginRefusal::onVerifiedMethodRemoved($uid, $state, $config));
+            }
+        }
+
         if (is_array($state[LoginEnrollmentService::STATE_FRESH_CODES] ?? null)) {
             return $this->showFreshCodes($stateId, $state, $uid);
         }
@@ -147,6 +154,11 @@ final class VerifyController
         $totp = $this->services->repository->getTotp($uid);
         $unusedCodes = $this->services->repository->countRecoveryCodes($uid);
         $hasNoMethods = ($passkeys === [] && $totp === null);
+        if ($hasNoMethods && $marks->isPasswordless($state)) {
+            $marks->endPasswordless($state);
+
+            return $this->refuse($state, LoginRefusal::onPasskeyRemoved($uid, $state, $config));
+        }
         if ($hasNoMethods && !MfaFilter::policyRequiresMfa($state, $attributes, $config)) {
             $state[MfaFilter::STATE_COMPLETED] = true;
 
@@ -344,8 +356,14 @@ final class VerifyController
         }
 
         $this->services->repository->saveTotp($uid, $this->services->totp->encryptSecret($secret));
-        $this->services->repository->updateTotpTimestep($uid, $matchedStep);
         $this->session->deleteData(self::SESSION_PENDING_TOTP, $stateId);
+        if (!$enrollment->mayKeepNew($state, $uid)) {
+            $this->services->repository->deleteTotp($uid);
+
+            // It is not granted any more: the page asks to sign in again
+            return $this->enroll($request, $stateId, $state, $uid, $mail);
+        }
+        $this->services->repository->updateTotpTimestep($uid, $matchedStep);
         $this->services->repository->audit($uid, $uid, 'totp_enabled', null, $request->getClientIp());
         $this->services->notifier->notify($mail, $uid, 'totp_enabled');
 

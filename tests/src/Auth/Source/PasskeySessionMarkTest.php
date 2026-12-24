@@ -13,6 +13,7 @@ use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use SimpleSAML\Test\Module\ucomfa\Support\PasskeyAssertion;
 use Symfony\Component\HttpFoundation\Request;
 
 use function time;
@@ -38,7 +39,7 @@ final class PasskeySessionMarkTest extends MfaTestCase
             'session_mfa_lifetime' => 60,
         ]));
         $this->services = $this->createServices($config);
-        $this->services->repository->saveTotp('alice', 'enc');
+        PasskeyAssertion::enroll($this->services, 'alice', 'cred-alice');
         $this->session = Session::getSessionFromRequest();
         $this->redirects = new ArrayObject();
     }
@@ -74,6 +75,7 @@ final class PasskeySessionMarkTest extends MfaTestCase
 
         $state = [
             '\SimpleSAML\Auth\Source.id' => self::IDP_AUTH,
+            MfaFilter::STATE_PASSKEY_ID => $this->services->repository->methodIds('alice')[0],
             'LoginCompletedHandler' => function (array $completed) use ($authnInstant): void {
                 $this->loginSession($this->session, self::IDP_AUTH, $authnInstant);
                 $completed['Source'] = ['auth' => self::IDP_AUTH];

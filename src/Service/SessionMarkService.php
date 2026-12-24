@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Module\ucomfa\Service;
 
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
+use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
@@ -143,6 +144,31 @@ final class SessionMarkService
         $binding = $this->binding($state);
         if ($binding !== null) {
             $state['AuthnInstant'] ??= $binding['authnInstant'];
+        }
+    }
+
+
+    /**
+     * Whether a Passkey alone, without a password, opened the authentication behind $state.
+     *
+     * @param array<mixed> $state
+     */
+    public function isPasswordless(array $state): bool
+    {
+        return Passkey::completedLogin($state, $this->session);
+    }
+
+
+    /**
+     * Logs out of the passwordless login behind $state, so that the next request shows the login page.
+     *
+     * @param array<mixed> $state
+     */
+    public function endPasswordless(array $state): void
+    {
+        $binding = $this->binding($state);
+        if ($binding !== null && Passkey::completedSessionOf($binding['authority'], $this->session)) {
+            $this->session->doLogout($binding['authority']);
         }
     }
 

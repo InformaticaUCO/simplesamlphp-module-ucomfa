@@ -119,7 +119,7 @@ final class MfaServiceFactory
 
     public function portalMethods(Session $session): PortalMethodsService
     {
-        return new PortalMethodsService($this->config, $session);
+        return new PortalMethodsService($this->config, $this->repository, $session);
     }
 
 

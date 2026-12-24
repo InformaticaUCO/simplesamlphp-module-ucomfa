@@ -20,7 +20,7 @@ $config = [
         ],
     ],
     'encryption_key' => (string) (getenv('MFA_ENCRYPTION_KEY') ?: ''),
-    'skip_auth_sources' => ['passkey'],
+    'skip_auth_sources' => [],
     'trusted_device' => [
         'enabled' => true,
         'cookie_name' => 'SSP_MFA_TRUST',

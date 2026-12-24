@@ -68,7 +68,7 @@ final class MfaRepository
     {
         $ids = [];
         foreach ($this->listWebAuthnCredentials($uid) as $credential) {
-            $ids[] = 'passkey:' . $credential->id . ':' . $credential->createdAt;
+            $ids[] = self::passkeyMethodId($credential);
         }
         $totp = $this->getTotp($uid);
         if ($totp !== null) {
@@ -77,6 +77,13 @@ final class MfaRepository
         }
 
         return $ids;
+    }
+
+
+    /** The id of $credential in methodIds(). */
+    public static function passkeyMethodId(WebAuthnCredential $credential): string
+    {
+        return 'passkey:' . $credential->id . ':' . $credential->createdAt;
     }
 
 
@@ -258,6 +265,27 @@ final class MfaRepository
     }
 
 
+    /**
+     * Whether $uid had a TOTP to replace; otherwise it stores nothing.
+     */
+    public function replaceTotp(string $uid, string $secretEncrypted): bool
+    {
+        $this->deleteAllTrustedDevices($uid);
+
+        return (int) $this->db->write(
+            "UPDATE {$this->table('mfa_totp')}
+             SET secret_encrypted = :secret_encrypted,
+                 last_timestep = NULL,
+                 last_used_at = NULL
+             WHERE uid = :uid",
+            [
+                'secret_encrypted' => $secretEncrypted,
+                'uid' => $uid,
+            ],
+        ) > 0;
+    }
+
+
     public function saveTotp(string $uid, string $secretEncrypted, ?int $now = null): void
     {
         $this->deleteLeftoversIfNoMethod($uid);
@@ -265,18 +293,7 @@ final class MfaRepository
         $ts = gmdate('Y-m-d H:i:s', $now ?? time());
 
         if ($this->getTotp($uid) !== null) {
-            $this->deleteAllTrustedDevices($uid);
-            $this->db->write(
-                "UPDATE {$table}
-                 SET secret_encrypted = :secret_encrypted,
-                     last_timestep = NULL,
-                     last_used_at = NULL
-                 WHERE uid = :uid",
-                [
-                    'secret_encrypted' => $secretEncrypted,
-                    'uid' => $uid,
-                ],
-            );
+            $this->replaceTotp($uid, $secretEncrypted);
             return;
         }
 

@@ -111,7 +111,13 @@ When two of these conflict, the earlier one wins.
 4. Factors are independent: adding, replacing or recovering a factor requires a
    factor, not just the password (REFEDS §3.2). A user whose methods are no longer
    allowed verifies one of them to enrol another, and until then the login gets no
-   assertion, mark or trusted device (`VerifyMethodsTest`).
+   assertion, mark or trusted device (`VerifyMethodsTest`). A login with a passkey
+   alone never enrols the first method: if the user is left without any, `MfaFilter` and
+   `/verify` refuse the login and end the IdP session, and an open portal registers
+   nothing until a login with password. After storing a method in such a session, the
+   portal and `/verify` check that the ones from before are still there, and otherwise
+   remove it. A passkey removed after it was verified, but before the login ends, does
+   not complete it either (`PasswordlessSessionTest`, `PasskeyLoginMethodsTest`).
 5. A password change invalidates shortcuts, never factors. A remembered-device
    cookie and a session mark are cached results of an earlier check and must not
    outlive the password they were granted under; a passkey, a TOTP secret and the
@@ -265,7 +271,8 @@ The module's reach is therefore: stop granting new authentications, and stop
 honouring the MFA claim. Both work in every browser at once and without enumerating
 anything, because the session mark is re-validated against the database on each
 pass (`SessionMarkService::isSatisfiedBy` checks that the methods and the trusted
-devices it was granted under still exist). Sessions already open at a service
+devices it was granted under still exist). That includes sessions opened with a passkey
+alone: `skip_auth_sources` does not apply to them. Sessions already open at a service
 provider run out their own clock.
 
 Note also that SimpleSAMLphp's default session store is `phpsession`, which the IdP
@@ -287,7 +294,7 @@ and that test fails if they differ. Do not edit it by hand.
 | §3.1 two of four factor types | Met for password + passkey and password + TOTP; a passkey must also verify the user. Recovery codes: see section 6. |
 | §3.2 enrolment under a single factor, then independence | Met: first enrolment needs only the password; adding, replacing or removing a factor needs a recent MFA verification, which a trusted device is not; self-recovery uses an external eID (`SelfRecoveryControllerSecurityTest`). |
 | §4.2.2.1 assert on General MFA requested | Met, also when the second factor is a passkey, which must be used even if it was registered in this login (`PhishingResistantTest`). Not met, by the operator's choice, with `honor_refeds_mfa = false`, which ignores the request. |
-| §4.2.2.2 Phishing-Resistant MFA | Met: `phr` is asserted only for a passkey used in this authentication, never for one that was only registered, another method, a trusted device or a source in `skip_auth_sources` other than `ucomfa:Passkey`; otherwise the answer is `NoAuthnContext`. If the SP also lists General MFA, that is what is required and asserted. Behind `MultiAuth`, a source must declare `phr`; otherwise a fresh login fails without `NoAuthnContext`. Not met, by the operator's choice, with `honor_refeds_mfa = false`, which ignores the request. |
+| §4.2.2.2 Phishing-Resistant MFA | Met: `phr` is asserted only for a passkey used in this authentication, never for one that was only registered, another method, a trusted device or a source in `skip_auth_sources`; otherwise the answer is `NoAuthnContext`. If the SP also lists General MFA, that is what is required and asserted. Behind `MultiAuth`, a source must declare `phr`; otherwise a fresh login fails without `NoAuthnContext`. Not met, by the operator's choice, with `honor_refeds_mfa = false`, which ignores the request. |
 | §4.2.2.3 MUST NOT assert after a bypass | Met: a trusted-device cookie does not satisfy a request for the identifier, and a login resolved by it neither asserts it nor records a session mark; neither does a login without a second factor. Not met, by the operator's choice, when `skip_auth_sources` lists a source that is not two factors. |
 | §4.2.3.1 step-up to phr | Met: a session with only a password, or with General MFA, is asked for the passkey, also if it was obtained by registering one. A user without a passkey registers it, after verifying another method if there is any, and then uses it. |
 | §4.2.3.2 session reuse | Met: `session_mfa_lifetime`, bound to the AuthSource and `AuthnInstant` of the authentication that verified the factors. |

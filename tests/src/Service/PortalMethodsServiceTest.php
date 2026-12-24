@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\Module\ucomfa\Service;
 
 use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
+use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\Service\PortalMethodsService;
 use SimpleSAML\Session;
@@ -22,13 +23,15 @@ final class PortalMethodsServiceTest extends MfaTestCase
     ];
 
 
+    private Configuration $sspConfig;
+
     private Session $session;
 
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->loadSspConfig();
+        $this->sspConfig = $this->loadSspConfig();
         $this->session = Session::getSessionFromRequest();
         $this->loginSession($this->session);
     }
@@ -111,14 +114,31 @@ final class PortalMethodsServiceTest extends MfaTestCase
     }
 
 
+    public function testALoginPausedBeforeAnotherWithPasswordIsRecordedAsPasswordless(): void
+    {
+        $service = $this->service([]);
+
+        $service->record([Passkey::PASSWORDLESS => true] + $this->state([]), 'alice');
+        $this->assertNull($service->find('alice'));
+
+        $service->record($this->state([]), 'alice');
+        $this->assertNotNull($service->find('alice'));
+    }
+
+
     /**
      * @param array<string, mixed> $methods
      */
     private function service(array $methods): PortalMethodsService
     {
-        $config = MfaConfig::fromConfiguration(Configuration::loadFromArray(['methods' => $methods]));
+        $config = MfaConfig::fromConfiguration(Configuration::loadFromArray([
+            'methods' => $methods,
+            'rp_id' => 'localhost',
+            'allowed_origins' => ['http://localhost'],
+            'encryption_key' => self::ENCRYPTION_KEY,
+        ]));
 
-        return new PortalMethodsService($config, $this->session);
+        return $this->createServices($config, $this->sspConfig)->portalMethods($this->session);
     }
 
 
