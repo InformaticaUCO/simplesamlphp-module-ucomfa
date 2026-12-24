@@ -14,6 +14,7 @@ use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
+use SimpleSAML\Test\Module\ucomfa\Support\PasskeyAssertion;
 use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -59,6 +60,7 @@ final class PasskeyLoginControllerTest extends MfaTestCase
         ], '[ARRAY]', 'simplesaml');
         Configuration::setPreLoadedConfig($authSources, 'authsources.php');
 
+        PasskeyAssertion::enroll($services, 'alice', 'cred-alice');
         /** @var array<string, mixed>|null $capturedState */
         $capturedState = null;
         $attrs = [
@@ -68,6 +70,7 @@ final class PasskeyLoginControllerTest extends MfaTestCase
         $state = [
             PasskeyLoginController::STATE_VERIFIED_UID => 'alice',
             PasskeyLoginController::STATE_VERIFIED_ATTRS => $attrs,
+            MfaFilter::STATE_PASSKEY_ID => $services->repository->methodIds('alice')[0],
             Passkey::AUTHID_KEY => 'passkey',
             'LoginCompletedHandler' => static function (array $completed) use (&$capturedState): void {
                 $capturedState = $completed;

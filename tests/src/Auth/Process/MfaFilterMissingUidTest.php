@@ -57,7 +57,7 @@ final class MfaFilterMissingUidTest extends MfaTestCase
 
     public function testSkippedAuthSourceStillPassesWithoutUid(): void
     {
-        $state = ['Attributes' => [], 'Source' => ['auth' => 'passkey']];
+        $state = ['Attributes' => [], 'Source' => ['auth' => 'eid-cert']];
 
         $this->filter(MfaConfig::MODE_REQUIRED)->process($state);
 
@@ -69,7 +69,7 @@ final class MfaFilterMissingUidTest extends MfaTestCase
     {
         $uid = str_repeat('a', 129);
         foreach ([MfaConfig::MODE_REQUIRED, MfaConfig::MODE_OPT_IN] as $mode) {
-            foreach (['userpass', 'passkey'] as $source) {
+            foreach (['userpass', 'eid-cert'] as $source) {
                 $state = ['Attributes' => ['uid' => [$uid]], 'Source' => ['auth' => $source]];
                 try {
                     $this->filter($mode)->process($state);

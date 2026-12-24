@@ -112,7 +112,7 @@ final class MfaFilterTest extends MfaTestCase
         $services = $this->createServices();
         $services->repository->saveTotp('alice', 'enc');
 
-        // 1. Skip auth source (e.g. eid-cert or passkey)
+        // 1. Skip auth source
         /** @var string|null $redirected */
         $redirected = null;
         $cfg = [];
@@ -128,7 +128,7 @@ final class MfaFilterTest extends MfaTestCase
 
         $skipState = [
             'Attributes' => ['uid' => ['alice']],
-            'Source' => ['auth' => 'passkey'],
+            'Source' => ['auth' => 'eid-cert'],
         ];
         $filter->process($skipState);
         $this->assertNull($redirected);

@@ -72,6 +72,30 @@ final class LoginRefusal
 
 
     /**
+     * The Passkey is all that vouches for a login without a password.
+     *
+     * @param array<mixed> $state
+     */
+    public static function onPasskeyRemoved(string $uid, array $state, MfaConfig $config): SamlError
+    {
+        Logger::warning('ucomfa: login refused, "' . $uid . '" signed in with a Passkey that was removed');
+
+        return self::error($state, $config, 'The Passkey of this session is no longer valid');
+    }
+
+
+    /**
+     * @param array<mixed> $state
+     */
+    public static function onVerifiedMethodRemoved(string $uid, array $state, MfaConfig $config): SamlError
+    {
+        Logger::warning('ucomfa: login refused, the method that "' . $uid . '" verified was removed');
+
+        return self::error($state, $config, 'The second factor verified is no longer valid');
+    }
+
+
+    /**
      * Logs $e and returns the error for the SP, which does not tell the cause; null if $e is not a database failure.
      *
      * @param array<mixed> $state

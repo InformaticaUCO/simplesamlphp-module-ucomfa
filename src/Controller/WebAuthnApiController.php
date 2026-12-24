@@ -15,6 +15,7 @@ use SimpleSAML\Module\ucomfa\Auth\Source\Login;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
+use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\TrustedDeviceService;
 use SimpleSAML\Session;
@@ -119,6 +120,17 @@ final class WebAuthnApiController
             publicKeyRecord: $serializedRecord,
             label: $label,
         );
+        $mayKeepNew = $registrant['state'] === null
+            ? $this->services->portalMethods($this->session)->mayKeepNew($uid, $registrant['methods'])
+            : $this->services->loginEnrollment($this->session)->mayKeepNew($registrant['state'], $uid);
+        if (!$mayKeepNew) {
+            $added = $this->services->repository->findWebAuthnCredentialById($credIdEncoded);
+            if ($added !== null) {
+                $this->services->repository->deleteWebAuthnCredential($added->id, $uid);
+            }
+
+            return self::reauthRequired();
+        }
         $this->services->repository->audit($uid, $uid, 'passkey_added', $label, $request->getClientIp());
         $mail = $config->extractFirstAttribute($registrant['attributes'], $config->mailAttribute) ?? '';
         $this->services->notifier->notify($mail, $uid, 'passkey_added', $label);
@@ -141,7 +153,7 @@ final class WebAuthnApiController
             $uid,
             $this->services->portalMethods($this->session)->allowed($uid),
         );
-        if (!$registrant['hadMethods']) {
+        if ($registrant['methods'] === []) {
             $this->services->reauth($this->session)->markVerified($uid, MfaMethod::Passkey);
         }
 
@@ -246,6 +258,7 @@ final class WebAuthnApiController
         $this->services->reauth($this->session)->markVerified($uid, MfaMethod::Passkey);
         $state['saml:AuthnContextClassRef'] = $this->services->config->contextToAssert($state);
         $state[MfaFilter::STATE_COMPLETED] = true;
+        $state[MfaFilter::STATE_VERIFIED_METHODS] = [MfaRepository::passkeyMethodId($passkey)];
         $cookie = empty($payload['rememberDevice'])
             ? null
             : $this->services->trustedDevices->issueDeviceCookie($uid, $request, MfaMethod::Passkey);
@@ -358,6 +371,7 @@ final class WebAuthnApiController
 
         $state[PasskeyLoginController::STATE_VERIFIED_UID] = $stored->uid;
         $state[PasskeyLoginController::STATE_VERIFIED_ATTRS] = $attributes;
+        $state[MfaFilter::STATE_PASSKEY_ID] = MfaRepository::passkeyMethodId($stored);
 
         $state[Passkey::AUTHID_KEY] = $source->getAuthId();
         State::saveState($state, Passkey::STAGE_LOGIN);
@@ -511,7 +525,7 @@ final class WebAuthnApiController
      *     attributes: array<mixed>,
      *     challengeKey: string,
      *     state: array<string, mixed>|null,
-     *     hadMethods: bool,
+     *     methods: list<string>,
      * }|\Symfony\Component\HttpFoundation\JsonResponse
      */
     private function authenticateRegistration(Request $request): array|JsonResponse
@@ -527,12 +541,12 @@ final class WebAuthnApiController
         }
         $uid = $portalAuth['uid'];
         $allowed = $this->services->portalMethods($this->session)->allowed($uid);
-        $hadMethods = $this->services->repository->hasAnyMethod($uid);
-        if ($hadMethods && !$this->services->reauth($this->session)->isRecentlyVerified($uid, $allowed)) {
-            return new JsonResponse(['error' => 'Recent MFA verification required'], Response::HTTP_FORBIDDEN);
+        $methods = $this->services->repository->methodIds($uid);
+        if ($methods !== [] && !$this->services->reauth($this->session)->isRecentlyVerified($uid, $allowed)) {
+            return self::reauthRequired();
         }
 
-        return $portalAuth + ['challengeKey' => 'reg:' . $uid, 'state' => null, 'hadMethods' => $hadMethods];
+        return $portalAuth + ['challengeKey' => 'reg:' . $uid, 'state' => null, 'methods' => $methods];
     }
 
 
@@ -542,7 +556,7 @@ final class WebAuthnApiController
      *     attributes: array<mixed>,
      *     challengeKey: string,
      *     state: array<string, mixed>,
-     *     hadMethods: false,
+     *     methods: list<string>,
      * }|\Symfony\Component\HttpFoundation\JsonResponse
      */
     private function authenticateEnrollment(Request $request, mixed $stateId): array|JsonResponse
@@ -570,8 +584,14 @@ final class WebAuthnApiController
             'attributes' => $attributes,
             'challengeKey' => 'enroll:' . $stateId,
             'state' => $state,
-            'hadMethods' => false,
+            'methods' => [],
         ];
+    }
+
+
+    private static function reauthRequired(): JsonResponse
+    {
+        return new JsonResponse(['error' => 'Recent MFA verification required'], Response::HTTP_FORBIDDEN);
     }
 
 

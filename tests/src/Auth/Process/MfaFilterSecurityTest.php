@@ -45,7 +45,7 @@ final class MfaFilterSecurityTest extends MfaTestCase
         $services->repository->saveTotp('alice', 'enc');
         $filter = $this->filter($services);
 
-        $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => 'passkey']];
+        $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => 'eid-cert']];
         $filter->process($state);
 
         $this->assertSame([], $this->redirects->getArrayCopy());

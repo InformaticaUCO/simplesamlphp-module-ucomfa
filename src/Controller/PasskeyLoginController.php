@@ -9,6 +9,8 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\HTTP\RunnableResponse;
 use SimpleSAML\Module;
+use SimpleSAML\Module\ucomfa\Auth\LoginRefusal;
+use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
@@ -80,6 +82,15 @@ final class PasskeyLoginController
                 $source = Passkey::ofState($state);
                 unset($state[self::STATE_VERIFIED_UID], $state[self::STATE_VERIFIED_ATTRS]);
                 unset($state[Passkey::AUTHID_KEY]);
+                $passkeyId = $state[MfaFilter::STATE_PASSKEY_ID] ?? null;
+                if (!$this->services->repository->stillHasMethods($uid, [$passkeyId])) {
+                    State::deleteState($state);
+
+                    return new RunnableResponse(
+                        [State::class, 'throwException'],
+                        [$state, LoginRefusal::onPasskeyRemoved($uid, $state, $this->services->config)],
+                    );
+                }
 
                 return new RunnableResponse(
                     [$source, 'finalizeLogin'],

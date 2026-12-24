@@ -58,8 +58,9 @@ $config = [
     'encryption_key' => (string) (getenv('MFA_ENCRYPTION_KEY') ?: ''),
 
     // AuthSources that are two factors by themselves and bypass MfaFilter. Behind MultiAuth, list the source
-    // itself, not the MultiAuth one. A ucomfa:Login source is refused, also through its MultiAuth. See "Skipping MFA for strong AuthSources" in the README.
-    'skip_auth_sources' => ['passkey'],
+    // itself, not the MultiAuth one. A ucomfa:Login source is refused, also through its MultiAuth, and a
+    // ucomfa:Passkey one has no effect. See "Skipping MFA for strong AuthSources" in the README.
+    'skip_auth_sources' => [],
 
     // "Remember this device" trusted cookie settings
     'trusted_device' => [

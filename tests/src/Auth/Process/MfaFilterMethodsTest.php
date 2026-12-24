@@ -170,7 +170,19 @@ final class MfaFilterMethodsTest extends MethodsTestCase
         $this->enrollPasskey();
         $this->newBrowser('passkey');
 
-        $state = ['Source' => ['auth' => 'passkey']] + $this->idpState();
+        // Without the mark of its Passkey, being in skip_auth_sources is not enough
+        $source = ['Source' => ['auth' => 'passkey']];
+        $state = $source + $this->idpState();
+        $this->assertNotNull($this->filter($state));
+
+        $login = [
+            MfaFilter::STATE_COMPLETED => true,
+            MfaFilter::STATE_PASSKEY_UID => 'alice',
+            MfaFilter::STATE_PASSKEY_ID => $this->services->repository->methodIds('alice')[0],
+        ];
+        $state = $login + $source + $this->idpState();
+        $this->assertNull($this->filter($state));
+        $state = $source + $this->idpState();
         $this->assertNull($this->filter($state));
         $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $state['saml:AuthnContextClassRef'] ?? null);
         $mark = $this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice');
@@ -204,6 +216,7 @@ final class MfaFilterMethodsTest extends MethodsTestCase
             'Source' => ['auth' => 'passkey'],
             MfaFilter::STATE_COMPLETED => true,
             MfaFilter::STATE_PASSKEY_UID => 'alice',
+            MfaFilter::STATE_PASSKEY_ID => $this->services->repository->methodIds('alice')[0],
         ];
 
         $state = $login + $this->idpState(self::ADMIN);

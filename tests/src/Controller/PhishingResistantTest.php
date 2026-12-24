@@ -475,6 +475,7 @@ final class PhishingResistantTest extends MethodsTestCase
         $this->assertSame(self::PHR, $this->reused([
             MfaFilter::STATE_COMPLETED => true,
             MfaFilter::STATE_PASSKEY_UID => 'alice',
+            MfaFilter::STATE_PASSKEY_ID => $this->services->repository->methodIds('alice')[0],
         ] + $source + self::REQUEST));
         // SSO, with the source in skip_auth_sources and without it
         $this->assertSame(self::PHR, $this->reused($source + self::REQUEST));

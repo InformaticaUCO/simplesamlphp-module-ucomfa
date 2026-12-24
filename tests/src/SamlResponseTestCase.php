@@ -7,10 +7,12 @@ namespace SimpleSAML\Test\Module\ucomfa;
 use Closure;
 use DOMDocument;
 use DOMXPath;
+use ReflectionProperty;
 use SAML2\Compat\ContainerSingleton;
 use SAML2\Compat\MockContainer;
 use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
+use SimpleSAML\IdP;
 use SimpleSAML\Module;
 use SimpleSAML\Module\saml\IdP\SAML2;
 use SimpleSAML\SAML2\Constants;
@@ -35,6 +37,8 @@ abstract class SamlResponseTestCase extends MfaTestCase
         parent::setUp();
         // SSP caches which modules are enabled, and this test enables more than the others
         Module::$module_info = [];
+        // And the IdP, with the session of the first test
+        (new ReflectionProperty(IdP::class, 'idpCache'))->setValue(null, []);
         $this->loadSspConfig();
         $this->configureSsp([
             'enable.saml20-idp' => true,

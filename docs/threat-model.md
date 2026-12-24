@@ -63,6 +63,7 @@ When two of these conflict, the earlier one wins.
 | --- | --- |
 | Holds the victim's password | Everything a password gives. This is the attacker MFA exists for, and the module must stop them. |
 | Steals a session or a cookie | A browser session, a trusted-device cookie, or a `StateId` from a URL. Note that a `StateId` is a key into the holder's own session, not a bearer token, so it is useless from another browser. |
+| Steals a device or a passkey | Whatever that passkey opens, until it is removed. The theft is outside the module; that removing the passkey ends its use is a promise of the module (section 7.5 has the limit). |
 | A helpdesk operator, malicious or compromised | Whatever the delegated panel grants: resetting any account's MFA. See section 7.1. |
 | Can read the database | A backup, a replica, a dump. TOTP secrets are encrypted, recovery codes and device tokens are hashed, and passkey records hold public keys only. What is readable is *who has which methods*, and the audit log, which contains IP addresses. |
 
@@ -71,11 +72,37 @@ When two of these conflict, the earlier one wins.
 - **The SimpleSAMLphp administrator** and **anyone who achieves code execution on
   the IdP**. They own the IdP; the module offers them no guarantee whatsoever, and
   pretending otherwise would weaken this document.
+- **Whoever fully controls the user's device**, with root access or malware. They act
+  as the user, and no IdP can tell them apart. What the module still owes is that
+  access ends once the method they took is removed.
 - **Vetting the members of the federation.** An SP that holds agreed metadata is a
   party the federation accepted, and the federation answers for that. An SP can
   trigger a user's first enrolment by requesting MFA, and can force
   re-authentication — both accepted. Treating every member as a suspect would
   defeat the purpose of federating.
+
+### What counts as a vulnerability of the module
+
+The module answers for its own decisions, not for what happens on the user's device
+or on the server. A flaw is a vulnerability of the module if all three hold:
+
+1. The attacker starts from something in the table above.
+2. They gain something they did not have: access without MFA, another person's
+   identity, access that survives a removal, or a false assertion.
+3. The module can prevent it.
+
+It is then fixed, unless the fix costs more than it protects; in that case it is
+accepted and recorded in section 7.
+
+**Race conditions** follow the same rule. How short the window is does not decide;
+whether the attacker can trigger or repeat it, and what they gain, does:
+
+| Race | Decision |
+| --- | --- |
+| The attacker can trigger or repeat it, and gains access | Fixed. Examples: parallel TOTP attempts against the rate limit, or registering passkeys in a loop while the helpdesk resets the account. |
+| It depends on a moment the attacker neither controls nor can retry | Accepted |
+| It also needs a factor the attacker does not have | Accepted. Example: section 7.6. |
+| It only causes an error or a nuisance | An ordinary bug, not a security one |
 
 ## 5. Properties that must always hold
 
@@ -111,7 +138,14 @@ When two of these conflict, the earlier one wins.
 4. Factors are independent: adding, replacing or recovering a factor requires a
    factor, not just the password (REFEDS §3.2). A user whose methods are no longer
    allowed verifies one of them to enrol another, and until then the login gets no
-   assertion, mark or trusted device (`VerifyMethodsTest`).
+   assertion, mark or trusted device (`VerifyMethodsTest`). A login with a passkey
+   alone never enrols the first method: if the user is left without any, `MfaFilter` and
+   `/verify` refuse the login and end the IdP session, and an open portal registers
+   nothing until a login with password. After storing a method in such a session, the
+   portal and `/verify` check that the ones from before are still there, and otherwise
+   remove it (section 7.6 has the exception). A passkey removed after it was
+   verified, but before the login ends, does not complete it either
+   (`PasswordlessSessionTest`, `PasskeyLoginMethodsTest`).
 5. A password change invalidates shortcuts, never factors. A remembered-device
    cookie and a session mark are cached results of an earlier check and must not
    outlive the password they were granted under; a passkey, a TOTP secret and the
@@ -265,13 +299,23 @@ The module's reach is therefore: stop granting new authentications, and stop
 honouring the MFA claim. Both work in every browser at once and without enumerating
 anything, because the session mark is re-validated against the database on each
 pass (`SessionMarkService::isSatisfiedBy` checks that the methods and the trusted
-devices it was granted under still exist). Sessions already open at a service
+devices it was granted under still exist). That includes sessions opened with a passkey
+alone: `skip_auth_sources` does not apply to them. Sessions already open at a service
 provider run out their own clock.
 
 Note also that SimpleSAMLphp's default session store is `phpsession`, which the IdP
 cannot enumerate at all; with `store.type = 'sql'` sessions are rows in a key-value
 table keyed by session id, with no index by user. Revoking by reference, as above,
 is what makes that irrelevant.
+
+### 7.6 A method stored in the middle of a reset
+
+A reset deletes passkeys, TOTP and the rest in several statements, not in one
+transaction. In a session opened with a passkey alone, whose user has only a TOTP
+left, a passkey stored exactly between two of them survives the reset.
+
+Accepted, because the attacker must have passed that TOTP as well. A registration
+that overlaps the reset at any other point leaves nothing behind (invariant 4).
 
 ## 8. REFEDS MFA Profile v2.0 conformance
 
@@ -287,7 +331,7 @@ and that test fails if they differ. Do not edit it by hand.
 | §3.1 two of four factor types | Met for password + passkey and password + TOTP; a passkey must also verify the user. Recovery codes: see section 6. |
 | §3.2 enrolment under a single factor, then independence | Met: first enrolment needs only the password; adding, replacing or removing a factor needs a recent MFA verification, which a trusted device is not; self-recovery uses an external eID (`SelfRecoveryControllerSecurityTest`). |
 | §4.2.2.1 assert on General MFA requested | Met, also when the second factor is a passkey, which must be used even if it was registered in this login (`PhishingResistantTest`). Not met, by the operator's choice, with `honor_refeds_mfa = false`, which ignores the request. |
-| §4.2.2.2 Phishing-Resistant MFA | Met: `phr` is asserted only for a passkey used in this authentication, never for one that was only registered, another method, a trusted device or a source in `skip_auth_sources` other than `ucomfa:Passkey`; otherwise the answer is `NoAuthnContext`. If the SP also lists General MFA, that is what is required and asserted. Behind `MultiAuth`, a source must declare `phr`; otherwise a fresh login fails without `NoAuthnContext`. Not met, by the operator's choice, with `honor_refeds_mfa = false`, which ignores the request. |
+| §4.2.2.2 Phishing-Resistant MFA | Met: `phr` is asserted only for a passkey used in this authentication, never for one that was only registered, another method, a trusted device or a source in `skip_auth_sources`; otherwise the answer is `NoAuthnContext`. If the SP also lists General MFA, that is what is required and asserted. Behind `MultiAuth`, a source must declare `phr`; otherwise a fresh login fails without `NoAuthnContext`. Not met, by the operator's choice, with `honor_refeds_mfa = false`, which ignores the request. |
 | §4.2.2.3 MUST NOT assert after a bypass | Met: a trusted-device cookie does not satisfy a request for the identifier, and a login resolved by it neither asserts it nor records a session mark; neither does a login without a second factor. Not met, by the operator's choice, when `skip_auth_sources` lists a source that is not two factors. |
 | §4.2.3.1 step-up to phr | Met: a session with only a password, or with General MFA, is asked for the passkey, also if it was obtained by registering one. A user without a passkey registers it, after verifying another method if there is any, and then uses it. |
 | §4.2.3.2 session reuse | Met: `session_mfa_lifetime`, bound to the AuthSource and `AuthnInstant` of the authentication that verified the factors. |

@@ -115,3 +115,22 @@ test('a user who cancels returns to the service with NoAuthnContext', async ({ p
   await logIn(page);
   expect(await answerTo(page, () => cancel(page).click())).toEqual(refused);
 });
+
+test('a reset ends a session opened with a Passkey alone, and the password signs in again', async ({ page, context, browser, baseURL }) => {
+  const authenticator = await enrollPasskey(page);
+  await context.clearCookies();
+  // The virtual authenticator picks the suggestion of the login page as soon as it gets it
+  await authenticator.touch();
+  expect(await answerTo(page, () => page.goto(authnRequest(baseURL, mfa)))).toEqual(asserted(mfa));
+  await authenticator.release();
+  expect(await answerTo(page, () => page.goto(authnRequest(baseURL, phr)))).toEqual(asserted(phr));
+
+  const admin = await browser.newContext();
+  await resetMfa(await admin.newPage());
+  await admin.close();
+
+  expect(await answerTo(page, () => page.goto(authnRequest(baseURL, mfa)))).toEqual(refused);
+  await openPortalWithPassword(page);
+  await expectPortal(page);
+  await expect(page.getByRole('button', { name: 'Add Passkey' })).toBeVisible();
+});

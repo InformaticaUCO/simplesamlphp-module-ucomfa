@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Controller;
 
+use Exception;
 use PHPUnit\Framework\Attributes\TestWith;
 use SimpleSAML\Auth\Source;
 use SimpleSAML\Error\ConfigurationError;
+use SimpleSAML\Error\NoState;
+use SimpleSAML\Module\saml\Error as SamlError;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Test\Module\ucomfa\LoginTestCase;
+use SimpleSAML\Test\Module\ucomfa\Support\PasskeyAssertion;
 use SimpleSAML\Test\Module\ucomfa\Support\Redirected;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -94,6 +99,36 @@ final class PasskeyLoginMethodsTest extends LoginTestCase
         ]]]);
 
         $this->assertSame(['alice'], ((array) $this->logInWithPasskey($this->start())['Attributes'])['uid'] ?? null);
+    }
+
+
+    /** The browser finishes the login in another request, which may come later. */
+    #[TestWith(['login', false])]
+    #[TestWith(['login', true])]
+    #[TestWith(['passkey', false])]
+    #[TestWith(['passkey', true])]
+    public function testAVerifiedPasskeyThatWasRemovedDoesNotLogIn(string $authority, bool $hasAnother): void
+    {
+        $authState = $authority === 'login' ? $this->start() : $this->startWithPasskeySource();
+        parse_str((string) parse_url($this->verifyPasskey($authState), PHP_URL_QUERY), $query);
+        $this->services->repository->revokeAllForUser('alice');
+        if ($hasAnother) {
+            PasskeyAssertion::enroll($this->services, 'alice', 'cred-new');
+        }
+
+        foreach (['the first time', 'again'] as $attempt) {
+            $error = null;
+            try {
+                (new PasskeyLoginController($this->sspConfig, $this->services, $this->session))
+                    ->index(new Request(query: $query))->sendContent();
+            } catch (Exception $e) {
+                $error = $e;
+            }
+            $this->assertInstanceOf($attempt === 'again' ? NoState::class : SamlError::class, $error, $attempt);
+        }
+
+        $this->assertFalse($this->session->isValid($authority));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
     }
 
 

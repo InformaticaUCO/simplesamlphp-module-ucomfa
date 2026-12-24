@@ -157,15 +157,9 @@ final class PortalController
             return $this->refuseMethod($uid, $isJson);
         }
 
-        $hadMethods = $this->services->repository->hasAnyMethod($uid);
-        if ($hadMethods && !$this->services->reauth($this->session)->isRecentlyVerified($uid, $allowed)) {
-            $errorMessage = Translate::noop('Please re-verify your MFA before making changes.');
-            if ($isJson) {
-                return new JsonResponse(['error' => $errorMessage], Response::HTTP_FORBIDDEN);
-            }
-            $this->setFlash('error', $errorMessage);
-
-            return $this->index(new Request())->setStatusCode(Response::HTTP_FORBIDDEN);
+        $methods = $this->services->repository->methodIds($uid);
+        if ($methods !== [] && !$this->services->reauth($this->session)->isRecentlyVerified($uid, $allowed)) {
+            return $this->askForReauth($isJson);
         }
 
         if (!$request->isMethod('POST')) {
@@ -238,12 +232,23 @@ final class PortalController
 
         $event = $this->services->repository->getTotp($uid) !== null ? 'totp_replaced' : 'totp_enabled';
         $encrypted = $this->services->totp->encryptSecret($pendingSecret);
-        $this->services->repository->saveTotp($uid, $encrypted);
-        $this->services->repository->updateTotpTimestep($uid, $matchedStep);
         $this->session->deleteData(self::SESSION_PENDING_TOTP, $uid);
+        if ($event === 'totp_replaced') {
+            if (!$this->services->repository->replaceTotp($uid, $encrypted)) {
+                return $this->askForReauth($isJson);
+            }
+        } else {
+            $this->services->repository->saveTotp($uid, $encrypted);
+            if (!$this->services->portalMethods($this->session)->mayKeepNew($uid, $methods)) {
+                $this->services->repository->deleteTotp($uid);
+
+                return $this->askForReauth($isJson);
+            }
+        }
+        $this->services->repository->updateTotpTimestep($uid, $matchedStep);
 
         $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod($uid, $allowed);
-        if (!$hadMethods) {
+        if ($methods === []) {
             $this->services->reauth($this->session)->markVerified($uid, MfaMethod::Totp);
         }
         $this->services->repository->audit($uid, $uid, $event, null, $request->getClientIp());
@@ -429,6 +434,18 @@ final class PortalController
         }
 
         return $response;
+    }
+
+
+    private function askForReauth(bool $isJson): Response
+    {
+        $errorMessage = Translate::noop('Please re-verify your MFA before making changes.');
+        if ($isJson) {
+            return new JsonResponse(['error' => $errorMessage], Response::HTTP_FORBIDDEN);
+        }
+        $this->setFlash('error', $errorMessage);
+
+        return $this->index(new Request())->setStatusCode(Response::HTTP_FORBIDDEN);
     }
 
 
