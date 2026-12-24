@@ -10,10 +10,12 @@ use SimpleSAML\Auth\State;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Error\NoState;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -115,7 +117,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
 
         $this->assertSame('RESUMED', $this->verify()->index($this->get($stateId))->getContent());
         $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $this->resumed[0]['saml:AuthnContextClassRef'] ?? null);
-        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertNotChallenged();
         $this->assertSame(['totp_enabled'], array_column($this->notifier->sent, 'event'));
         $this->assertSame('alice@example.org', $this->notifier->sent[0]['recipient']);
@@ -276,7 +278,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
         $this->assertInstanceOf(Template::class, $codesPage);
         $this->assertIsArray($codesPage->data['enrolledCodes'] ?? null);
         $this->assertSame('RESUMED', $this->verify()->index($this->get($stateId))->getContent());
-        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertNotChallenged();
         $this->assertSame(['passkey_added'], array_column($this->notifier->sent, 'event'));
         $this->assertSame('alice@example.org', $this->notifier->sent[0]['recipient']);
@@ -382,7 +384,7 @@ final class VerifyEnrollmentTest extends MfaTestCase
     private function seedLeftovers(): array
     {
         $codes = $this->services->recoveryCodes->generateForUser('alice');
-        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
+        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request(), MfaMethod::Totp);
         $this->assertNotNull($cookie);
 
         return [$codes, new Request(cookies: [$cookie->getName() => $cookie->getValue()])];

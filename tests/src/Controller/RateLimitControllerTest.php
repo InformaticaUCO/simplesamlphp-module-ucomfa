@@ -9,6 +9,7 @@ use OTPHP\TOTP;
 use SimpleSAML\Auth\Simple;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
@@ -104,7 +105,7 @@ final class RateLimitControllerTest extends MfaTestCase
         $this->assertSame(Response::HTTP_TOO_MANY_REQUESTS, $reauth->getStatusCode());
         $this->assertSame(Response::HTTP_TOO_MANY_REQUESTS, $verify->getStatusCode());
         $this->assertSame([], $this->resumed);
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertNull($this->services->repository->getTotp('alice')?->lastTimestep);
     }
 
@@ -248,7 +249,7 @@ final class RateLimitControllerTest extends MfaTestCase
         $response = $this->reauth('alice', $this->validCode('alice'), self::IP_A, $consumeElsewhere);
 
         $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame('mfa_failed', $this->services->repository->queryAuditLog('alice')[0]->action ?? null);
     }
 

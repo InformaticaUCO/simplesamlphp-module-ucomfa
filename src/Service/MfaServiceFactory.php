@@ -117,6 +117,12 @@ final class MfaServiceFactory
     }
 
 
+    public function portalMethods(Session $session): PortalMethodsService
+    {
+        return new PortalMethodsService($this->config, $session);
+    }
+
+
     public function loginEnrollment(Session $session): LoginEnrollmentService
     {
         return new LoginEnrollmentService(

@@ -105,7 +105,7 @@ final class SchemaMigratorTest extends MfaTestCase
             'uco_mfa_trusted_devices',
             'uco_mfa_webauthn_credentials',
         ], self::tables($db));
-        $this->assertSame([1], self::versions($db));
+        $this->assertSame([2], self::versions($db));
     }
 
 
@@ -119,7 +119,7 @@ final class SchemaMigratorTest extends MfaTestCase
         $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
 
         $this->assertNotContains('mfa_totp', self::tables($db));
-        $this->assertSame([1], self::versions($db));
+        $this->assertSame([2], self::versions($db));
     }
 
 
@@ -139,6 +139,52 @@ final class SchemaMigratorTest extends MfaTestCase
 
         $this->assertNotNull($repository->getTotp('alice'));
         $this->assertContains('mfa_rate_limit_locks', self::tables($db));
+        $this->assertSame([2], self::versions($db));
+    }
+
+
+    public function testAnUpgradeStoppedBeforeRecordingItsVersionIsFinishedOnTheNextRequest(): void
+    {
+        $sspConfig = $this->loadSspConfig();
+        $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
+        $db = Database::getInstance($sspConfig);
+        $db->write('UPDATE mfa_schema_version SET version = 1');
+
+        $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
+
+        $this->assertSame([2], self::versions($db));
+    }
+
+
+    public function testASlowerRequestDoesNotTakeTheVersionBack(): void
+    {
+        $sspConfig = $this->loadSspConfig();
+        $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
+        $db = Database::getInstance($sspConfig);
+        // What a request that found an empty database leaves if another one finishes first
+        $db->write('INSERT INTO mfa_schema_version (version) VALUES (1)');
+        $this->assertSame(2, SchemaMigrator::currentVersion($db));
+        $db->write('DELETE FROM mfa_schema_version WHERE version = 2');
+
+        $this->assertSame(1, (new SchemaMigrator(MfaServiceFactory::connection($sspConfig)))->migrate($db));
+        $this->assertSame([2], self::versions($db));
+    }
+
+
+    public function testAFailedUpgradeIsNotRecorded(): void
+    {
+        $sspConfig = $this->loadSspConfig();
+        $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
+        $db = Database::getInstance($sspConfig);
+        $db->write('DROP TABLE mfa_trusted_devices');
+        $db->write('UPDATE mfa_schema_version SET version = 1');
+
+        try {
+            $this->createServices(sspConfig: $sspConfig)->repository->queryAuditLog();
+            $this->fail('The upgrade must fail');
+        } catch (Exception $e) {
+            $this->assertStringContainsString('no such table', $e->getMessage());
+        }
         $this->assertSame([1], self::versions($db));
     }
 
@@ -153,7 +199,7 @@ final class SchemaMigratorTest extends MfaTestCase
 
         $this->assertSame(0, $migrator->migrate($db));
         $this->assertContains('mfa_totp', self::tables($db));
-        $this->assertSame(1, $migrator->migrate($db));
+        $this->assertSame(2, $migrator->migrate($db));
     }
 
 
@@ -188,7 +234,7 @@ final class SchemaMigratorTest extends MfaTestCase
         $services->repository->queryAuditLog();
 
         $db = Database::getInstance($sspConfig);
-        $this->assertSame([1], self::versions($db));
+        $this->assertSame([2], self::versions($db));
         $this->assertContains('mfa_rate_limit_cache', self::tables($db));
     }
 

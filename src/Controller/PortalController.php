@@ -9,6 +9,8 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\Locale\Translate;
 use SimpleSAML\Module;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\CsrfService;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
@@ -77,7 +79,9 @@ final class PortalController
         $unusedCodesCount = $this->services->repository->countRecoveryCodes($uid);
         $trustedDevices = $this->services->repository->listActiveTrustedDevices($uid);
         $hasMfa = $passkeys !== [] || $totp !== null;
-        $reauthValid = !$hasMfa || $this->services->reauth($this->session)->isRecentlyVerified($uid);
+        $methods = $this->services->portalMethods($this->session);
+        $allowed = $methods->allowed($uid);
+        $reauthValid = !$hasMfa || $this->services->reauth($this->session)->isRecentlyVerified($uid, $allowed);
 
         $flash = $this->consumeFlash();
 
@@ -90,6 +94,12 @@ final class PortalController
         $t->data['hasMfa'] = $hasMfa;
         $t->data['hasPasskey'] = $passkeys !== [];
         $t->data['hasTotp'] = $totp !== null;
+        $t->data['areMethodsKnown'] = $methods->find($uid) !== null;
+        $t->data['hasAllowedMethod'] = $this->services->repository->hasMethod($uid, $allowed);
+        $t->data['allowedMethods'] = $allowed->values();
+        $t->data['allowsPasskey'] = $allowed->allows(MfaMethod::Passkey);
+        $t->data['allowsTotp'] = $allowed->allows(MfaMethod::Totp);
+        $t->data['allowsRecoveryCodes'] = $allowed->allows(MfaMethod::RecoveryCodes);
         $t->data['unusedCodesCount'] = $unusedCodesCount;
         $t->data['trustedDevices'] = $trustedDevices;
         $t->data['reauthValid'] = $reauthValid;
@@ -124,6 +134,7 @@ final class PortalController
             [$uid] = $this->resolveUserIdentity($auth);
             $this->services->sessionMark($this->session)->clear($uid);
             $this->services->reauth($this->session)->clear($uid);
+            $this->services->portalMethods($this->session)->clear($uid);
         }
         $auth->logout(Module::getModuleURL('ucomfa/'));
 
@@ -141,8 +152,13 @@ final class PortalController
         $csrf = $this->services->csrf($this->session);
         $isJson = $this->wantsJson($request);
 
+        $allowed = $this->services->portalMethods($this->session)->allowed($uid);
+        if (!$allowed->allows(MfaMethod::Totp)) {
+            return $this->refuseMethod($uid, $isJson);
+        }
+
         $hadMethods = $this->services->repository->hasAnyMethod($uid);
-        if ($hadMethods && !$this->services->reauth($this->session)->isRecentlyVerified($uid)) {
+        if ($hadMethods && !$this->services->reauth($this->session)->isRecentlyVerified($uid, $allowed)) {
             $errorMessage = Translate::noop('Please re-verify your MFA before making changes.');
             if ($isJson) {
                 return new JsonResponse(['error' => $errorMessage], Response::HTTP_FORBIDDEN);
@@ -226,9 +242,9 @@ final class PortalController
         $this->services->repository->updateTotpTimestep($uid, $matchedStep);
         $this->session->deleteData(self::SESSION_PENDING_TOTP, $uid);
 
-        $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod($uid);
+        $newCodes = $this->services->recoveryCodes->ensureOnFirstMethod($uid, $allowed);
         if (!$hadMethods) {
-            $this->services->reauth($this->session)->markVerified($uid);
+            $this->services->reauth($this->session)->markVerified($uid, MfaMethod::Totp);
         }
         $this->services->repository->audit($uid, $uid, $event, null, $request->getClientIp());
         $this->services->notifier->notify($mail, $uid, $event);
@@ -259,9 +275,15 @@ final class PortalController
         $auth->requireAuth();
 
         [$uid, , $mail] = $this->resolveUserIdentity($auth);
+        $isJson = $this->wantsJson($request);
+        $allowed = $this->services->portalMethods($this->session)->allowed($uid);
+        if (!$allowed->allows(MfaMethod::RecoveryCodes)) {
+            return $this->refuseMethod($uid, $isJson);
+        }
+
         $csrf = $this->services->csrf($this->session);
         $hasMfa = $this->services->repository->hasAnyMethod($uid);
-        $reauthValid = $this->services->reauth($this->session)->isRecentlyVerified($uid);
+        $reauthValid = $this->services->reauth($this->session)->isRecentlyVerified($uid, $allowed);
 
         $freshCodes = $this->session->getData(self::SESSION_FRESH_CODES, $uid);
         $codesList = is_array($freshCodes) ? array_values($freshCodes) : null;
@@ -270,7 +292,6 @@ final class PortalController
         }
 
         $errorMessage = null;
-        $isJson = $this->wantsJson($request);
 
         if ($request->isMethod('POST')) {
             if (!$csrf->isValidRequest($request, self::CSRF_SCOPE)) {
@@ -345,7 +366,8 @@ final class PortalController
         }
 
         $hasMfa = $this->services->repository->hasAnyMethod($uid);
-        if ($hasMfa && !$this->services->reauth($this->session)->isRecentlyVerified($uid)) {
+        $allowed = $this->services->portalMethods($this->session)->allowed($uid);
+        if ($hasMfa && !$this->services->reauth($this->session)->isRecentlyVerified($uid, $allowed)) {
             $this->setFlash('error', Translate::noop('Please re-verify your MFA before making changes.'));
 
             return $this->index(new Request())->setStatusCode(Response::HTTP_FORBIDDEN);
@@ -369,6 +391,14 @@ final class PortalController
                     $this->services->repository->audit($uid, $uid, 'totp_disabled', null, $ip);
                     $this->services->notifier->notify($mail, $uid, 'totp_disabled');
                     $this->setFlash('success', Translate::noop('Authenticator app (TOTP) disabled.'));
+                }
+                break;
+
+            case 'recovery':
+                if ($this->services->repository->deleteAllRecoveryCodes($uid) > 0) {
+                    $this->services->repository->audit($uid, $uid, 'recovery_codes_removed', null, $ip);
+                    $this->services->notifier->notify($mail, $uid, 'recovery_codes_removed');
+                    $this->setFlash('success', Translate::noop('Recovery codes removed.'));
                 }
                 break;
 
@@ -399,6 +429,20 @@ final class PortalController
         }
 
         return $response;
+    }
+
+
+    private function refuseMethod(string $uid, bool $isJson): Response
+    {
+        if ($isJson) {
+            return new JsonResponse(['error' => AllowedMethods::REFUSED], Response::HTTP_FORBIDDEN);
+        }
+        // Otherwise the page asks to sign in again
+        if ($this->services->portalMethods($this->session)->find($uid) !== null) {
+            $this->setFlash('error', AllowedMethods::REFUSED);
+        }
+
+        return $this->index(new Request())->setStatusCode(Response::HTTP_FORBIDDEN);
     }
 
 

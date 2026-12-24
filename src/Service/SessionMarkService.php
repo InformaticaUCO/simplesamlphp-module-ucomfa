@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Service;
 
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use SimpleSAML\Session;
 
@@ -18,10 +20,15 @@ use function time;
 
 /**
  * Remembers in the session that a user passed MFA, bound to the IdP authentication (AuthSource and AuthnInstant)
- * and to the methods and trusted devices the user had. A later password change ends it.
+ * and to the methods and trusted devices the user had. A later password change ends it, and so does no longer
+ * allowing the method verified.
  */
 final class SessionMarkService
 {
+    /** For the external sources in skip_auth_sources: the module does not know which method they used */
+    private const string EXTERNAL = 'external';
+
+
     public function __construct(
         private readonly MfaConfig $config,
         private readonly MfaRepository $repository,
@@ -35,8 +42,9 @@ final class SessionMarkService
      * Call it after trusting the device, or revoking the device will not end the mark.
      *
      * @param array<mixed> $state An IdP authproc state.
+     * @param \SimpleSAML\Module\ucomfa\MfaMethod|null $verified Null for an external source.
      */
-    public function record(array $state, string $uid, ?int $now = null): void
+    public function record(array $state, string $uid, ?MfaMethod $verified, ?int $now = null): void
     {
         $binding = $this->binding($state);
         if ($binding === null) {
@@ -45,12 +53,13 @@ final class SessionMarkService
 
         $verifiedAt = $now ?? time();
         $this->session->setData(MfaFilter::SESSION_MFA_TYPE, $uid, $binding + [
+            'method' => $verified->value ?? self::EXTERNAL,
             'verifiedAt' => $verifiedAt,
             'expires' => $verifiedAt + $this->config->sessionMfaLifetime,
             'methods' => $this->repository->methodIds($uid),
             'devices' => $this->repository->trustedDeviceIds($uid, $now),
         ], $this->config->sessionMfaLifetime);
-        $this->session->registerLogoutHandler($binding['authority'], self::class, 'onLogout');
+        LogoutHandlers::registerOnce($this->session, $binding['authority'], self::class);
     }
 
 
@@ -79,8 +88,17 @@ final class SessionMarkService
             && ($mark['authnInstant'] ?? null) === $binding['authnInstant']
             && ($passwordChangedAt === null || $passwordChangedAt <= $mark['verifiedAt'])
             && ($now ?? time()) < $mark['expires']
+            && $this->isMethodAccepted($mark['method'] ?? null, $uid, $this->config->methodsForLogin($state))
             && $this->repository->stillHasMethods($uid, $mark['methods'] ?? null)
             && $this->repository->stillTrustsDevices($uid, $mark['devices'] ?? null, $now);
+    }
+
+
+    private function isMethodAccepted(mixed $method, string $uid, AllowedMethods $allowed): bool
+    {
+        // hasMethod(): a recovery code must not skip the change to an allowed method
+        return $method === self::EXTERNAL
+            || ($allowed->allowsValue($method) && $this->repository->hasMethod($uid, $allowed));
     }
 
 

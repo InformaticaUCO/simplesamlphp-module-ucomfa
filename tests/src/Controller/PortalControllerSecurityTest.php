@@ -12,8 +12,10 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Error;
 use SimpleSAML\Module;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Module\ucomfa\Service\NotifierInterface;
 use SimpleSAML\Session;
@@ -104,7 +106,15 @@ final class PortalControllerSecurityTest extends MfaTestCase
 
     private function seedDevice(string $uid, string $hash): int
     {
-        $this->services->repository->insertTrustedDevice($uid, $hash, null, null, 4102444800, 1700000000);
+        $this->services->repository->insertTrustedDevice(
+            $uid,
+            $hash,
+            null,
+            null,
+            4102444800,
+            MfaMethod::Totp,
+            1700000000,
+        );
 
         return $this->services->repository->listActiveTrustedDevices($uid, 1700000000)[0]->id;
     }
@@ -124,7 +134,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
 
     private function verified(): void
     {
-        $this->services->reauth($this->session)->markVerified('alice');
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp);
     }
 
 
@@ -215,7 +225,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
     public function testRevokeOfExpiredReauthIsRejectedButWindowEdgeIsAccepted(): void
     {
         $this->services->repository->saveTotp('alice', 'enc');
-        $this->services->reauth($this->session)->markVerified('alice', 1);
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp, 1);
 
         $response = $this->controller->revoke($this->post(), 'totp');
 
@@ -305,7 +315,15 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->verified();
         $aliceDevice = $this->seedDevice('alice', 'da1');
         $bobDevice = $this->seedDevice('bob', 'db1');
-        $this->services->repository->insertTrustedDevice('alice', 'da2', null, null, 4102444800, 1700000000);
+        $this->services->repository->insertTrustedDevice(
+            'alice',
+            'da2',
+            null,
+            null,
+            4102444800,
+            MfaMethod::Totp,
+            1700000000,
+        );
 
         $this->controller->revoke($this->post(), 'trusted', (string) $bobDevice);
         $this->assertCount(1, $this->services->repository->listActiveTrustedDevices('bob', 1700000000));
@@ -365,7 +383,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->assertSame([], $this->services->repository->listActiveTrustedDevices('alice', 1700000000));
         $this->assertNotNull($this->services->repository->getTotp('bob'));
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame(['user_revoke_all'], $this->actions());
         $this->assertSame([['alice@example.org', 'alice', 'user_revoke_all', '']], $this->notifications);
         $this->assertCount(1, $response->headers->getCookies());
@@ -497,7 +515,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->assertNotNull($stored->lastTimestep);
         $this->assertSame(10, $this->services->repository->countRecoveryCodes('alice'));
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertSame(['totp_enabled'], $this->actions());
         $this->assertSame([['alice@example.org', 'alice', 'totp_enabled', '']], $this->notifications);
 
@@ -701,7 +719,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
 
         $anonymous = $this->createStub(Simple::class);
         $anonymous->method('isAuthenticated')->willReturn(false);
@@ -740,7 +758,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
 
         $this->assertInstanceOf(Template::class, $response);
         $this->assertTrue($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
     }
 
 
@@ -759,7 +777,7 @@ final class PortalControllerSecurityTest extends MfaTestCase
         $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
         $this->assertSame('error', $this->arr($this->data($response)['flash'])['type']);
         $this->assertTrue($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
-        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertTrue($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
     }
 
 

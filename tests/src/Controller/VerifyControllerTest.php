@@ -8,6 +8,7 @@ use OTPHP\TOTP;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\XHTML\Template;
@@ -132,7 +133,7 @@ final class VerifyControllerTest extends MfaTestCase
         $session = Session::getSessionFromRequest();
         $state = ['Attributes' => ['uid' => ['alice']], 'Source' => ['auth' => self::IDP_AUTH]];
         $this->loginSession($session);
-        $services->sessionMark($session)->record($state, 'alice');
+        $services->sessionMark($session)->record($state, 'alice', MfaMethod::Totp);
         /** @var array<string, mixed>|null $resumedState */
         $resumedState = null;
 

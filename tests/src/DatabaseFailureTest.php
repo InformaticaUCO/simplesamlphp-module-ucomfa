@@ -11,10 +11,12 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Database;
 use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Module\saml\Error as SamlError;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\SAML2\Constants;
 use SimpleSAML\Session;
@@ -85,9 +87,9 @@ final class DatabaseFailureTest extends MfaTestCase
         } elseif ($shortcut === 'passkey login') {
             $login += [MfaFilter::STATE_COMPLETED => true, MfaFilter::STATE_PASSKEY_UID => 'alice'];
         } elseif ($shortcut === 'mark') {
-            $this->services->sessionMark($this->session)->record($login, 'alice');
+            $this->services->sessionMark($this->session)->record($login, 'alice', MfaMethod::Totp);
         } elseif ($shortcut === 'cookie') {
-            $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', $request);
+            $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', $request, MfaMethod::Totp);
             $request->cookies->set('SSP_MFA_TRUST', $cookie?->getValue());
         }
         $this->breakDatabase(...$failure);
@@ -223,7 +225,7 @@ final class DatabaseFailureTest extends MfaTestCase
     {
         $this->assertFalse($this->resumed);
         $this->assertNull($this->services->repository->getTotp('alice')?->lastTimestep);
-        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice'));
+        $this->assertFalse($this->services->reauth($this->session)->isRecentlyVerified('alice', AllowedMethods::all()));
         $this->assertNull($this->session->getData(MfaFilter::SESSION_MFA_TYPE, 'alice'));
     }
 

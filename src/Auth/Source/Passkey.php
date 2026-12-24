@@ -14,6 +14,7 @@ use SimpleSAML\Module;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Utils;
@@ -94,6 +95,7 @@ class Passkey extends Source
      */
     public function authenticate(array &$state): void
     {
+        self::checkIsAllowed(MfaConfig::fromConfiguration());
         $state[self::AUTHID_KEY] = $this->authId;
         $stateId = State::saveState($state, self::STAGE_LOGIN);
         $url = Module::getModuleURL('ucomfa/passkey/login', ['AuthState' => $stateId]);
@@ -105,6 +107,20 @@ class Passkey extends Source
 
         $httpUtils = new Utils\HTTP();
         $httpUtils->redirectTrustedURL($url);
+    }
+
+
+    /**
+     * @throws \SimpleSAML\Error\ConfigurationError If nobody may use a Passkey.
+     */
+    public static function checkIsAllowed(MfaConfig $config): void
+    {
+        if (!$config->methods->global->allows(MfaMethod::Passkey)) {
+            throw new Error\ConfigurationError(
+                'methods.allowed does not have "passkey", which ucomfa:Passkey needs',
+                'module_ucomfa.php',
+            );
+        }
     }
 
 
@@ -186,7 +202,7 @@ class Passkey extends Source
                 Session::DATA_TIMEOUT_SESSION_END,
             );
         }
-        $svc->reauth($activeSession)->markVerified($uid);
+        $svc->reauth($activeSession)->markVerified($uid, MfaMethod::Passkey);
 
         self::completeAuth($state);
     }

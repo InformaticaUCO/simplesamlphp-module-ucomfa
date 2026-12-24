@@ -471,15 +471,15 @@ final class MfaConfigSecurityTest extends MfaTestCase
     }
 
 
-    public function testAttributeExtractionTrimsAndIgnoresNonStrings(): void
+    public function testAttributeExtractionTrimsAndOnlyTakesStringsAndIntegers(): void
     {
         $c = new MfaConfig();
 
         $this->assertSame('alice', $c->extractFirstAttribute(['uid' => ['  alice ', 'bob']], 'uid'));
         $this->assertSame('alice', $c->extractFirstAttribute(['uid' => ' alice '], 'uid'));
-        $this->assertSame('bob', $c->extractFirstAttribute(['uid' => ['', 5, 'bob']], 'uid'));
+        $this->assertSame('bob', $c->extractFirstAttribute(['uid' => ['', true, 5.0, 'bob']], 'uid'));
         $this->assertNull($c->extractFirstAttribute(['uid' => ['   ']], 'uid'));
-        $this->assertNull($c->extractFirstAttribute(['uid' => 12], 'uid'));
+        $this->assertSame('12', $c->extractFirstAttribute(['uid' => 12], 'uid'));
         $this->assertNull($c->extractFirstAttribute([], 'uid'));
         $this->assertSame(['a', 'b'], MfaConfig::extractStringValues([' a ', null, 'b']));
     }

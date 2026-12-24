@@ -8,9 +8,11 @@ use ArrayObject;
 use OTPHP\TOTP;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Configuration;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -101,7 +103,11 @@ final class MfaFilterShortcutTest extends MfaTestCase
 
         $this->assertChallenged($this->state([MfaConfig::REFEDS_MFA_CONTEXT]), $request);
 
-        $this->assertNotNull($this->services->trustedDevices->validateAndRotate('alice', $request));
+        $this->assertNotNull($this->services->trustedDevices->validateAndRotate(
+            'alice',
+            $request,
+            AllowedMethods::all(),
+        ));
     }
 
 
@@ -123,7 +129,7 @@ final class MfaFilterShortcutTest extends MfaTestCase
             'password_changed_attribute' => 'pwdChanged',
             'session_mfa_lifetime' => 100 * 365 * 86400,
         ]);
-        $this->services->sessionMark($this->session)->record($this->state(), 'alice', $verified);
+        $this->services->sessionMark($this->session)->record($this->state(), 'alice', MfaMethod::Totp, $verified);
 
         $this->assertAccepted($this->state(changed: [(string) $verified]));
         $this->assertChallenged($this->state(changed: [(string) ($verified + 1)]));
@@ -164,7 +170,11 @@ final class MfaFilterShortcutTest extends MfaTestCase
             'password_changed_attribute' => 'pwdChanged',
             'trusted_device' => ['lifetime_days' => 100 * 365],
         ]);
-        $rotated = $this->services->trustedDevices->validateAndRotate('alice', $this->trustedDevice(self::LOGIN_TIME));
+        $rotated = $this->services->trustedDevices->validateAndRotate(
+            'alice',
+            $this->trustedDevice(self::LOGIN_TIME),
+            AllowedMethods::all(),
+        );
         $this->assertNotNull($rotated);
         $request = new Request(cookies: [$rotated->getName() => (string) $rotated->getValue()]);
 
@@ -297,7 +307,12 @@ final class MfaFilterShortcutTest extends MfaTestCase
 
     private function trustedDevice(?int $issuedAt = null): Request
     {
-        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request(), $issuedAt);
+        $cookie = $this->services->trustedDevices->issueDeviceCookie(
+            'alice',
+            new Request(),
+            MfaMethod::Totp,
+            $issuedAt,
+        );
         $this->assertNotNull($cookie);
 
         return new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);

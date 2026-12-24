@@ -241,6 +241,11 @@
     });
   }
 
+  function initPasskeyNeeded() {
+    const warning = document.getElementById('ucomfa-passkey-needed');
+    if (warning) warning.hidden = Boolean(window.PublicKeyCredential);
+  }
+
   function initPasskeyAuth() {
     const btn = document.getElementById('ucomfa-auth-passkey');
     if (!btn) return;
@@ -868,6 +873,7 @@
     initVerifyTabs();
     initBackButtons();
     initTotpAutoSubmit();
+    initPasskeyNeeded();
     initPasskeyRegister(portalCtx);
     initPasskeyAuth();
     initLoginPage();

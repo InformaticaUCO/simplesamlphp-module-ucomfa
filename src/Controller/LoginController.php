@@ -9,6 +9,8 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\Module;
 use SimpleSAML\Module\ucomfa\Auth\Source\Login;
+use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\CsrfService;
 use SimpleSAML\Session;
 use SimpleSAML\Utils;
@@ -94,6 +96,7 @@ final class LoginController
         $t->data['errorparams'] = $error?->getParameters();
         $t->data['SPMetadata'] = $state['SPMetadata'] ?? null;
         $t->data['portalUrl'] = Module::getModuleURL('ucomfa/');
+        $t->data['allowsPasskey'] = MfaConfig::fromConfiguration()->methods->global->allows(MfaMethod::Passkey);
         if ($passkeySource !== null) {
             $t->data['passkey'] = [
                 'optionsUrl' => Module::getModuleURL('ucomfa/api/webauthn/passwordless-options'),

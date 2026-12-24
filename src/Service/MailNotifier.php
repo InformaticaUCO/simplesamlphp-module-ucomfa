@@ -114,6 +114,7 @@ final class MailNotifier implements NotifierInterface
             'totp_replaced' => Translate::noop('Authenticator app (TOTP) was replaced'),
             'totp_disabled' => Translate::noop('Authenticator app (TOTP) was disabled'),
             'recovery_codes_generated' => Translate::noop('Recovery codes were regenerated'),
+            'recovery_codes_removed' => Translate::noop('Recovery codes were removed'),
             'recovery_code_used' => Translate::noop('A single-use recovery code was used to sign in'),
             'mfa_locked' => Translate::noop('Verification was locked after too many failed codes'),
             'trusted_devices_revoked' => Translate::noop('Trusted devices were revoked'),

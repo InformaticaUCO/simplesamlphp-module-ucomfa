@@ -9,6 +9,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Model\TotpRecord;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
@@ -44,7 +45,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->freshRepo()->saveTotp('alice', 'enc', self::NOW);
         $this->freshRepo()->updateTotpTimestep('alice', 1, self::NOW);
         $this->freshRepo()->replaceRecoveryCodes('alice', ['h'], self::NOW);
-        $this->freshRepo()->insertTrustedDevice('alice', 'h', null, null, self::NOW + 10, self::NOW);
+        $this->freshRepo()->insertTrustedDevice('alice', 'h', null, null, self::NOW + 10, MfaMethod::Totp, self::NOW);
         $this->freshRepo()->rotateTrustedDeviceToken(1, 'h2', null, self::NOW);
         $this->freshRepo()->audit('a', 'b', 'x', null, null, self::NOW);
         $this->freshRepo()->insertWebAuthnCredential('a', 'c', 'r', 'l', self::NOW);
@@ -101,9 +102,9 @@ final class MfaRepositorySecurityTest extends MfaTestCase
         $this->addCredential($repo, 'bob', 'c3');
         $repo->replaceRecoveryCodes('alice', ['h1', 'h2', 'h3'], self::NOW);
         $repo->replaceRecoveryCodes('bob', ['h4'], self::NOW);
-        $repo->insertTrustedDevice('alice', 't1', null, null, self::NOW + 100, self::NOW);
-        $repo->insertTrustedDevice('alice', 't2', null, null, self::NOW + 100, self::NOW);
-        $repo->insertTrustedDevice('bob', 't3', null, null, self::NOW + 100, self::NOW);
+        $repo->insertTrustedDevice('alice', 't1', null, null, self::NOW + 100, MfaMethod::Totp, self::NOW);
+        $repo->insertTrustedDevice('alice', 't2', null, null, self::NOW + 100, MfaMethod::Totp, self::NOW);
+        $repo->insertTrustedDevice('bob', 't3', null, null, self::NOW + 100, MfaMethod::Totp, self::NOW);
 
         $this->assertSame(3, $repo->deleteAllRecoveryCodes('alice'));
         $this->assertSame(2, $repo->deleteAllTrustedDevices('alice'));
@@ -144,7 +145,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
             $this->addCredential($repo, $uid, 'c-' . $uid);
             $repo->saveTotp($uid, 'enc-' . $uid, self::NOW);
             $repo->replaceRecoveryCodes($uid, ['h'], self::NOW);
-            $repo->insertTrustedDevice($uid, 't-' . $uid, null, null, self::NOW + 100, self::NOW);
+            $repo->insertTrustedDevice($uid, 't-' . $uid, null, null, self::NOW + 100, MfaMethod::Totp, self::NOW);
         }
 
         $remove($repo);
@@ -159,7 +160,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
     {
         $repo = $this->repo();
         $this->addCredential($repo, 'alice', 'c-alice');
-        $repo->insertTrustedDevice('alice', 't-alice', null, null, self::NOW + 100, self::NOW);
+        $repo->insertTrustedDevice('alice', 't-alice', null, null, self::NOW + 100, MfaMethod::Totp, self::NOW);
 
         $repo->deleteWebAuthnCredential(999, 'alice');
         $repo->deleteTotp('alice');
@@ -175,7 +176,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
             $this->addCredential($repo, $uid, 'c-' . $uid);
             $repo->saveTotp($uid, 'enc-' . $uid, self::NOW);
             $repo->replaceRecoveryCodes($uid, ['h'], self::NOW);
-            $repo->insertTrustedDevice($uid, 't-' . $uid, null, null, self::NOW + 100, self::NOW);
+            $repo->insertTrustedDevice($uid, 't-' . $uid, null, null, self::NOW + 100, MfaMethod::Totp, self::NOW);
         }
 
         $repo->revokeAllForUser('alice');
@@ -261,8 +262,16 @@ final class MfaRepositorySecurityTest extends MfaTestCase
     public function testTrustedDeviceLookupIsBoundToUserTokenAndExpiry(): void
     {
         $repo = $this->repo();
-        $repo->insertTrustedDevice('alice', 'tok-a', 'Chrome', '192.0.2.1', self::NOW + 100, self::NOW);
-        $repo->insertTrustedDevice('bob', 'tok-b', null, null, self::NOW + 100, self::NOW + 1);
+        $repo->insertTrustedDevice(
+            'alice',
+            'tok-a',
+            'Chrome',
+            '192.0.2.1',
+            self::NOW + 100,
+            MfaMethod::Totp,
+            self::NOW,
+        );
+        $repo->insertTrustedDevice('bob', 'tok-b', null, null, self::NOW + 100, MfaMethod::Totp, self::NOW + 1);
 
         $device = $repo->findValidTrustedDevice('alice', 'tok-a', self::NOW + 99);
         $this->assertNotNull($device);
@@ -280,7 +289,7 @@ final class MfaRepositorySecurityTest extends MfaTestCase
     public function testTrustedDeviceDeletionRequiresTheOwningUser(): void
     {
         $repo = $this->repo();
-        $repo->insertTrustedDevice('alice', 'tok-a', null, null, self::NOW + 100, self::NOW);
+        $repo->insertTrustedDevice('alice', 'tok-a', null, null, self::NOW + 100, MfaMethod::Totp, self::NOW);
         $id = $repo->listActiveTrustedDevices('alice', self::NOW)[0]->id;
 
         $this->assertFalse($repo->deleteTrustedDevice($id, 'bob'));
@@ -293,8 +302,8 @@ final class MfaRepositorySecurityTest extends MfaTestCase
     public function testRotationReplacesTheTokenOfThatDeviceOnly(): void
     {
         $repo = $this->repo();
-        $repo->insertTrustedDevice('alice', 'tok-1', null, null, self::NOW + 100, self::NOW);
-        $repo->insertTrustedDevice('alice', 'tok-2', null, null, self::NOW + 100, self::NOW);
+        $repo->insertTrustedDevice('alice', 'tok-1', null, null, self::NOW + 100, MfaMethod::Totp, self::NOW);
+        $repo->insertTrustedDevice('alice', 'tok-2', null, null, self::NOW + 100, MfaMethod::Totp, self::NOW);
         $first = $repo->findValidTrustedDevice('alice', 'tok-1', self::NOW);
         $this->assertNotNull($first);
 

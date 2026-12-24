@@ -7,7 +7,9 @@ namespace SimpleSAML\Test\Module\ucomfa\Controller;
 use OTPHP\TOTP;
 use SimpleSAML\Auth\Simple;
 use SimpleSAML\Module;
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 use SimpleSAML\XHTML\Template;
@@ -114,14 +116,14 @@ final class PortalControllerTest extends MfaTestCase
         $auth->method('getAttributes')->willReturn(['uid' => ['alice']]);
         $auth->expects($this->once())->method('logout');
 
-        $services->reauth($session)->markVerified('alice');
+        $services->reauth($session)->markVerified('alice', MfaMethod::Totp);
         $controller = new PortalController($sspConfig, $services, $session, $auth);
         $resp = $controller->logout(Request::create('/logout', 'POST', [
             'csrf_token' => $services->csrf($session)->token('portal'),
         ]));
 
         $this->assertSame(Response::HTTP_FOUND, $resp->getStatusCode());
-        $this->assertFalse($services->reauth($session)->isRecentlyVerified('alice'));
+        $this->assertFalse($services->reauth($session)->isRecentlyVerified('alice', AllowedMethods::all()));
     }
 
 

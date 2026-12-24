@@ -76,7 +76,7 @@
         </ul>
     {% endif %}
 
-    <p class="ucomfa-muted"><a href="{{ portalUrl }}">{{ 'Manage your Passkeys and verification methods'|trans }}</a></p>
+    <p class="ucomfa-muted"><a href="{{ portalUrl }}">{{ allowsPasskey ? 'Manage your Passkeys and verification methods'|trans : 'Manage your verification methods'|trans }}</a></p>
 </div>
 {% endblock %}
 

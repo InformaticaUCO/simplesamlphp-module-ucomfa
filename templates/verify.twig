@@ -5,12 +5,25 @@
 <link rel="stylesheet" href="{{ asset('css/ucomfa.css', 'ucomfa') }}">
 {% endblock %}
 
+{% macro describe(needsChange, hasError) %}
+    {%- set ids = (needsChange ? ['ucomfa-change-warning'] : [])|merge(hasError ? ['ucomfa-verify-error'] : []) -%}
+    {%- if ids is not empty %}aria-describedby="{{ ids|join(' ') }}"{% endif %}
+    {%- if hasError %} aria-invalid="true"{% endif -%}
+{% endmacro %}
+
 {% block content %}
 <div class="ucomfa-container">
     <h2>{{ pagetitle }}</h2>
 
     {% if errorMessage is not null %}
-        <div class="message-box error">{{ errorMessage|trans }}</div>
+        <div id="ucomfa-verify-error" class="message-box error" role="alert">{{ errorMessage|trans }}</div>
+    {% endif %}
+
+    {% if enrolledCodes is null and allowsPasskey and not allowsTotp %}
+        {# The live region is always there, so that screen readers announce what appears in it #}
+        <div role="alert">
+            <div id="ucomfa-passkey-needed" class="message-box error" hidden>{{ 'Your account needs a Passkey, and this browser does not support them. Continue on another device or browser.'|trans }}</div>
+        </div>
     {% endif %}
 
     {% if enrolledCodes is not null %}
@@ -36,9 +49,19 @@
     {% elseif enrollmentRequired %}
         <div class="ucomfa-card">
             <h3>{{ 'Multi-factor authentication required'|trans }}</h3>
-            <p>{{ 'Your account or the requested service requires multi-factor authentication, but no MFA method is configured yet.'|trans }}</p>
+            {% if isChange %}
+                <p>{{ 'Identity confirmed. Your previous method is no longer accepted, so you need to set up another one.'|trans }}</p>
+            {% else %}
+                <p>{{ 'Your account or the requested service requires multi-factor authentication, but no MFA method is configured yet.'|trans }}</p>
+            {% endif %}
             {% if enrollmentAllowed %}
-                <p>{{ 'Set up a Passkey or an authenticator app now to continue.'|trans }}</p>
+                {% if allowsPasskey and allowsTotp %}
+                    <p>{{ 'Set up a Passkey or an authenticator app now to continue.'|trans }}</p>
+                {% elseif allowsPasskey %}
+                    <p>{{ 'Set up a Passkey now to continue.'|trans }}</p>
+                {% else %}
+                    <p>{{ 'Set up an authenticator app now to continue.'|trans }}</p>
+                {% endif %}
             {% else %}
                 <p>{{ 'Sign in again to set up multi-factor authentication.'|trans }}</p>
                 {% if restartUrl is not null %}
@@ -46,10 +69,11 @@
                 {% endif %}
             {% endif %}
         </div>
-        {% if enrollmentAllowed %}
+        {% if enrollmentAllowed and allowsPasskey %}
             <div class="ucomfa-card">
                 <h3>{{ 'Passkey / Security Key'|trans }}</h3>
-                <div id="ucomfa-register-status" hidden></div>
+                <noscript><p class="message-box warning">{{ 'Passkeys need JavaScript. Enable it in your browser to use them.'|trans }}</p></noscript>
+                <div role="status"><div id="ucomfa-register-status" hidden></div></div>
                 <div class="pure-form ucomfa-actions-inline">
                     <input type="text" id="ucomfa-passkey-label" placeholder="{{ 'Device name (e.g. Work laptop)'|trans }}" maxlength="100">
                     <button type="button"
@@ -63,6 +87,8 @@
                     </button>
                 </div>
             </div>
+        {% endif %}
+        {% if enrollmentAllowed and allowsTotp %}
             <div class="ucomfa-card">
                 <h3>{{ 'Authenticator app (TOTP)'|trans }}</h3>
                 <p>{{ 'Scan this QR code with your authenticator app (FreeOTP, Aegis, Google Authenticator, Microsoft Authenticator, etc.):'|trans }}</p>
@@ -75,6 +101,7 @@
                     <label for="ucomfa-enroll-totp-code">{{ 'Enter the 6-digit code shown in your app to activate'|trans }}</label>
                     <input type="text"
                            id="ucomfa-enroll-totp-code"
+                           {{ _self.describe(false, errorMessage is not null) }}
                            name="code"
                            inputmode="numeric"
                            autocomplete="one-time-code"
@@ -89,6 +116,11 @@
         {% set singleMethod = (hasPasskey and not hasTotp) or (hasTotp and not hasPasskey) %}
         <div class="ucomfa-card">
             <p class="ucomfa-muted">{{ 'Signed in as'|trans }}: <strong>{{ uid }}</strong></p>
+            {% if needsChange %}
+                <div id="ucomfa-change-warning" class="message-box warning">
+                    {{ 'Your verification method is no longer accepted. Use it one last time to confirm your identity, and then set up another one.'|trans }}
+                </div>
+            {% endif %}
 
             {% if not singleMethod %}
                 <div class="ucomfa-tabs" role="tablist">
@@ -113,7 +145,8 @@
             {% if hasPasskey %}
                 <div class="ucomfa-panel" data-ucomfa-panel="passkey" {% if activeTab != 'passkey' %}hidden{% endif %}>
                     <p>{{ 'Use your Passkey, Touch ID, Face ID, Windows Hello, or hardware security key to continue.'|trans }}</p>
-                    <div id="ucomfa-auth-status" hidden></div>
+                    <noscript><p class="message-box warning">{{ 'Passkeys need JavaScript. Enable it in your browser to use them.'|trans }}</p></noscript>
+                    <div role="status"><div id="ucomfa-auth-status" hidden></div></div>
                     {% if trustedDeviceEnabled %}
                         <p>
                             <label>
@@ -149,6 +182,7 @@
                         <label for="ucomfa-totp-code">{{ '6-digit code from your authenticator app'|trans }}</label>
                         <input type="text"
                                id="ucomfa-totp-code"
+                               {{ _self.describe(needsChange, errorMessage is not null and activeTab == 'totp') }}
                                name="code"
                                inputmode="numeric"
                                autocomplete="one-time-code"
@@ -184,6 +218,7 @@
                         <label for="ucomfa-recovery-code">{{ 'Single-use recovery code'|trans }}</label>
                         <input type="text"
                                id="ucomfa-recovery-code"
+                               {{ _self.describe(needsChange, errorMessage is not null and activeTab == 'recovery') }}
                                name="code"
                                placeholder="XXXX-XXXX"
                                autocomplete="off"
@@ -209,7 +244,7 @@
 
         {% if selfRecoveryEnabled %}
             <p class="ucomfa-muted">
-                <a href="{{ selfRecoveryUrl }}">{{ 'Lost your device and recovery codes?'|trans }}</a>
+                <a href="{{ selfRecoveryUrl }}">{{ allowsRecoveryCodes ? 'Lost your device and recovery codes?'|trans : 'Lost your device?'|trans }}</a>
             </p>
         {% endif %}
     {% endif %}

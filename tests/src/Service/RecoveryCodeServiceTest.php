@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Service;
 
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
 
 use function str_replace;
@@ -14,7 +15,7 @@ final class RecoveryCodeServiceTest extends MfaTestCase
     public function testGeneratesTenSingleUseCodesAndPreventsReuse(): void
     {
         $services = $this->createServices();
-        $codes = $services->recoveryCodes->ensureOnFirstMethod('alice');
+        $codes = $services->recoveryCodes->ensureOnFirstMethod('alice', AllowedMethods::all());
 
         $this->assertNotNull($codes);
         $this->assertCount(10, $codes);
@@ -27,7 +28,7 @@ final class RecoveryCodeServiceTest extends MfaTestCase
         $this->assertSame(10, $services->repository->countRecoveryCodes('alice'));
 
         // Calling ensureOnFirstMethod again does not overwrite existing codes
-        $this->assertNull($services->recoveryCodes->ensureOnFirstMethod('alice'));
+        $this->assertNull($services->recoveryCodes->ensureOnFirstMethod('alice', AllowedMethods::all()));
 
         // Normalized case/hyphen tolerance
         $first = strtolower(str_replace('-', '', $codes[0]));

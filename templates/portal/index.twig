@@ -9,8 +9,8 @@
 <div class="ucomfa-container"
      id="ucomfa-portal"
      data-reauth-valid="{{ reauthValid ? '1' : '0' }}"
-     data-has-passkey="{{ hasPasskey ? '1' : '0' }}"
-     data-has-totp="{{ hasTotp ? '1' : '0' }}"
+     data-has-passkey="{{ hasPasskey and allowsPasskey ? '1' : '0' }}"
+     data-has-totp="{{ hasTotp and allowsTotp ? '1' : '0' }}"
      data-reauth-webauthn-options-url="{{ reauthWebAuthnOptionsUrl }}"
      data-reauth-webauthn-verify-url="{{ reauthWebAuthnVerifyUrl }}"
      data-reauth-totp-verify-url="{{ reauthTotpVerifyUrl }}"
@@ -31,19 +31,42 @@
         <div class="message-box {{ flash.type }}">{{ flash.message|trans }}</div>
     {% endif %}
 
-    {% if hasMfa and not reauthValid %}
+    {% if not areMethodsKnown %}
+        <div class="message-box warning">
+            {{ 'To manage your verification methods, sign in again.'|trans }}
+            <a href="{{ reauthUrl }}" class="pure-button">{{ 'Sign in again'|trans }}</a>
+        </div>
+    {% elseif hasMfa and not hasAllowedMethod %}
+        <div class="message-box warning">
+            {{ 'None of your methods is accepted any more. Sign in again to set up another one.'|trans }}
+            <a href="{{ reauthUrl }}" class="pure-button">{{ 'Sign in again'|trans }}</a>
+        </div>
+    {% elseif hasMfa and not reauthValid %}
         <div class="message-box warning ucomfa-reauth-banner">
             {{ 'For your security, adding, replacing or removing MFA methods and regenerating recovery codes requires a recent MFA verification.'|trans }}
             <a href="{{ reauthUrl }}" class="pure-button">{{ 'Re-verify now'|trans }}</a>
         </div>
     {% endif %}
 
+    {% if allowsPasskey and not allowsTotp %}
+        {# The live region is always there, so that screen readers announce what appears in it #}
+        <div role="alert">
+            <div id="ucomfa-passkey-needed" class="message-box error" hidden>{{ 'Your account needs a Passkey, and this browser does not support them. Continue on another device or browser.'|trans }}</div>
+        </div>
+    {% endif %}
+
     <!-- Passkeys -->
+    {% if allowsPasskey or hasPasskey %}
     <div class="ucomfa-card">
         <h3>{{ 'Passkeys & Security Keys'|trans }}</h3>
-        <p class="ucomfa-muted">{{ 'Passkeys work both as a second factor and for passwordless sign-in.'|trans }}</p>
+        {% if allowsPasskey %}
+            <p class="ucomfa-muted">{{ 'Passkeys work both as a second factor and for passwordless sign-in.'|trans }}</p>
+        {% endif %}
 
         {% if passkeys is not empty %}
+            {% if areMethodsKnown and not allowsPasskey %}
+                <p><span class="ucomfa-status-off">{{ 'No longer allowed. You can only remove this method.'|trans }}</span></p>
+            {% endif %}
             <table class="pure-table pure-table-bordered ucomfa-table">
                 <thead>
                     <tr>
@@ -78,6 +101,10 @@
             <p><span class="ucomfa-status-off">{{ 'No Passkeys registered'|trans }}</span></p>
         {% endif %}
 
+        {% if areMethodsKnown and allowsPasskey and not allowsRecoveryCodes and passkeys|length == 1 %}
+            <p>{{ 'Your account cannot use recovery codes: register a second Passkey, on another device, in case you lose this one.'|trans }}</p>
+        {% endif %}
+        {% if allowsPasskey %}
         <div id="ucomfa-register-status" hidden></div>
         <div class="pure-form ucomfa-actions-inline">
             <input type="text" id="ucomfa-passkey-label" placeholder="{{ 'Device name (e.g. Work laptop)'|trans }}" maxlength="100">
@@ -90,41 +117,68 @@
                 {{ 'Add Passkey'|trans }}
             </button>
         </div>
+        {% endif %}
     </div>
+    {% endif %}
 
     <!-- TOTP -->
+    {% if allowsTotp or hasTotp %}
     <div class="ucomfa-card">
         <h3>{{ 'Authenticator App (TOTP)'|trans }}</h3>
         {% if totp is not null %}
-            <p><span class="ucomfa-status-ok">{{ 'Enabled'|trans }}</span> ({{ 'Added'|trans }}: {{ totp.createdAt }})</p>
+            <p>{% if areMethodsKnown and not allowsTotp %}<span class="ucomfa-status-off">{{ 'No longer allowed. You can only remove this method.'|trans }}</span>{% else %}<span class="ucomfa-status-ok">{{ 'Enabled'|trans }}</span>{% endif %} ({{ 'Added'|trans }}: {{ totp.createdAt }})</p>
             <div class="ucomfa-actions-inline">
-                <a href="{{ totpSetupUrl }}"
-                   class="pure-button"
-                   data-open-totp-modal="1"
-                   data-totp-setup-url="{{ totpSetupUrl }}">{{ 'Replace TOTP key'|trans }}</a>
+                {% if allowsTotp %}
+                    <a href="{{ totpSetupUrl }}"
+                       class="pure-button"
+                       data-open-totp-modal="1"
+                       data-totp-setup-url="{{ totpSetupUrl }}">{{ 'Replace TOTP key'|trans }}</a>
+                {% endif %}
                 <form method="post"
                       action="{{ revokeBaseUrl }}/totp"
                       data-requires-reauth="1"
                       data-confirm="{{ 'Disable your authenticator app (TOTP)?'|trans }}">
                     <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
                     <button type="submit" class="pure-button">
-                        {{ 'Disable TOTP'|trans }}
+                        {{ areMethodsKnown and not allowsTotp ? 'Remove'|trans : 'Disable TOTP'|trans }}
                     </button>
                 </form>
             </div>
         {% else %}
             <p><span class="ucomfa-status-off">{{ 'Not configured'|trans }}</span></p>
-            <a href="{{ totpSetupUrl }}"
-               class="pure-button pure-button-primary"
-               data-open-totp-modal="1"
-               data-totp-setup-url="{{ totpSetupUrl }}">{{ 'Set up authenticator app'|trans }}</a>
+            {% if allowsTotp %}
+                <a href="{{ totpSetupUrl }}"
+                   class="pure-button pure-button-primary"
+                   data-open-totp-modal="1"
+                   data-totp-setup-url="{{ totpSetupUrl }}">{{ 'Set up authenticator app'|trans }}</a>
+            {% endif %}
         {% endif %}
     </div>
+    {% endif %}
 
     <!-- Recovery Codes -->
+    {# With Passkeys only, their card says that there are none #}
+    {% if allowsRecoveryCodes or unusedCodesCount > 0 or allowsTotp %}
     <div class="ucomfa-card">
         <h3>{{ 'Recovery Codes'|trans }}</h3>
-        {% if hasMfa %}
+        {% if areMethodsKnown and not allowsRecoveryCodes %}
+            {% if unusedCodesCount > 0 %}
+                <p><span class="ucomfa-status-off">{{ 'No longer allowed. You can only remove this method.'|trans }}</span></p>
+                <form method="post"
+                      action="{{ revokeBaseUrl }}/recovery"
+                      data-requires-reauth="1"
+                      data-confirm="{{ 'Remove your recovery codes?'|trans }}">
+                    <input type="hidden" name="{{ csrfField }}" value="{{ csrfToken }}">
+                    <button type="submit" class="pure-button">
+                        {{ 'Remove'|trans }}
+                    </button>
+                </form>
+            {% else %}
+                <p class="ucomfa-muted">{{ 'Your account cannot use recovery codes.'|trans }}</p>
+            {% endif %}
+        {% elseif not areMethodsKnown %}
+            <p>{{ 'Unused single-use codes available'|trans }}: <strong>{{ unusedCodesCount }}</strong></p>
+        {% elseif hasMfa %}
             <p>{{ 'Unused single-use codes available'|trans }}: <strong id="ucomfa-unused-codes-count">{{ unusedCodesCount }}</strong></p>
             <div id="ucomfa-codes-status" hidden></div>
             <button type="button"
@@ -142,6 +196,7 @@
             <p class="ucomfa-muted">{{ 'Recovery codes are generated when you set up your first Passkey or authenticator app.'|trans }}</p>
         {% endif %}
     </div>
+    {% endif %}
 
     <!-- Trusted Devices -->
     <div class="ucomfa-card">
@@ -159,7 +214,12 @@
                 <tbody>
                     {% for dev in trustedDevices %}
                         <tr>
-                            <td>{{ dev.deviceLabel ?? 'Unknown browser'|trans }}</td>
+                            <td>
+                                {{ dev.deviceLabel ?? 'Unknown browser'|trans }}
+                                {% if areMethodsKnown and (dev.method not in allowedMethods or not hasAllowedMethod) %}
+                                    <br><span class="ucomfa-status-off">{{ 'No longer accepted'|trans }}</span>
+                                {% endif %}
+                            </td>
                             <td><code>{{ dev.ipAddress ?? '-' }}</code></td>
                             <td>{{ dev.expiresAt }}</td>
                             <td>
@@ -221,16 +281,20 @@
         <div class="ucomfa-dialog-head">
             <h3 id="ucomfa-reauth-title">{{ 'Confirm your identity'|trans }}</h3>
         </div>
-        <p>{{ 'Verify your current MFA to authorize this change.'|trans }}</p>
+        {% if hasAllowedMethod %}
+            <p>{{ 'Verify your current MFA to authorize this change.'|trans }}</p>
+        {% else %}
+            <p>{{ 'To make this change, sign in again first.'|trans }}</p>
+        {% endif %}
         <div id="ucomfa-reauth-status" hidden></div>
-        {% if hasPasskey %}
+        {% if hasPasskey and allowsPasskey %}
             <p>
                 <button type="button" id="ucomfa-reauth-passkey" class="pure-button pure-button-primary">
                     {{ 'Verify with Passkey'|trans }}
                 </button>
             </p>
         {% endif %}
-        {% if hasTotp %}
+        {% if hasTotp and allowsTotp %}
             <form id="ucomfa-reauth-totp-form" class="pure-form pure-form-stacked">
                 <label for="ucomfa-reauth-totp-code">{{ '6-digit code from your authenticator app'|trans }}</label>
                 <input type="text"
@@ -245,7 +309,7 @@
             </form>
         {% endif %}
         <div class="ucomfa-dialog-actions">
-            <a href="{{ reauthUrl }}" class="ucomfa-link-btn">{{ 'Use full login instead'|trans }}</a>
+            <a href="{{ reauthUrl }}" class="ucomfa-link-btn">{{ hasAllowedMethod ? 'Use full login instead'|trans : 'Sign in again'|trans }}</a>
             <button type="button" class="pure-button" data-dialog-cancel="1">{{ 'Cancel'|trans }}</button>
         </div>
     </dialog>

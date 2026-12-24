@@ -11,6 +11,7 @@ use SimpleSAML\Database;
 use SimpleSAML\Module;
 use SimpleSAML\Module\ucomfa\Controller\PortalController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -93,7 +94,7 @@ final class SecretResponsesTest extends MfaTestCase
         $this->assertNoStore($this->portal->recoveryCodes(new Request()));
 
         $this->services->repository->saveTotp('alice', 'enc');
-        $this->services->reauth($this->session)->markVerified('alice');
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp);
         $regenerated = $this->portal->recoveryCodes($this->totpPost([]));
         $this->assertIsArray($this->json($regenerated)['codes'] ?? null);
         $this->assertNoStore($regenerated);

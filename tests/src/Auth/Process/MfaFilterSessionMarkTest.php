@@ -10,6 +10,7 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -130,7 +131,7 @@ final class MfaFilterSessionMarkTest extends MfaTestCase
 
     public function testTrustedDeviceWritesNoMark(): void
     {
-        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request());
+        $cookie = $this->services->trustedDevices->issueDeviceCookie('alice', new Request(), MfaMethod::Totp);
         $this->assertNotNull($cookie);
         $withCookie = new Request(cookies: [$cookie->getName() => (string) $cookie->getValue()]);
 

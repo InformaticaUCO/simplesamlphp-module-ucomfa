@@ -34,6 +34,28 @@ final class LoginRefusal
 
 
     /**
+     * @param array<mixed> $state
+     */
+    public static function onNoMethodLeft(string $uid, array $state, MfaConfig $config): SamlError
+    {
+        Logger::error('ucomfa: login refused, no method is left for "' . $uid . '": check methods.restrict');
+
+        return self::error($state, $config, 'No second factor is allowed for this user');
+    }
+
+
+    /**
+     * @param array<mixed> $state
+     */
+    public static function onMethodNotAllowed(string $uid, array $state, MfaConfig $config): SamlError
+    {
+        Logger::warning('ucomfa: login refused, "' . $uid . '" signed in with a Passkey, which is not allowed');
+
+        return self::error($state, $config, 'The second factor used is not allowed for this user');
+    }
+
+
+    /**
      * Logs $e and returns the error for the SP, which does not tell the cause; null if $e is not a database failure.
      *
      * @param array<mixed> $state

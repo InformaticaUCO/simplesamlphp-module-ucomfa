@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Module\ucomfa\Service;
 
+use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Repository\MfaRepository;
 use SimpleSAML\Session;
 
@@ -28,18 +30,22 @@ final class ReauthService
     }
 
 
-    public function markVerified(string $uid, ?int $now = null): void
+    public function markVerified(string $uid, MfaMethod $verified, ?int $now = null): void
     {
         $this->session->setData(
             self::DATA_TYPE,
             $uid,
-            ['verifiedAt' => $now ?? time(), 'methods' => $this->repository->methodIds($uid)],
+            [
+                'method' => $verified->value,
+                'verifiedAt' => $now ?? time(),
+                'methods' => $this->repository->methodIds($uid),
+            ],
             Session::DATA_TIMEOUT_SESSION_END,
         );
     }
 
 
-    public function isRecentlyVerified(string $uid, ?int $now = null): bool
+    public function isRecentlyVerified(string $uid, AllowedMethods $allowed, ?int $now = null): bool
     {
         $mark = $this->session->getData(self::DATA_TYPE, $uid);
         if (!is_array($mark) || !is_int($mark['verifiedAt'] ?? null)) {
@@ -50,6 +56,7 @@ final class ReauthService
 
         return $elapsed >= 0
             && $elapsed <= $this->config->reauthWindowSec
+            && $allowed->allowsValue($mark['method'] ?? null)
             && $this->repository->stillHasMethods($uid, $mark['methods'] ?? null);
     }
 

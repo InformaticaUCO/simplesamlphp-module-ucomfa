@@ -579,3 +579,63 @@ msgstr "No se ha podido completar la operación. Inténtalo de nuevo."
 
 msgid "Your account or the requested service requires multi-factor authentication, but no MFA method is configured yet."
 msgstr "Tu cuenta o el servicio solicitado requiere autenticación multifactor, pero aún no tienes ningún método MFA configurado."
+
+msgid "Identity confirmed. Your previous method is no longer accepted, so you need to set up another one."
+msgstr "Identidad confirmada. Tu método anterior ya no se admite, así que tienes que configurar otro."
+
+msgid "None of your methods is accepted any more. Sign in again to set up another one."
+msgstr "Ya no se admite ninguno de tus métodos. Vuelve a iniciar sesión para configurar otro."
+
+msgid "No longer allowed. You can only remove this method."
+msgstr "Ya no se admite. Solo se puede eliminar."
+
+msgid "Recovery codes removed."
+msgstr "Códigos de recuperación eliminados."
+
+msgid "Recovery codes were removed"
+msgstr "Se han eliminado los códigos de recuperación"
+
+msgid "Remove your recovery codes?"
+msgstr "¿Eliminar tus códigos de recuperación?"
+
+msgid "Set up a Passkey now to continue."
+msgstr "Configura ahora una Passkey para continuar."
+
+msgid "Set up an authenticator app now to continue."
+msgstr "Configura ahora una aplicación autenticadora para continuar."
+
+msgid "This method is not allowed for your account."
+msgstr "Tu cuenta no puede usar este método."
+
+msgid "To make this change, sign in again first."
+msgstr "Para hacer este cambio, vuelve antes a iniciar sesión."
+
+msgid "To manage your verification methods, sign in again."
+msgstr "Para gestionar tus métodos de verificación, vuelve a iniciar sesión."
+
+msgid "Your account cannot sign in with a Passkey. Use another sign-in method."
+msgstr "Tu cuenta no puede iniciar sesión con una Passkey. Usa otro método."
+
+msgid "Your account cannot use recovery codes."
+msgstr "Tu cuenta no puede usar códigos de recuperación."
+
+msgid "Your account cannot use recovery codes: register a second Passkey, on another device, in case you lose this one."
+msgstr "Tu cuenta no puede usar códigos de recuperación: registra una segunda Passkey en otro dispositivo por si pierdes esta."
+
+msgid "Your account needs a Passkey, and this browser does not support them. Continue on another device or browser."
+msgstr "Tu cuenta necesita una Passkey y este navegador no las admite. Continúa en otro dispositivo o navegador."
+
+msgid "Your verification method is no longer accepted. Use it one last time to confirm your identity, and then set up another one."
+msgstr "Tu método de verificación ya no se admite. Úsalo por última vez para confirmar tu identidad y después configura otro."
+
+msgid "Lost your device?"
+msgstr "¿Has perdido tu dispositivo?"
+
+msgid "Manage your verification methods"
+msgstr "Gestiona tus métodos de verificación"
+
+msgid "No longer accepted"
+msgstr "Ya no se admite"
+
+msgid "Passkeys need JavaScript. Enable it in your browser to use them."
+msgstr "Las Passkeys necesitan JavaScript. Actívalo en tu navegador para usarlas."

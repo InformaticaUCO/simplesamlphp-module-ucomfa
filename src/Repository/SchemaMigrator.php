@@ -20,7 +20,7 @@ use function usleep;
  */
 final class SchemaMigrator
 {
-    public const int VERSION = 1;
+    public const int VERSION = 2;
 
     private const int WAIT_TENTHS = 30;
 
@@ -58,7 +58,7 @@ final class SchemaMigrator
     public function migrate(Database $db): int
     {
         $from = self::currentVersion($db);
-        $steps = [1 => $this->version1(...)];
+        $steps = [1 => $this->version1(...), 2 => self::version2(...)];
         try {
             foreach ($steps as $version => $step) {
                 if ($from < $version) {
@@ -120,10 +120,29 @@ final class SchemaMigrator
     }
 
 
-    private static function tableExists(Database $db, string $table): bool
+    /** Which method was verified when the device was trusted; null in the devices from before. */
+    private static function version2(Database $db): void
+    {
+        $table = $db->applyPrefix('mfa_trusted_devices');
+        if (self::tableExists($db, $table, 'method')) {
+            return;
+        }
+        try {
+            $db->write("ALTER TABLE {$table} ADD COLUMN method VARCHAR(20) NULL");
+        } catch (Exception $e) {
+            // Another request may have added it since
+            if (!self::tableExists($db, $table, 'method')) {
+                throw $e;
+            }
+        }
+    }
+
+
+    /** @phpstan-impure */
+    private static function tableExists(Database $db, string $table, string $withColumn = '1'): bool
     {
         try {
-            $db->readPrimary("SELECT 1 FROM {$table} WHERE 1 = 0");
+            $db->readPrimary("SELECT {$withColumn} FROM {$table} WHERE 1 = 0");
         } catch (Exception) {
             return false;
         }
@@ -135,8 +154,16 @@ final class SchemaMigrator
     private static function recordVersion(Database $db, int $version): void
     {
         $table = $db->applyPrefix('mfa_schema_version');
-        $db->write("DELETE FROM {$table}");
-        $db->write("INSERT INTO {$table} (version) VALUES (:version)", ['version' => [$version, PDO::PARAM_INT]]);
+        $params = ['version' => [$version, PDO::PARAM_INT]];
+        try {
+            $db->write("INSERT INTO {$table} (version) VALUES (:version)", $params);
+        } catch (Exception $e) {
+            if (preg_match(self::ALREADY_EXISTS, $e->getMessage()) !== 1) {
+                throw $e;
+            }
+        }
+        // Afterwards and only the lower ones: a slower request must not take the version back
+        $db->write("DELETE FROM {$table} WHERE version < :version", $params);
     }
 
 

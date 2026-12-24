@@ -16,6 +16,7 @@ use SimpleSAML\Module\ucomfa\Controller\SelfRecoveryController;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -88,7 +89,7 @@ final class CsrfScopeTest extends MfaTestCase
         $this->session = Session::getSessionFromRequest();
         $this->loginSession($this->session);
         $this->services->repository->saveTotp('alice', $this->services->totp->encryptSecret('JBSWY3DPEHPK3PXP'));
-        $this->services->reauth($this->session)->markVerified('alice');
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp);
     }
 
 

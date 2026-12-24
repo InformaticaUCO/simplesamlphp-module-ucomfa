@@ -13,6 +13,7 @@ use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Controller\VerifyController;
 use SimpleSAML\Module\ucomfa\Controller\WebAuthnApiController;
 use SimpleSAML\Module\ucomfa\MfaConfig;
+use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
 use SimpleSAML\Session;
 use SimpleSAML\Test\Module\ucomfa\MfaTestCase;
@@ -98,7 +99,7 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
             'Source' => ['auth' => self::IDP_AUTH],
         ];
         $marks = $this->services->sessionMark($this->session);
-        $marks->record($state, 'alice', 1700000000);
+        $marks->record($state, 'alice', MfaMethod::Totp, 1700000000);
         $this->assertFalse($marks->isSatisfiedBy($state, 'alice', 1700000000));
 
         $this->loginSession($this->session, self::IDP_AUTH, 1700000002);
@@ -182,7 +183,7 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
     public function testTheFirstPasskeyReplacesLeftoverRecoveryCodesAndTrustedDevices(): void
     {
         $old = $this->services->recoveryCodes->generateForUser('alice');
-        $this->services->repository->insertTrustedDevice('alice', 'da1', null, null, 4102444800);
+        $this->services->repository->insertTrustedDevice('alice', 'da1', null, null, 4102444800, MfaMethod::Totp);
 
         $data = $this->json($this->registerPasskey());
 
@@ -198,8 +199,8 @@ final class WebAuthnApiControllerSessionMarkTest extends MfaTestCase
     {
         $this->services->repository->saveTotp('alice', 'enc');
         $codes = $this->services->recoveryCodes->generateForUser('alice');
-        $this->services->repository->insertTrustedDevice('alice', 'da1', null, null, 4102444800);
-        $this->services->reauth($this->session)->markVerified('alice');
+        $this->services->repository->insertTrustedDevice('alice', 'da1', null, null, 4102444800, MfaMethod::Totp);
+        $this->services->reauth($this->session)->markVerified('alice', MfaMethod::Totp);
 
         $data = $this->json($this->registerPasskey());
 

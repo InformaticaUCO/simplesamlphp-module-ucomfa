@@ -105,6 +105,7 @@ final readonly class MfaConfig
         public string $cronTag = 'daily',
         public int $auditRetentionDays = 365,
         public string $passwordChangedAttribute = '',
+        public MethodPolicy $methods = new MethodPolicy(),
     ) {
         if (!in_array($this->enforcementMode, [self::MODE_OPT_IN, self::MODE_REQUIRED], true)) {
             throw new InvalidArgumentException('Invalid enforcement mode: ' . $this->enforcementMode);
@@ -197,6 +198,7 @@ final readonly class MfaConfig
                 ? self::intValue($raw['audit_retention_days'], 0)
                 : 365,
             passwordChangedAttribute: trim($cfg->getOptionalString('password_changed_attribute', '')),
+            methods: MethodPolicy::fromSetting(array_key_exists('methods', $raw) ? $raw['methods'] : []),
         );
     }
 
@@ -230,7 +232,19 @@ final readonly class MfaConfig
      */
     public function matchesRequiredAttributes(array $attributes): bool
     {
-        foreach ($this->requiredAttributes as $attrName => $expectedValues) {
+        return self::matchesAnyAttribute($this->requiredAttributes, $attributes);
+    }
+
+
+    /**
+     * Whether $attributes has any of the values of $rules; a rule without values accepts any.
+     *
+     * @param array<string, list<string>> $rules
+     * @param array<mixed> $attributes
+     */
+    public static function matchesAnyAttribute(array $rules, array $attributes): bool
+    {
+        foreach ($rules as $attrName => $expectedValues) {
             $userValues = self::extractStringValues($attributes[$attrName] ?? null);
             if ($userValues === []) {
                 continue;
@@ -241,6 +255,17 @@ final readonly class MfaConfig
         }
 
         return false;
+    }
+
+
+    /**
+     * The only place that decides which methods are valid in a login.
+     *
+     * @param array<mixed> $state The state of the login, with the attributes of the user.
+     */
+    public function methodsForLogin(array $state): AllowedMethods
+    {
+        return $this->methods->forAttributes(is_array($state['Attributes'] ?? null) ? $state['Attributes'] : []);
     }
 
 
@@ -348,22 +373,16 @@ final readonly class MfaConfig
 
 
     /**
+     * The values that are not empty, with the integers as strings.
+     *
      * @return list<string>
      */
     public static function extractStringValues(mixed $raw): array
     {
-        if (is_string($raw)) {
-            $trimmed = trim($raw);
-            return $trimmed !== '' ? [$trimmed] : [];
-        }
-        if (!is_array($raw)) {
-            return [];
-        }
-
         $out = [];
-        foreach ($raw as $item) {
-            if (is_string($item)) {
-                $trimmed = trim($item);
+        foreach (is_array($raw) ? $raw : [$raw] as $item) {
+            if (is_string($item) || is_int($item)) {
+                $trimmed = trim((string) $item);
                 if ($trimmed !== '') {
                     $out[] = $trimmed;
                 }
