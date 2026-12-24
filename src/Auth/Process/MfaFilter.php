@@ -17,7 +17,6 @@ use SimpleSAML\Logger;
 use SimpleSAML\Module;
 use SimpleSAML\Module\core\Auth\Source\AbstractSourceSelector;
 use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
-use SimpleSAML\Module\saml\Error\NoAuthnContext;
 use SimpleSAML\Module\saml\Error\NoPassive;
 use SimpleSAML\Module\ucomfa\Auth\LoginRefusal;
 use SimpleSAML\Module\ucomfa\Auth\Source\Login;
@@ -91,14 +90,6 @@ class MfaFilter extends ProcessingFilter
     public function process(array &$state): void
     {
         $config = $this->servicesOverride->config ?? MfaConfig::fromConfiguration();
-        if ($config->honorRefedsMfa && self::isOnlyRefedsPhrRequested($state)) {
-            // Not a plain throw: after a fresh login SSP would show it to the user instead of answering the SP
-            State::throwException(
-                $state,
-                new NoAuthnContext(Constants::STATUS_RESPONDER, 'Phishing-resistant MFA is not supported'),
-            );
-        }
-
         $services = $this->servicesOverride
             ?? self::usingDatabase($state, $config, static fn (): MfaServiceFactory => new MfaServiceFactory($config));
         $session = $this->sessionOverride ?? Session::getSessionFromRequest();
@@ -117,6 +108,13 @@ class MfaFilter extends ProcessingFilter
                     State::throwException($state, LoginRefusal::onMethodNotAllowed($uid, $state, $config));
                 }
                 self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid, MfaMethod::Passkey));
+                $state['saml:AuthnContextClassRef'] = $config->contextToAssert($state);
+            }
+            if (
+                $config->isPhrRequired($state)
+                && ($state['saml:AuthnContextClassRef'] ?? null) !== MfaConfig::REFEDS_PHR_CONTEXT
+            ) {
+                State::throwException($state, LoginRefusal::phishingResistantMfaNotReached($state, $config));
             }
             return;
         }
@@ -132,14 +130,23 @@ class MfaFilter extends ProcessingFilter
             if ($uid !== null) {
                 $method = self::isPasskeySource($skippedSource) ? MfaMethod::Passkey : null;
                 // Behind MultiAuth, the state of the next SP no longer tells which source completed the login
-                self::usingDatabase($state, $config, static fn () => $marks->record($state, $uid, $method));
+                self::usingDatabase($state, $config, static function () use ($marks, $state, $uid, $method): void {
+                    // The mark may be of a Passkey, which is worth more
+                    if (!$marks->isSatisfiedBy($state, $uid)) {
+                        $marks->record($state, $uid, $method);
+                    }
+                });
             }
-            $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
+            $state['saml:AuthnContextClassRef'] = $config->contextToAssert($state);
             $state[self::STATE_COMPLETED] = true;
             return;
         }
 
         if ($uid === null) {
+            if ($config->isPhrRequired($state)) {
+                Logger::error('ucomfa: login refused, no "' . $config->uidAttribute . '" to look for a Passkey');
+                State::throwException($state, LoginRefusal::phishingResistantMfaNotReached($state, $config));
+            }
             throw new Error\Exception('ucomfa: missing uid attribute "' . $config->uidAttribute . '" in state');
         }
 
@@ -178,12 +185,12 @@ class MfaFilter extends ProcessingFilter
         }
 
         if (self::usingDatabase($state, $config, static fn (): bool => $marks->isSatisfiedBy($state, $uid))) {
-            $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
+            $state['saml:AuthnContextClassRef'] = $config->contextToAssert($state);
             $state[self::STATE_COMPLETED] = true;
             return;
         }
 
-        if (empty($state['ForceAuthn']) && $hasEnrolled && !self::isRefedsMfaRequested($state, $config)) {
+        if (empty($state['ForceAuthn']) && $hasEnrolled && $config->requestedContext($state) === null) {
             $rotatedCookie = self::usingDatabase(
                 $state,
                 $config,
@@ -241,14 +248,16 @@ class MfaFilter extends ProcessingFilter
 
 
     /**
-     * The source in skip_auth_sources that completed the login, unless it is of Passkeys and they are not allowed.
+     * The source in skip_auth_sources that completed the login, unless it is of Passkeys and they are not allowed, or
+     * it is not and the SP requires phishing-resistant MFA.
      *
      * @param array<mixed> $state
      */
     private static function skippedSource(array $state, MfaConfig $config, Session $session): ?string
     {
-        $isAllowed = static fn (string $sourceId): bool => !self::isPasskeySource($sourceId)
-            || $config->methodsForLogin($state)->allows(MfaMethod::Passkey);
+        $isAllowed = static fn (string $sourceId): bool => self::isPasskeySource($sourceId)
+            ? $config->methodsForLogin($state)->allows(MfaMethod::Passkey)
+            : !$config->isPhrRequired($state);
         $candidates = [];
 
         if (is_array($state['Source'] ?? null) && is_string($state['Source']['auth'] ?? null)) {
@@ -344,38 +353,7 @@ class MfaFilter extends ProcessingFilter
         }
 
         return $config->matchesRequiredAttributes($attributes)
-            || self::isRefedsMfaRequested($state, $config);
-    }
-
-
-    /**
-     * @param array<mixed> $state
-     */
-    public static function isRefedsMfaRequested(array $state, MfaConfig $config): bool
-    {
-        return $config->honorRefedsMfa && self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT);
-    }
-
-
-    /**
-     * @param array<mixed> $state
-     */
-    private static function isOnlyRefedsPhrRequested(array $state): bool
-    {
-        return self::isContextRequested($state, MfaConfig::REFEDS_PHR_CONTEXT)
-            && !self::isContextRequested($state, MfaConfig::REFEDS_MFA_CONTEXT);
-    }
-
-
-    /**
-     * @param array<mixed> $state
-     */
-    private static function isContextRequested(array $state, string $context): bool
-    {
-        $requested = $state['saml:RequestedAuthnContext'] ?? null;
-        $refs = is_array($requested) ? ($requested['AuthnContextClassRef'] ?? null) : null;
-
-        return is_array($refs) && in_array($context, $refs, true);
+            || $config->requestedContext($state) !== null;
     }
 
 

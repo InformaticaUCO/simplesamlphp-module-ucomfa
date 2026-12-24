@@ -104,6 +104,12 @@ final class VerifyMethodsTest extends MethodsTestCase
 
         $this->assertSame(200, $this->registerPasskeyInLogin($stateId)->getStatusCode());
         // No recovery codes to show
+        $this->assertStringContainsString(
+            'Passkey added. Use it now to continue to the service.',
+            $this->assertPage($this->openVerify($stateId))->getContents(),
+        );
+        $this->assertNothingCompletedYet();
+        $this->assertSame(200, $this->verifyWithPasskey($stateId)->getStatusCode());
         $this->assertSame('RESUMED', $this->openVerify($stateId)->getContent());
         $this->assertSame(0, $this->services->repository->countRecoveryCodes('alice'));
         $this->assertSame([], $this->audited('mfa_method_changed'));
@@ -158,6 +164,9 @@ final class VerifyMethodsTest extends MethodsTestCase
         );
 
         $this->assertSame(200, $this->registerPasskeyInLogin($stateId)->getStatusCode());
+        $this->assertPage($this->openVerify($stateId));
+        $this->assertNothingCompletedYet();
+        $this->assertSame(200, $this->verifyWithPasskey($stateId)->getStatusCode());
         $this->assertSame('RESUMED', $this->openVerify($stateId)->getContent());
         $this->assertSame(MfaConfig::REFEDS_MFA_CONTEXT, $this->assertedContext());
         $this->assertSame(['totp -> passkey'], $this->audited('mfa_method_changed'));

@@ -13,7 +13,6 @@ use SimpleSAML\Module\ucomfa\AllowedMethods;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Login;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
-use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Module\ucomfa\MfaMethod;
 use SimpleSAML\Module\ucomfa\Model\WebAuthnCredential;
 use SimpleSAML\Module\ucomfa\Service\MfaServiceFactory;
@@ -125,7 +124,7 @@ final class WebAuthnApiController
         $this->services->notifier->notify($mail, $uid, 'passkey_added', $label);
 
         if ($registrant['state'] !== null) {
-            $stateId = $this->services->loginEnrollment($this->session)->complete(
+            $stateId = $this->services->loginEnrollment($this->session)->resume(
                 $registrant['state'],
                 $uid,
                 MfaMethod::Passkey,
@@ -180,7 +179,7 @@ final class WebAuthnApiController
         $enrollment = $this->services->loginEnrollment($this->session);
         $allowed = $this->services->config->methodsForLogin($state);
         $needsChange = $enrollment->needsChange($uid, $allowed);
-        if (!$enrollment->acceptedMethods($allowed, $needsChange)->allows(MfaMethod::Passkey)) {
+        if (!$enrollment->acceptedMethods($state, $needsChange)->allows(MfaMethod::Passkey)) {
             return self::refusedMethod();
         }
 
@@ -222,7 +221,7 @@ final class WebAuthnApiController
         $enrollment = $this->services->loginEnrollment($this->session);
         $allowed = $this->services->config->methodsForLogin($state);
         $needsChange = $enrollment->needsChange($uid, $allowed);
-        if (!$enrollment->acceptedMethods($allowed, $needsChange)->allows(MfaMethod::Passkey)) {
+        if (!$enrollment->acceptedMethods($state, $needsChange)->allows(MfaMethod::Passkey)) {
             return self::refusedMethod();
         }
 
@@ -245,7 +244,7 @@ final class WebAuthnApiController
         }
 
         $this->services->reauth($this->session)->markVerified($uid, MfaMethod::Passkey);
-        $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
+        $state['saml:AuthnContextClassRef'] = $this->services->config->contextToAssert($state);
         $state[MfaFilter::STATE_COMPLETED] = true;
         $cookie = empty($payload['rememberDevice'])
             ? null

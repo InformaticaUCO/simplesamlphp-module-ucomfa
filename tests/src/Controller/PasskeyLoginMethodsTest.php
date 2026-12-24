@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucomfa\Controller;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use SimpleSAML\Auth\Source;
 use SimpleSAML\Error\ConfigurationError;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
 use SimpleSAML\Module\ucomfa\Controller\PasskeyLoginController;
+use SimpleSAML\Module\ucomfa\MfaConfig;
 use SimpleSAML\Test\Module\ucomfa\LoginTestCase;
 use SimpleSAML\Test\Module\ucomfa\Support\Redirected;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -92,6 +94,23 @@ final class PasskeyLoginMethodsTest extends LoginTestCase
         ]]]);
 
         $this->assertSame(['alice'], ((array) $this->logInWithPasskey($this->start())['Attributes'])['uid'] ?? null);
+    }
+
+
+    /**
+     * @param list<string> $requested
+     */
+    #[TestWith([[MfaConfig::REFEDS_PHR_CONTEXT], MfaConfig::REFEDS_PHR_CONTEXT])]
+    #[TestWith([[MfaConfig::REFEDS_MFA_CONTEXT], MfaConfig::REFEDS_MFA_CONTEXT])]
+    #[TestWith([[MfaConfig::REFEDS_PHR_CONTEXT, MfaConfig::REFEDS_MFA_CONTEXT], MfaConfig::REFEDS_MFA_CONTEXT])]
+    #[TestWith([[], MfaConfig::REFEDS_MFA_CONTEXT])]
+    public function testThePasskeyIsAssertedWithTheContextRequested(array $requested, string $asserted): void
+    {
+        $request = ['saml:RequestedAuthnContext' => ['AuthnContextClassRef' => $requested]];
+
+        $state = $this->logInWithPasskey($this->start(params: $request));
+
+        $this->assertSame($asserted, $state['saml:AuthnContextClassRef'] ?? null);
     }
 
 

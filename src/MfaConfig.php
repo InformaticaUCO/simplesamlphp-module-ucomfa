@@ -261,11 +261,67 @@ final readonly class MfaConfig
     /**
      * The only place that decides which methods are valid in a login.
      *
-     * @param array<mixed> $state The state of the login, with the attributes of the user.
+     * @param array<mixed> $state The state of the login, with the attributes of the user and the request of the SP.
      */
     public function methodsForLogin(array $state): AllowedMethods
     {
+        $methods = $this->methodsForUser($state);
+
+        return $this->isPhrRequired($state) ? $methods->restrictedTo([MfaMethod::Passkey->value]) : $methods;
+    }
+
+
+    /**
+     * The methods of the user whatever the SP requests, for what outlives the login.
+     *
+     * @param array<mixed> $state The state of the login, with the attributes of the user.
+     */
+    public function methodsForUser(array $state): AllowedMethods
+    {
         return $this->methods->forAttributes(is_array($state['Attributes'] ?? null) ? $state['Attributes'] : []);
+    }
+
+
+    /**
+     * The identifier of the REFEDS MFA Profile that the login has to reach, or null if the SP requests none.
+     * General MFA is enough if the SP lists both.
+     *
+     * @param array<mixed> $state
+     */
+    public function requestedContext(array $state): ?string
+    {
+        $requested = $state['saml:RequestedAuthnContext'] ?? null;
+        $refs = is_array($requested) ? ($requested['AuthnContextClassRef'] ?? null) : null;
+        if (!$this->honorRefedsMfa || !is_array($refs)) {
+            return null;
+        }
+        foreach ([self::REFEDS_MFA_CONTEXT, self::REFEDS_PHR_CONTEXT] as $context) {
+            if (in_array($context, $refs, true)) {
+                return $context;
+            }
+        }
+
+        return null;
+    }
+
+
+    /**
+     * @param array<mixed> $state
+     */
+    public function isPhrRequired(array $state): bool
+    {
+        return $this->requestedContext($state) === self::REFEDS_PHR_CONTEXT;
+    }
+
+
+    /**
+     * What to assert once the login in $state is verified with one of methodsForLogin().
+     *
+     * @param array<mixed> $state
+     */
+    public function contextToAssert(array $state): string
+    {
+        return $this->requestedContext($state) ?? self::REFEDS_MFA_CONTEXT;
     }
 
 

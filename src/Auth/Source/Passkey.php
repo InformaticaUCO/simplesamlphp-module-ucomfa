@@ -189,7 +189,7 @@ class Passkey extends Source
         $svc = $services ?? new MfaServiceFactory();
 
         $state['Attributes'] = $attributes;
-        $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
+        $state['saml:AuthnContextClassRef'] = $svc->config->contextToAssert($state);
         $state[MfaFilter::STATE_COMPLETED] = true;
         $state[MfaFilter::STATE_PASSKEY_UID] = $uid;
 

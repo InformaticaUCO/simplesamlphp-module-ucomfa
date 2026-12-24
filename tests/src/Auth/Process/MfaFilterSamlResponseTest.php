@@ -33,8 +33,10 @@ final class MfaFilterSamlResponseTest extends SamlResponseTestCase
      * @param \Closure(array<string, mixed>): void $enter
      */
     #[DataProvider('entryPoints')]
-    public function testPhishingResistantRequestIsAnsweredWithNoAuthnContext(Closure $enter): void
+    public function testAUserWhoMayNotUsePasskeysGetsNoAuthnContextForPhishingResistantMfa(Closure $enter): void
     {
+        $this->configureModule(['methods' => ['allowed' => ['totp']]]);
+
         $xpath = $this->response($enter, [MfaConfig::REFEDS_PHR_CONTEXT]);
 
         $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $xpath);
@@ -132,7 +134,7 @@ final class MfaFilterSamlResponseTest extends SamlResponseTestCase
      * @param \Closure(array<string, mixed>): void $enter
      */
     #[DataProvider('entryPoints')]
-    public function testAPhishingResistantRequestNeedsNoDatabase(Closure $enter): void
+    public function testWithoutTheDatabaseAPhishingResistantRequestIsAnsweredWithNoAuthnContext(Closure $enter): void
     {
         $this->takeDatabaseDown();
 
@@ -140,7 +142,7 @@ final class MfaFilterSamlResponseTest extends SamlResponseTestCase
 
         $this->assertError(Constants::STATUS_NO_AUTHN_CONTEXT, $response);
         $this->assertSame(
-            'Phishing-resistant MFA is not supported',
+            'The second factor cannot be checked now',
             $response->evaluate('string(//samlp:StatusMessage)'),
         );
     }

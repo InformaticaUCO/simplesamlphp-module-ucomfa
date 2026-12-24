@@ -36,7 +36,7 @@ final class PortalMethodsService
         $this->session->setData(
             self::DATA_TYPE,
             $uid,
-            $this->config->methodsForLogin($state)->values(),
+            $this->config->methodsForUser($state)->values(),
             Session::DATA_TIMEOUT_SESSION_END,
         );
         $authority = is_array($state['Source'] ?? null) ? ($state['Source']['auth'] ?? null) : null;

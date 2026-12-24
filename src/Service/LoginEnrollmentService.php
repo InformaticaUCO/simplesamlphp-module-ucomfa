@@ -26,6 +26,9 @@ final class LoginEnrollmentService
     /** The method that is no longer allowed, once verified, with the ids of the ones the user had. */
     private const string STATE_CHANGING_FROM = 'ucomfa:changing_from';
 
+    /** A Passkey was enrolled, and the login still needs it to be used. */
+    public const string STATE_MUST_USE_PASSKEY = 'ucomfa:must_use_passkey';
+
 
     public function __construct(
         private readonly MfaConfig $config,
@@ -51,11 +54,14 @@ final class LoginEnrollmentService
     /**
      * The methods that may be verified in the login: until there is an allowed Passkey or TOTP, also the old ones.
      *
+     * @param array<mixed> $state
      * @param bool $needsChange The answer of needsChange(), which may differ if it is asked again.
      */
-    public static function acceptedMethods(AllowedMethods $allowed, bool $needsChange): AllowedMethods
+    public function acceptedMethods(array $state, bool $needsChange): AllowedMethods
     {
-        return $needsChange ? $allowed->with(MfaMethod::Passkey, MfaMethod::Totp) : $allowed;
+        return $needsChange
+            ? $this->config->methodsForUser($state)->with(MfaMethod::Passkey, MfaMethod::Totp)
+            : $this->config->methodsForLogin($state);
     }
 
 
@@ -69,6 +75,8 @@ final class LoginEnrollmentService
         $state[self::STATE_CHANGING_FROM] = [
             'method' => $verified->value,
             'methods' => $this->repository->methodIds($uid),
+            // If only the SP requires another method, the user goes on using this one
+            'isReplaced' => $this->needsChange($uid, $this->config->methodsForUser($state)),
         ];
 
         return State::saveState($state, MfaFilter::STAGE_VERIFY);
@@ -102,26 +110,36 @@ final class LoginEnrollmentService
 
 
     /**
-     * Completes the pending login after $uid enrolled a method and returns the id of the saved state.
+     * Goes on with the pending login after $uid enrolled a method and returns the id of the saved state. A TOTP
+     * completes it, since its code was verified; a Passkey was only registered, and still has to be used.
      *
      * @param array<mixed> $state
      */
-    public function complete(array $state, string $uid, MfaMethod $enrolled, ?string $ipAddress): string
+    public function resume(array $state, string $uid, MfaMethod $enrolled, ?string $ipAddress): string
     {
-        $codes = $this->recoveryCodes->ensureOnFirstMethod($uid, $this->config->methodsForLogin($state));
+        $codes = $this->recoveryCodes->ensureOnFirstMethod($uid, $this->config->methodsForUser($state));
         $changingFrom = $state[self::STATE_CHANGING_FROM] ?? null;
         unset($state[self::STATE_CHANGING_FROM]);
-        if (is_array($changingFrom) && is_string($changingFrom['method'] ?? null)) {
+        if (
+            is_array($changingFrom)
+            && is_string($changingFrom['method'] ?? null)
+            && !empty($changingFrom['isReplaced'])
+        ) {
             $change = $changingFrom['method'] . ' -> ' . $enrolled->value;
             $this->repository->audit($uid, $uid, 'mfa_method_changed', $change, $ipAddress);
         }
-        $this->reauth->markVerified($uid, $enrolled);
-        $this->marks->record($state, $uid, $enrolled);
-        $state['saml:AuthnContextClassRef'] = MfaConfig::REFEDS_MFA_CONTEXT;
-        $state[MfaFilter::STATE_COMPLETED] = true;
         if ($codes !== null) {
             $state[self::STATE_FRESH_CODES] = $codes;
         }
+        if ($enrolled === MfaMethod::Passkey) {
+            $state[self::STATE_MUST_USE_PASSKEY] = true;
+
+            return State::saveState($state, MfaFilter::STAGE_VERIFY);
+        }
+        $this->reauth->markVerified($uid, $enrolled);
+        $this->marks->record($state, $uid, $enrolled);
+        $state['saml:AuthnContextClassRef'] = $this->config->contextToAssert($state);
+        $state[MfaFilter::STATE_COMPLETED] = true;
 
         return State::saveState($state, MfaFilter::STAGE_VERIFY);
     }
