@@ -9,6 +9,7 @@ use SimpleSAML\Configuration;
 use SimpleSAML\Error;
 use SimpleSAML\HTTP\RunnableResponse;
 use SimpleSAML\Module;
+use SimpleSAML\Module\multiauth\Auth\Source\MultiAuth;
 use SimpleSAML\Module\ucomfa\Auth\LoginRefusal;
 use SimpleSAML\Module\ucomfa\Auth\Process\MfaFilter;
 use SimpleSAML\Module\ucomfa\Auth\Source\Passkey;
@@ -18,6 +19,7 @@ use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function count;
 use function is_array;
 use function is_string;
 
@@ -104,6 +106,9 @@ final class PasskeyLoginController
         $t->data['optionsUrl'] = Module::getModuleURL('ucomfa/api/webauthn/passwordless-options');
         $t->data['verifyUrl'] = Module::getModuleURL('ucomfa/api/webauthn/passwordless-verify');
         $t->data['csrfToken'] = $this->services->csrf($this->session)->token(self::CSRF_SCOPE);
+        // MultiAuth skips its selector if only one source fits the request
+        $sources = $state[MultiAuth::SOURCESID] ?? null;
+        $t->data['hasSelector'] = is_array($sources) && count($sources) > 1;
         $t->data['organization'] = $this->services->config->organization;
 
         return $t;
